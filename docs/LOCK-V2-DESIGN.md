@@ -20,6 +20,9 @@ Words used here:
 
 ## Decisions for the owner
 
+**Accepted by the owner on 2026-12-02 (all as recommended; decision 13 done partly: custom jump lists and Recent
+verified, automatic jump lists with real entries still unverified).**
+
 Each line: the decision, then my recommendation.
 
 1. **Lock order:** hide first (deny the id folder, remove the junction), then scan shortcuts and deny targets. → **Yes** (§1).
