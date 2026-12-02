@@ -608,7 +608,22 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
-    private void OnSessionEnding(object? sender, SessionEndingEventArgs e) => LockForShutdown();
+    /// <summary>
+    /// Sign-out or shutdown is about to start: lock every folder now. Windows can still cancel it (an app with
+    /// unsaved work blocks it), so the app keeps running normally; it only hides the list and refreshes.
+    /// </summary>
+    private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
+    {
+        FolderList.LockAll(_settings.FolderPaths);
+        if (!_main.IsDisposed && _main.IsHandleCreated)
+        {
+            _main.BeginInvoke(() =>
+            {
+                HideList();
+                Refresh();
+            });
+        }
+    }
 
     private void OnSessionEnded(object? sender, SessionEndedEventArgs e) => LockForShutdown();
 
