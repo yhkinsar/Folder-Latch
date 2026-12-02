@@ -45,7 +45,10 @@ internal sealed class SettingsForm : Form
         _isSetup = current is null || !current.IsConfigured;
         var hasCode = current?.HasCode == true;
         var defaults = current ?? new LatchSettings();
-        _folders = defaults.FolderPaths.ToList();
+
+        // Setup never takes folders over from an unfinished settings file (e.g. one whose code was deleted):
+        // every folder is added again and checked, so a latched folder can't get a new code.
+        _folders = _isSetup ? [] : defaults.FolderPaths.ToList();
 
         Ui.ApplyWindow(this);
         AutoSize = false;
@@ -239,7 +242,7 @@ internal sealed class SettingsForm : Form
     }
 
     private bool WasInOriginalList(string path) =>
-        _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
+        !_isSetup && _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
 
     /// <summary>Rebuilds the folder rows. Before DPI scaling (constructor) only the empty-state text is updated.</summary>
     private void UpdateFolderRows()
