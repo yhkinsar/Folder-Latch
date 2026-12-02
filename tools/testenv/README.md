@@ -22,7 +22,7 @@ the real folder. **Drive G: is refused by every script**, as are drive roots and
 | `E:\FolderLatch-Test\Not-Latched` | Control folder, never latched |
 | `<root>\Shortcuts\*.lnk` | Shell shortcuts (with link tracking) to files and one subfolder in each private folder of that root |
 | `E:\FolderLatch-Test\app-v1\` | FolderLatch **v1.0.0** (built from tag `v1.0.0`) + `folderlatch.settings.json` listing the three private folders, for the migration test |
-| `E:\FolderLatch-Test\app-v2\` | The v2 exe with **no settings**: run Setup, add the three folders, code `test1234`. Missing if no v2 exe existed when the environment was created (see below) |
+| `E:\FolderLatch-Test\app-v2\` | The v2 exe with **no settings**: run Setup, add the three folders, code `test1234`; for the migration test copy `app-v1\folderlatch.settings.json` here first. Missing if no v2 exe existed when the environment was created (see below) |
 | `E:\FolderLatch-Test\testenv.json` | Manifest (expected file and folder counts, used by `Get-TestEnvState.ps1 -Full`) |
 | `E:\FolderLatch-Test\runkey-backup.json` | The saved HKCU Run value (see below) |
 | `<root>\.folderlatch-store` | Appears when v2 adopts a folder (its parent is the root). Hidden + system; not listable while locked |
@@ -36,9 +36,9 @@ lock-time and shutdown tests.
 |---|---|
 | `New-TestEnv.ps1 [-BigItems 50000] [-V2Exe path] [-V1Exe path] [-ERoot] [-HRoot]` | Creates everything and prints the summary and the code. `-BigItems 552000` imitates `G:\1` (527,427 files + 25,013 folders, ~21 files per folder). The v2 exe defaults to `artifacts\publish\FolderLatch.exe`; if it does not exist, `app-v2` is skipped with a message. The v1.0.0 exe is built once from the git tag in a temporary worktree (`Build-V1Exe.ps1`) and cached in `%TEMP%\folderlatch-testenv\` |
 | `Lock-TestEnvV1.ps1` | Locks the three private folders the old v1.0 way (`app-v1\FolderLatch.exe --lock`): inherited Deny Everyone ACE + Hidden/System. Start of the migration test: then open `app-v2` (see below) |
-| `Get-TestEnvState.ps1 [-Full]` | Read-only report per folder: missing / unlocked / `Locked-v1` / junction (v2 unlocked) / `Absent+store` (v2 locked), attributes, Deny entries, known files present, top-level count, store, running FolderLatch, Run key. `-Full` counts all files and folders and compares with the manifest. Never lists a folder that has a Deny entry |
-| `Reset-TestEnv.ps1 [-V2Exe path]` | Back to fresh without deleting the big folder: unlocks and releases everything (see below), rewrites the v1.0 settings, deletes the v2 settings (Setup runs again), recreates missing known files and shortcuts, refreshes `app-v2\FolderLatch.exe` from the v2 exe, restores the Run key. Use it after every test and after rebuilding v2 |
-| `Remove-TestEnv.ps1 [-CleanRecent]` | Same unwind, restores the Run key, then deletes both roots. `-CleanRecent` also deletes Recent `.lnk` entries whose target is inside a test root (default off, it is your profile) |
+| `Get-TestEnvState.ps1 [-Full]` | Read-only report per folder: missing / unlocked / `Locked-v1` / junction (v2 unlocked) / `Absent+store` (v2 locked), attributes, Deny entries, `Status` (from `app-v2\folderlatch2.settings.json`: NotAdopted / Pending / Adopted / Migrating), known files present, top-level count, store, running FolderLatch, Run key. `-Full` counts all files and folders and compares with the manifest. Never lists a folder that has a Deny entry |
+| `Reset-TestEnv.ps1 [-V2Exe path] [-DryRun]` | Back to fresh without deleting the big folder: unlocks and releases everything (see below), rewrites the v1.0 settings, deletes the v2 settings (`app-v2\folderlatch*.settings.json*`; Setup runs again) and `%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json` (+ `.tmp`) **only if every folder in it is inside a test root** (otherwise it is left and a warning is printed: it could be the real one), `-DryRun` validates the roots and lists the settings files it would delete without changing anything, recreates missing known files and shortcuts, refreshes `app-v2\FolderLatch.exe` from the v2 exe, restores the Run key. Use it after every test and after rebuilding v2 |
+| `Remove-TestEnv.ps1 [-CleanRecent]` | Same unwind, restores the Run key, then deletes both roots (and a test-only `%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json`, same rule as Reset). `-CleanRecent` also deletes Recent `.lnk` entries whose target is inside a test root (default off, it is your profile) |
 | `Restore-RunKey.ps1 [-Force]` | Restores the HKCU Run value |
 
 Both `Reset` and `Remove` are safe in any state, including a half-done v2 lock:
@@ -57,16 +57,34 @@ Both `Reset` and `Remove` are safe in any state, including a half-done v2 lock:
 ./tools/testenv/New-TestEnv.ps1                    # create (add -BigItems 552000 for the full-size copy)
 ./tools/testenv/Get-TestEnvState.ps1               # what is it now?
 
-# Migration test
+# (a) Fresh v2 setup (no old lock)
+./tools/testenv/Reset-TestEnv.ps1                  # fresh state, no settings in app-v2
+# start E:\FolderLatch-Test\app-v2\FolderLatch.exe, run Setup: code test1234, add the three private folders only
+./tools/testenv/Get-TestEnvState.ps1               # Status column: Adopted after the first lock
+
+# (b) Migration test: v1.0-locked folders -> v2
+./tools/testenv/Reset-TestEnv.ps1                  # fresh state, no settings in app-v2
 ./tools/testenv/Lock-TestEnvV1.ps1                 # lock the old way with the v1.0 copy
 ./tools/testenv/Get-TestEnvState.ps1               # three folders: Locked-v1
-# then start app-v2\FolderLatch.exe next to a copy of app-v1\folderlatch.settings.json
-# (the v2 design reads the v1 settings file from the exe's folder; copy it by hand and check what v2 does)
+Copy-Item E:\FolderLatch-Test\app-v1\folderlatch.settings.json E:\FolderLatch-Test\app-v2\
+# start E:\FolderLatch-Test\app-v2\FolderLatch.exe (v1.0 must not be running: single instance)
+./tools/testenv/Get-TestEnvState.ps1               # while it works: Status Migrating, still hidden
 
 # After any test
 ./tools/testenv/Reset-TestEnv.ps1                  # unlock + release + fresh settings
 ./tools/testenv/Remove-TestEnv.ps1                 # delete everything, restore the Run key
 ```
+
+What v2 does with the copied v1 file (`docs/LOCK-V2-DESIGN.md`, section 7): it reads `folderlatch.settings.json` from
+its own folder, writes `folderlatch2.settings.json` there and **deletes the copy**. Every folder starts `NotAdopted`.
+A folder that is still locked the v1 way becomes `Migrating`: hidden the whole time, the old Deny rules are removed in
+the background (minutes for a big folder; `Private-Big` at 552k items is about the v1 unlock time), then it is
+`Adopted` (locked the v2 way: path absent, id folder in `.folderlatch-store`). An unlocked folder is adopted when you
+lock. Expected after (b): `folderlatch.settings.json` gone from `app-v2`, `folderlatch2.settings.json` present, state
+`Absent+store` / Status `Adopted`. `Get-TestEnvState.ps1` shows `Status` (and "id saved") from
+`app-v2\folderlatch2.settings.json`; the id itself is DPAPI-protected and never decoded, paths come from the disk and
+the store's `.origin` / `.denies` files. If the exe folder is not writable the app would use
+`%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json` instead; `app-v2` is writable, so it does not.
 
 A v2 exe that appears later: `./tools/testenv/Reset-TestEnv.ps1 -V2Exe path\to\FolderLatch.exe` (or copy it to
 `E:\FolderLatch-Test\app-v2\`). Automated tests can parse `Get-TestEnvState.ps1 -Quiet` (returns an object).
