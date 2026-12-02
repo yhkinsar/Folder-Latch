@@ -26,7 +26,8 @@ internal sealed class TrayContext : ApplicationContext
     private DateTime? _unlockedSinceUtc;
     private bool _dialogOpen;
     private bool _exiting;
-    private bool _hotkeyWarningShown;
+    private Hotkey? _hotkeyTaken;
+    private Hotkey? _hotkeyWarnedFor;
 
     public TrayContext(SettingsStore store, LatchSettings settings, bool showWindow)
     {
@@ -70,14 +71,15 @@ internal sealed class TrayContext : ApplicationContext
         SystemEvents.SessionEnded += OnSessionEnded;
         Application.ApplicationExit += OnApplicationExit;
 
-        ApplyHotkey();
-
         if (_settings.LockOnStart && SafeGetState() == LatchState.Unlocked)
         {
             LockNow(showErrors: false);
         }
 
         Refresh();
+
+        // After Refresh: the tray icon must have an image, or Windows drops the warning balloon.
+        ApplyHotkey();
         _timer.Start();
 
         if (showWindow)
@@ -173,7 +175,13 @@ internal sealed class TrayContext : ApplicationContext
             LatchState.Missing => "Check that the drive is connected, or choose the folder again in Settings.",
             _ => string.Empty,
         };
-        _main.UpdateView(name, _settings.FolderPath, _state, detail);
+        var hotkey = _settings.GetLockHotkey();
+        var shortcutText = !_settings.HotkeyEnabled
+            ? "The lock shortcut is off (see Settings)."
+            : _hotkeyTaken is not null
+                ? $"The lock shortcut {_hotkeyTaken} is used by another app, so it doesn't work. Choose a different one in Settings."
+                : $"Press {hotkey} in any app to lock the folder.";
+        _main.UpdateView(name, _settings.FolderPath, _state, detail, shortcutText, _hotkeyTaken is not null);
     }
 
     // ---- Actions -------------------------------------------------------------------------------------
@@ -315,7 +323,8 @@ internal sealed class TrayContext : ApplicationContext
                 }
             }
 
-            using var form = new SettingsForm(_settings, AppPaths.CreatePathGuard(_store), StartupRegistration.IsEnabled());
+            using var form = new SettingsForm(
+                _settings, AppPaths.CreatePathGuard(_store), StartupRegistration.IsEnabled(), _hotkey.Current);
             if (form.ShowDialog() != DialogResult.OK || form.Result is null)
             {
                 return;
@@ -345,18 +354,26 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyHotkey()
     {
+        _hotkeyTaken = null;
+        var hotkey = _settings.GetLockHotkey();
+
         if (!_settings.HotkeyEnabled)
         {
             _hotkey.Unregister();
-            return;
+        }
+        else if (_hotkey.Current != hotkey && !_hotkey.Register(hotkey))
+        {
+            _hotkeyTaken = hotkey;
+            if (_hotkeyWarnedFor != hotkey)
+            {
+                _hotkeyWarnedFor = hotkey;
+                _tray.ShowBalloonTip(6000, _settings.DisplayName,
+                    $"{hotkey} is already used by another app, so the lock shortcut doesn't work. " +
+                    "Choose a different one in Settings.", ToolTipIcon.Warning);
+            }
         }
 
-        if (!_hotkey.RegisterCtrlAltL() && !_hotkeyWarningShown)
-        {
-            _hotkeyWarningShown = true;
-            _tray.ShowBalloonTip(4000, _settings.DisplayName,
-                "Ctrl+Alt+L is already used by another app, so the lock shortcut is off.", ToolTipIcon.Warning);
-        }
+        UpdateUi();
     }
 
     private void ExitApp()
