@@ -291,6 +291,64 @@ Volumes are told apart by volume GUID path (`GetVolumePathName` + `GetVolumeName
   availability checks 5 (4, 6) + scan 17 (14, 15) + record/denies/junction/id-deny 63 (15, 14); lock all again (no-op,
   rescans) 27 (20, 23); **unlock all 16 (11, 10)**.
 
+### 8c. Can someone at the PC delete or lose a LOCKED folder's files? **complete**
+
+Tool: `ShortcutLatch deletetest <hRoot> <eRoot> <csv>` (`DeleteTest.cs`, `ShellVerbFs.cs`; reuses `ShellOp`, `ShellVerb`, `RecycleCheck`). Raw data:
+[`benchmarks/2026-12-02/delete-test.csv`](benchmarks/2026-12-02/delete-test.csv) (one row per drive x target x action, with the
+exact result codes, state and recovery text). A fresh throw-away tree of 2,202 items (2,100 files, 102 folders) per scenario, on H: (SSD) and E:
+(iSCSI HDD), run as the same non-elevated user that locked it. Targets: **T1Store** = option 1's store `.latch-store` (always
+denied ReadData), **T1Id** = the locked id folder inside it (option 1 locked: junction gone, id folder denied ReadData),
+**T2** = today's lock (`Latch.Lock`: inherited Deny Everyone ReadData|ExecuteFile + Hidden/System) on the folder itself, and
+**T0** = the same tree **not locked** (control: shows each action really deletes or moves when nothing blocks it).
+
+Files are counted by **exact path** (the listing is denied), so a partial delete is visible precisely. "Recoverable" = the
+owner's unlock (FolderLatch's own `Latch.Unlock` / `Latch1.Unlock`, or the RECOVERY steps `attrib -s -h` +
+`icacls /remove:d *S-1-1-0` when the folder was moved) makes the listing work and shows the same file count. Only bin items this run created
+were touched (found by their `$I` file naming our path); the whole bin was never emptied or enumerated through the shell; the
+user's bin directory on that volume was identical before and after **every** scenario (104 of 104 pass). Dialogs of this process were
+auto-answered (first = Yes, later = Cancel); none appeared.
+
+Outcome per action (identical on H: and E:; "2100/2100" = files left of 2,100, folders 102/102, lock still in place, still denying, recoverable, unless stated):
+
+| Action | T0 control (unlocked) | T1Store / T1Id (option 1) | T2 (today's lock) |
+|---|---|---|---|
+| a. Recycle, `IFileOperation` (FOF_ALLOWUNDO) | into the bin, 2100/2100 | **refused** 0x80070091 (directory not empty), aborted; 2100/2100 | same, 2100/2100 |
+| a. Recycle, context-menu "delete" verb | into the bin | call returns 0, **nothing happens**, no dialog; 2100/2100 | same |
+| b. Permanent delete (Shift+Delete, no ALLOWUNDO) | all gone (0/2100) | **refused** 0x00270003, aborted; 2100/2100 | same |
+| c. `cmd /c rd /s /q` | all gone | exit 145 (dir not empty); 2100/2100 | same |
+| c. PowerShell `Remove-Item -Recurse -Force` | all gone | exit 1, access denied; 2100/2100 | same |
+| d. Recycle, then permanently delete the `$R` / bin "delete" verb | all gone | **n/a, never reached the bin** (step a refused) | n/a |
+| d. Recycle, then restore (`MoveItem`, "undelete" verb) | back, 2100/2100 | n/a | n/a |
+| e. Same-volume shell move (rename) to another folder | moved, 2100/2100 | **succeeds** (0x00270008); 2100/2100, lock moves with it (see below) | **succeeds**; 2100/2100, lock moves with it |
+| e. Cross-volume shell move (H: <-> E:) | moved | **refused** 0x80270021, aborted; source untouched, nothing created at the destination | same |
+
+Findings:
+
+- **No action loses a file, for either design.** Every delete path (shell to bin, shell permanent, verb, `rd`, `Remove-Item`) is
+  stopped because the folder cannot be listed (the shell reports "directory not empty", the command line "access denied"):
+  there are no partial deletions (files 2100/2100 and folders 102/102 after every refused action, on both drives). The bin
+  never receives a locked folder, so "Empty Recycle Bin" cannot lose one (the d rows are n/a; with T0 the same d and restore steps work, so
+  the harness can see them). Nothing was left half-copied by the cross-volume move.
+- **A same-volume move/cut-paste is the one thing that works, for both designs.** The folder (T2) or the store / id folder (option 1) is
+  renamed into another folder with all files and the lock intact (still denied, still hidden). The owner can recover with the
+  RECOVERY steps on the new path (2100/2100 listed after unlock). The app no longer finds it: for T2 `GetState(old path)` says
+  Missing; for option 1 the old path is gone and the prototype's state probe throws because the id folder is missing (the product must handle that).
+  For option 1 moving the store moves every id folder in it (all locked folders on that volume) at once.
+- Option 1 and today's lock behave the same in every row. One difference exists only by exact path: someone who already knows an
+  exact path can delete there. **f.** `File.Delete` of one exact file path succeeds on T1Store, T1Id and T2 (2099/2100).
+  **g.** `rd /s /q <exact subfolder path>` (half the tree, 1,050 files) **succeeds on option 1** (1,050/2,100 left, id folder still locked)
+  because only the id folder itself denies listing and its subfolders list; on T2 it fails (2100/2100) because every subfolder inherits the deny.
+  This is the known "a file opens by its exact real path" gap (section 7/8) extended to deleting; the path is learned from Recent, a
+  shortcut or an app that normalises paths.
+- Unlocked option 1 is an ordinary folder: deleting a file through the junction path deleted the real file (2099/2100, both drives), as expected.
+- H: and E: gave identical results for every action (same codes, same counts).
+
+Not tested: Explorer's interactive Delete key / drag to the bin (UI not driven; the same `IFileOperation` and verb were called);
+"Empty Recycle Bin" itself (forbidden, and nothing reached the bin); deleting from a second Windows account or as administrator
+(takeown); a locked folder with files open; third-party tools (Everything, 7-Zip, Total Commander) which may enumerate differently;
+what the shell does on a volume with the bin disabled or a size limit; a locked option-1 folder with per-file shortcut targets
+(none were created here, so no per-file denies were present); the cross-volume move of a folder that is small enough to be copied by another method.
+
 ### Not started
 
 - Soak test of the review build.
