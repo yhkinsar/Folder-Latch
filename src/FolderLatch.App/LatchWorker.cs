@@ -373,8 +373,10 @@ internal sealed class LatchWorker : IDisposable
 
         if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending && !IdFolderExists(entry) && !TryConvert(entry))
         {
+            // Not converted (e.g. something inside is open): unlock it the old way, as v1.0 did, rather than not at all.
+            var (outcome, error) = UnlockOld(entry);
             Publish([path]);
-            Reply(job, UnlockOutcome.Failed, _notes.GetValueOrDefault(path));
+            Reply(job, outcome, error);
             return;
         }
 
@@ -404,6 +406,27 @@ internal sealed class LatchWorker : IDisposable
         {
             Publish([path]);
             Reply(job, UnlockOutcome.Failed, ex.Message);
+        }
+    }
+
+    /// <summary>Removes a v0.1–v1.0 lock from a folder that could not be converted (minutes for a big folder, as in v1.0).</summary>
+    private (UnlockOutcome, string?) UnlockOld(FolderEntry entry)
+    {
+        try
+        {
+            if (Latch.GetState(entry.Path) != LatchState.Locked)
+            {
+                return (UnlockOutcome.Failed, _notes.GetValueOrDefault(entry.Path));
+            }
+
+            using var gate = StoreGate.TryEnter([entry.Path], EntryLatch.UnlockWait) ?? throw new IOException(EntryLatch.BusyMessage);
+            Latch.Unlock(entry.Path);
+            ShellNotify.ParentChanged(entry.Path);
+            return (UnlockOutcome.Unlocked, null);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return (UnlockOutcome.Failed, ex.Message);
         }
     }
 

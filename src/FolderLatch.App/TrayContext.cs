@@ -105,7 +105,7 @@ internal sealed class TrayContext : ApplicationContext
         _rowTimer = new System.Windows.Forms.Timer { Interval = (int)RowTick.TotalMilliseconds };
         _rowTimer.Tick += (_, _) => UpdateUi();
 
-        _worker = new LatchWorker(store, settings, ShortcutScanner.CreateDefault(), _ui);
+        _worker = new LatchWorker(store, settings, AppScanner.Create(), _ui);
         _view = _worker.View;
         _settings = _view.Settings;
         _worker.Changed += OnWorkerChanged;

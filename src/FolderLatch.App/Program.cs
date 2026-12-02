@@ -74,7 +74,7 @@ internal static class Program
                 return 2;
             }
 
-            var results = LatchWorker.LockEntries(settings.Folders, ShortcutScanner.CreateDefault(), CancellationToken.None);
+            var results = LatchWorker.LockEntries(settings.Folders, AppScanner.Create(), CancellationToken.None);
             var failed = results.Count(r => r.Error is not null);
             if (failed == 0)
             {

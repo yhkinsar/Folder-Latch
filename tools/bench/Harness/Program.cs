@@ -139,11 +139,22 @@ internal static class Program
                 "A FolderLatch is already running in this session. Ask the owner to exit it (never kill it), then retry.");
         }
 
-        var settings = Path.Combine(Path.GetDirectoryName(exe)!, "folderlatch.settings.json");
+        // Lock v2 (folderlatch2.settings.json) hides a locked folder completely: then its parent must carry the
+        // ".folderlatch-bench-parent" marker instead (create it by hand in the bench copy's folders directory).
+        var dir = Path.GetDirectoryName(exe)!;
+        var settings = Path.Combine(dir, "folderlatch2.settings.json");
+        if (!File.Exists(settings))
+        {
+            settings = Path.Combine(dir, "folderlatch.settings.json");
+        }
+
         using var doc = JsonDocument.Parse(File.ReadAllText(settings));
         var folders = doc.RootElement.GetProperty("Folders").EnumerateArray()
             .Select(f => f.GetProperty("Path").GetString() ?? "").ToList();
-        if (folders.Count == 0 || folders.Any(f => !File.Exists(Path.Combine(f, MarkerFile))))
+        static bool IsBenchFolder(string f) =>
+            File.Exists(Path.Combine(f, MarkerFile))
+            || (!Path.Exists(f) && Path.GetDirectoryName(f) is { } parent && File.Exists(Path.Combine(parent, ".folderlatch-bench-parent")));
+        if (folders.Count == 0 || folders.Any(f => !IsBenchFolder(f)))
         {
             throw new InvalidOperationException(
                 $"Refused: every folder in {settings} must be a throw-away folder with a {MarkerFile} marker " +
