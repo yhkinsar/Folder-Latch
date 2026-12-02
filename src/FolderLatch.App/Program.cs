@@ -16,6 +16,11 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
+        // Dark scrollbars and system parts of standard controls when Windows apps use dark mode.
+#pragma warning disable WFO5001 // SetColorMode is marked experimental in .NET 9/10 WinForms
+        Application.SetColorMode(Theme.Current.IsDark ? SystemColorMode.Dark : SystemColorMode.Classic);
+#pragma warning restore WFO5001
+
         var store = SettingsStore.CreateDefault(AppPaths.ExeDirectory);
 
         if (lockOnly)

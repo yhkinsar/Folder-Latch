@@ -57,12 +57,15 @@ internal sealed class TrayContext : ApplicationContext
         // No folder names or paths in the tray menu, by design.
         _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true));
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow()) { Font = new Font(menu.Font, FontStyle.Bold) });
+        var openItem = new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow());
+        menu.Items.Add(openItem);
         menu.Items.Add(new ToolStripMenuItem("&Unlock…", null, (_, _) => UnlockInteractive()));
         menu.Items.Add(_lockAllItem);
         menu.Items.Add(new ToolStripMenuItem("&Settings…", null, (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("E&xit", null, (_, _) => ExitApp()));
+        ThemedMenuRenderer.Apply(menu);
+        openItem.Font = Theme.BodyStrong; // default action (double-click) in bold
 
         _tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
         _tray.MouseDoubleClick += (_, e) =>
@@ -222,7 +225,7 @@ internal sealed class TrayContext : ApplicationContext
                 $"Unlocked folders lock automatically after {_settings.AutoLockMinutes} min.",
             LatchState.Unlocked => "Auto-lock is off.",
             LatchState.Missing => "Check that the drive is connected.",
-            _ => _revealed ? string.Empty : "Use Unlock… and your code to see and open your folders.",
+            _ => _revealed ? string.Empty : "Enter your code to see your folders.",
         };
 
         IReadOnlyList<FolderRow>? rows = null;
@@ -329,7 +332,7 @@ internal sealed class TrayContext : ApplicationContext
         try
         {
             using var prompt = new CodePromptForm(
-                $"Unlock {_settings.DisplayName}", "Enter your unlock code:", _settings.VerifyCode, _limiter);
+                $"Unlock {_settings.DisplayName}", "Enter your unlock code", _settings.VerifyCode, _limiter);
             if (prompt.ShowDialog() != DialogResult.OK)
             {
                 return;
@@ -419,8 +422,8 @@ internal sealed class TrayContext : ApplicationContext
             if (_settings.HasCode)
             {
                 using var prompt = new CodePromptForm(
-                    $"{_settings.DisplayName} settings", "Enter your unlock code to change settings:",
-                    _settings.VerifyCode, _limiter);
+                    $"{_settings.DisplayName} settings", "Enter your code to open Settings",
+                    _settings.VerifyCode, _limiter, acceptText: "Continue");
                 if (prompt.ShowDialog() != DialogResult.OK)
                 {
                     return;
