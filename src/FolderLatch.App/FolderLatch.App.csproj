@@ -6,6 +6,8 @@
     <AssemblyName>FolderLatch</AssemblyName>
     <RootNamespace>FolderLatch.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Exe icon. Generated from PadlockArt.cs by tools/New-AppIcon.ps1; regenerate it when the artwork changes. -->
+    <ApplicationIcon>FolderLatch.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
