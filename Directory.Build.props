@@ -8,5 +8,7 @@
     <Version>0.1.0</Version>
     <Product>FolderLatch</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Symbols inside the dlls/exe, so publish output is only FolderLatch.exe. -->
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
 </Project>
