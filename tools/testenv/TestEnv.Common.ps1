@@ -173,6 +173,51 @@ function Write-V1Settings([string]$Dir, [string[]]$FolderPaths) {
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Dir 'folderlatch.settings.json') -Encoding utf8
 }
 
+# ---- v2 settings (folderlatch2.settings.json, v3 format) --------------------------------------------------------
+# The v2 app writes %LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json when its exe folder is not writable, which may be
+# the owner's REAL settings. Delete such a file (and its .tmp) only if it lists at least one folder and EVERY folder is
+# inside a marked test root. Unparsable, empty or foreign: leave it and warn. Returns the paths it deleted.
+function Remove-TestSettingsIfOnlyTestFolders([string]$SettingsPath, [string[]]$TestRoots, [switch]$DryRun) {
+    $tmp = "$SettingsPath.tmp"
+    if (-not (Test-Path -LiteralPath $SettingsPath) -and -not (Test-Path -LiteralPath $tmp)) { return @() }
+    $why = $null
+    if (Test-Path -LiteralPath $SettingsPath) {
+        try {
+            $s = Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json
+            $paths = @($s.Folders | ForEach-Object { $_.Path })
+            if (-not $paths.Count) { $why = 'it lists no folders (cannot prove it is a test file)' }
+            else {
+                $foreign = @($paths | Where-Object { $p = $_; -not $p -or -not @($TestRoots | Where-Object { Test-PathInside $p $_ }).Count })
+                if ($foreign.Count) { $why = "it lists folders outside the test roots ($($foreign.Count)); it may be the owner's real settings" }
+            }
+        } catch { $why = "it could not be parsed ($($_.Exception.Message))" }
+    }
+    if ($why) { Write-Warning "Left $SettingsPath in place: $why."; return @() }
+    $done = @()
+    foreach ($f in $SettingsPath, $tmp) {
+        if (Test-Path -LiteralPath $f) {
+            if (-not $DryRun) { Remove-Item -LiteralPath $f -Force }
+            $done += $f
+        }
+    }
+    $done
+}
+
+# Status per folder from a v3 settings file: @{ <full path> = <Status text> } ($null if the file is missing or unreadable).
+function Read-V3Status([string]$SettingsPath) {
+    if (-not (Test-Path -LiteralPath $SettingsPath)) { return $null }
+    try {
+        $s = Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json
+        $map = @{}
+        foreach ($f in @($s.Folders)) {
+            $st = if ($f.PSObject.Properties['Status'] -and $f.Status) { [string]$f.Status } else { 'NotAdopted' }
+            $hasId = [bool]($f.PSObject.Properties['Id'] -and $f.Id)
+            $map[(Get-FullPathSafe $f.Path)] = "$st$(if ($hasId) { ', id saved' } else { '' })"
+        }
+        $map
+    } catch { $null }
+}
+
 # ---- content ----------------------------------------------------------------------------------------------------
 function New-JpegLikeBytes([int]$Size, [int]$Seed) {
     $rnd = [Random]::new($Seed)

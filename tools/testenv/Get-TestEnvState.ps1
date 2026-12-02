@@ -8,6 +8,10 @@
   top level); -Full also counts every file and folder (slow on Private-Big) and compares with the expected numbers
   from testenv.json. States: Unlocked, Locked-v1 (old-style inherited Deny Everyone), Junction (v2 unlocked: a junction to
   the store), Absent+store (v2 locked or released from outside: path missing, store present), Missing, Odd.
+.NOTES
+  Status column: the folder's Status (NotAdopted, Pending, Adopted, Migrating, plus 'id saved' when the DPAPI-protected
+  Id is present) from app-v2\folderlatch2.settings.json, if that file exists. The Id itself is never decoded; paths
+  still come from the state of the disk and the store's .origin/.denies files.
 .PARAMETER Full
   Count all files and folders in listable folders.
 .PARAMETER Quiet
@@ -34,7 +38,7 @@ function Get-FolderReport($f) {
     $storePath = Join-Path $f.Root $script:StoreName
     $storeAttr = Get-AttrSafe $storePath
     $r = [ordered]@{
-        Name = $f.Name; Path = $path; State = ''; Attributes = ''; Deny = ''; Junction = ''; Listable = $false
+        Name = $f.Name; Path = $path; State = ''; Status = ''; Attributes = ''; Deny = ''; Junction = ''; Listable = $false
         KnownFiles = ''; TopLevel = ''; Files = ''; Folders = ''; Note = ''
     }
     if ($null -eq $attr) {
@@ -95,9 +99,14 @@ function Get-StoreReport($root) {
     [pscustomobject]@{ Store = $store; Exists = $true; Attributes = $a.ToString(); Deny = ($deny.Count -gt 0); Entries = $entries }
 }
 
+$v3Status = Read-V3Status (Join-Path $te.ERoot 'app-v2\folderlatch2.settings.json')
 $reports = @()
 foreach ($f in @($te.Folders) + @($te.Control)) {
-    if (Test-Exists $f.Root) { $reports += Get-FolderReport $f }
+    if (Test-Exists $f.Root) {
+        $rep = Get-FolderReport $f
+        if ($v3Status) { $rep.Status = $(if ($v3Status.ContainsKey((Get-FullPathSafe $f.Path))) { $v3Status[(Get-FullPathSafe $f.Path)] } else { '(not in app-v2 settings)' }) }
+        $reports += $rep
+    }
 }
 $stores = @()
 foreach ($r in $te.ExistingRoots) { $stores += Get-StoreReport $r }
@@ -106,7 +115,7 @@ $rk = Get-RunKeyValueInfo
 
 if (-not $Quiet) {
     Write-Host "Roots: $($te.ExistingRoots -join ', ')"
-    $reports | Format-Table Name, State, Attributes, Deny, Junction, KnownFiles, TopLevel, Files, Folders, Note -AutoSize | Out-Host
+    $reports | Format-Table Name, State, Status, Attributes, Deny, Junction, KnownFiles, TopLevel, Files, Folders, Note -AutoSize | Out-Host
     $stores | Format-Table Store, Exists, Attributes, Deny, Entries -AutoSize | Out-Host
     Write-Host ("FolderLatch running: {0}" -f $(if ($running) { $running -join '; ' } else { 'no' }))
     Write-Host ("Run key FolderLatch: {0}" -f $(if ($rk.Existed) { $rk.Value } else { '(absent)' }))

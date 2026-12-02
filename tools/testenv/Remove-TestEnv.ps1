@@ -42,6 +42,9 @@ foreach ($root in $te.ExistingRoots) {
     if (Test-Exists (Join-Path $root $script:StoreName)) { throw "A store is still present in $root. Not deleting (see warnings above)." }
 }
 
+# v2 settings in %LOCALAPPDATA% (only if it lists nothing but test-root folders; the real owner's file is left alone)
+foreach ($d in @(Remove-TestSettingsIfOnlyTestFolders (Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch2.settings.json') $te.ExistingRoots)) { Write-Host "  deleted $d" }
+
 # Run key first (the backup lives in the E root)
 Restore-RunKeyFromBackup $te.ERoot $te.ExistingRoots
 
