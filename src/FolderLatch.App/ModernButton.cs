@@ -40,8 +40,26 @@ internal sealed class ModernButton : Button
 
     public string? Glyph { get; }
 
-    /// <summary>Content size, clamped to MinimumSize (layout panels use this, not the control's Size).</summary>
+    private (string Text, Font Font, int Dpi, Size Min) _measuredFor;
+    private Size _measured;
+
+    /// <summary>
+    /// Content size, clamped to MinimumSize (layout panels use this, not the control's Size). Cached: layout asks
+    /// many times while a window rescales, and measuring text with GDI each time made monitor switches lag.
+    /// </summary>
     public override Size GetPreferredSize(Size proposedSize)
+    {
+        var key = (Text, Font, DeviceDpi, MinimumSize);
+        if (key != _measuredFor)
+        {
+            _measured = Measure();
+            _measuredFor = key;
+        }
+
+        return _measured;
+    }
+
+    private Size Measure()
     {
         var height = Math.Max(LogicalToDeviceUnits(32), Font.Height + LogicalToDeviceUnits(14));
         var label = DisplayText;

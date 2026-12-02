@@ -27,7 +27,23 @@ internal sealed class ToggleSwitch : CheckBox
 
     private int TrackHeight => LogicalToDeviceUnits(20);
 
+    private (string Text, Font Font, int Dpi, Size Min) _measuredFor;
+    private Size _measured;
+
+    /// <summary>Cached like <see cref="ModernButton.GetPreferredSize"/>: re-measured only when text, font or DPI change.</summary>
     public override Size GetPreferredSize(Size proposedSize)
+    {
+        var key = (Text, Font, DeviceDpi, MinimumSize);
+        if (key != _measuredFor)
+        {
+            _measured = Measure();
+            _measuredFor = key;
+        }
+
+        return _measured;
+    }
+
+    private Size Measure()
     {
         var text = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFlags);
         return new Size(
