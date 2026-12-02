@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using FolderLatch.Core;
 
 namespace FolderLatch.App;
 
@@ -6,32 +7,48 @@ namespace FolderLatch.App;
 internal sealed partial class HotkeyWindow : NativeWindow, IDisposable
 {
     private const int WmHotkey = 0x0312;
-    private const uint ModAlt = 0x0001;
-    private const uint ModControl = 0x0002;
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyId = 0x4C41; // "LA"
-
-    private bool _registered;
 
     public HotkeyWindow() => CreateHandle(new CreateParams());
 
     public event EventHandler? Pressed;
 
-    /// <summary>Registers Ctrl+Alt+L. Returns false if another app already uses it.</summary>
-    public bool RegisterCtrlAltL()
+    /// <summary>The shortcut this window currently holds, or null.</summary>
+    public Hotkey? Current { get; private set; }
+
+    /// <summary>Registers the shortcut. Returns false if another app already uses it (or it is reserved by Windows).</summary>
+    public bool Register(Hotkey hotkey)
     {
         Unregister();
-        _registered = RegisterHotKey(Handle, HotkeyId, ModControl | ModAlt | ModNoRepeat, (uint)Keys.L);
-        return _registered;
+        if (!hotkey.IsValid)
+        {
+            return false;
+        }
+
+        if (RegisterHotKey(Handle, HotkeyId, (uint)hotkey.Modifiers | ModNoRepeat, (uint)hotkey.VirtualKey))
+        {
+            Current = hotkey;
+            return true;
+        }
+
+        return false;
     }
 
     public void Unregister()
     {
-        if (_registered)
+        if (Current is not null)
         {
             UnregisterHotKey(Handle, HotkeyId);
-            _registered = false;
+            Current = null;
         }
+    }
+
+    /// <summary>True if no other app holds the shortcut right now (checked by registering it briefly).</summary>
+    public static bool IsAvailable(Hotkey hotkey)
+    {
+        using var probe = new HotkeyWindow();
+        return probe.Register(hotkey);
     }
 
     protected override void WndProc(ref Message m)

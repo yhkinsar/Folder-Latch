@@ -19,7 +19,10 @@ Automated tests (`./build.ps1`) cover Core. Check these by hand for UI changes. 
 ## Automatic locking
 - [ ] Auto-lock after N minutes (set 1 minute to test)
 - [ ] Win+L locks the folder (when enabled)
-- [ ] Ctrl+Alt+L locks from another app (when enabled)
+- [ ] The lock shortcut (default Ctrl+Alt+L) locks from another app (when enabled)
+- [ ] Settings: click the shortcut box, press a new combination (e.g. Ctrl+Shift+F9) → OK → the new shortcut locks, the old one does nothing
+- [ ] Settings refuses a shortcut another app already uses
+- [ ] If the shortcut is taken at start, a tray message appears and the window shows a red warning
 - [ ] Exit from tray locks the folder
 - [ ] "Lock when FolderLatch starts" locks an unlocked folder on start
 - [ ] Sign out / restart → folder is locked afterwards

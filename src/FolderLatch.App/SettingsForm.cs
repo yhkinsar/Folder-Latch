@@ -18,13 +18,17 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _lockOnWindowsLock;
     private readonly CheckBox _lockOnStart;
     private readonly CheckBox _hotkey;
+    private readonly HotkeyBox _hotkeyBox;
+    private readonly Hotkey? _activeHotkey;
     private readonly CheckBox _startWithWindows;
 
     /// <param name="current">Current settings, or null on first run / when the settings file was lost.</param>
-    public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows)
+    /// <param name="activeHotkey">The shortcut this running app already holds (so it isn't reported as taken).</param>
+    public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows, Hotkey? activeHotkey = null)
     {
         _current = current;
         _guard = guard;
+        _activeHotkey = activeHotkey;
         var isSetup = current is null || !current.IsConfigured;
         var hasCode = current?.HasCode == true;
 
@@ -50,7 +54,9 @@ internal sealed class SettingsForm : Form
         };
         _lockOnWindowsLock = Check("Lock when Windows is locked (Win+L)", defaults.LockOnWindowsLock);
         _lockOnStart = Check("Lock when FolderLatch starts", defaults.LockOnStart);
-        _hotkey = Check("Ctrl+Alt+L locks the folder from any app", defaults.HotkeyEnabled);
+        _hotkey = Check("Lock shortcut (works in any app):", defaults.HotkeyEnabled);
+        _hotkeyBox = new HotkeyBox { Value = defaults.GetLockHotkey(), Enabled = defaults.HotkeyEnabled };
+        _hotkey.CheckedChanged += (_, _) => _hotkeyBox.Enabled = _hotkey.Checked;
         _startWithWindows = Check("Start with Windows (in the tray)", startWithWindows);
 
         var grid = new TableLayoutPanel
@@ -84,7 +90,13 @@ internal sealed class SettingsForm : Form
         var options = Ui.Column();
         options.Controls.Add(_lockOnWindowsLock);
         options.Controls.Add(_lockOnStart);
-        options.Controls.Add(_hotkey);
+        var hotkeyRow = Ui.ButtonRow(_hotkey, _hotkeyBox);
+        hotkeyRow.Margin = new Padding(0);
+        _hotkey.Anchor = AnchorStyles.Left;
+        options.Controls.Add(hotkeyRow);
+        options.Controls.Add(Ui.Label(
+            "Click the box and press the keys you want: Ctrl, Alt and/or Shift with a letter, digit or F1–F24.",
+            color: SystemColors.GrayText));
         options.Controls.Add(_startWithWindows);
 
         var ok = Ui.Button("OK", (_, _) => TryAccept());
@@ -165,6 +177,7 @@ internal sealed class SettingsForm : Form
         result.LockOnWindowsLock = _lockOnWindowsLock.Checked;
         result.LockOnStart = _lockOnStart.Checked;
         result.HotkeyEnabled = _hotkey.Checked;
+        result.LockHotkey = _hotkeyBox.Value.ToString();
 
         if (_codeBox.Text.Length > 0)
         {
@@ -232,6 +245,12 @@ internal sealed class SettingsForm : Form
             {
                 return "The two codes don't match.";
             }
+        }
+
+        if (_hotkey.Checked && _hotkeyBox.Value != _activeHotkey && !HotkeyWindow.IsAvailable(_hotkeyBox.Value))
+        {
+            return $"{_hotkeyBox.Value} is already used by another app (or reserved by Windows). " +
+                   "Click the shortcut box and press a different combination.";
         }
 
         return null;
