@@ -123,3 +123,5 @@ portable exe + settings file if they were kept on a non-system drive (the owner 
 | 2026-12-02 | v0.2: folder's own name, no custom labels | Less to set up; a label could reveal what's inside |
 | 2026-12-02 | v0.2: Remove folder unlocks it; removing the last forgets all settings | A clean way to stop using the app without manual `icacls` steps |
 | 2026-12-02 | v0.2: Start with Windows ticked by default in Setup | Tray icon as a reminder; auto-lock and shortcut need the app running |
+| 2026-12-02 | v0.3: modern look with custom-drawn WinForms controls, not WinUI 3/WPF | Same single self-contained exe, no new libraries, logic and tests untouched |
+| 2026-12-02 | v0.3: trim memory once after the window hides, no background GC | Idle working set ~133 MB → ~34 MB at no CPU cost; nothing runs on a timer |

@@ -73,6 +73,12 @@ Rules:
 
 - C# latest, nullable enabled, file-scoped namespaces, one public type per file.
 - **UI is built in code — no `.Designer.cs` files**, so any text-based tool can edit it.
+- Look and feel: colours come from `Theme.Current` (`Palette` light/dark), fonts from `Theme`, icons from `Glyphs`.
+  Use the custom controls (`ModernButton`, `ToggleSwitch`, `CardPanel`, `FolderRowView`) and `Ui` helpers; never hard-code colours.
+  `FOLDERLATCH_THEME=light|dark` forces a theme for testing.
+- Sizes are 96-DPI units set before a form loads (WinForms scales them). Controls created after load (folder rows)
+  use device pixels (`LogicalToDeviceUnits`) and take widths from existing controls.
+- The padlock artwork lives in `PadlockArt.cs`; after changing it, run `tools/New-AppIcon.ps1` and commit the `.ico`.
 - P/Invoke stays in small, named classes (`HotkeyWindow`, `ShellNotify`).
 - Version lives in `Directory.Build.props` (`<Version>`, SemVer). Add an entry under `## [Unreleased]`
   in `CHANGELOG.md` for every user-visible change.

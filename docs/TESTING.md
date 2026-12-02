@@ -53,4 +53,7 @@ Automated tests (`./build.ps1`) cover Core. Check these by hand for UI changes. 
 - [ ] "Start with Windows" adds/removes `HKCU\...\Run\FolderLatch`; starts hidden in tray
 - [ ] `FolderLatch.exe --lock` locks all folders and exits
 - [ ] Tray name setting changes the tooltip and window title
-- [ ] Looks right at 100 % and 150 % display scaling
+- [ ] Looks right at 100 %, 125 % and 150 % display scaling, and after moving the window to a monitor with different scaling
+- [ ] Light and dark: switch Windows "Choose your app mode", restart FolderLatch → windows, toggles, cards and tray menu use the new colours (or start it with `FOLDERLATCH_THEME=dark` / `light`)
+- [ ] Keyboard: Tab reaches every button and switch, focus ring is visible, Enter/Space activate, Esc closes dialogs
+- [ ] Exe, taskbar, window and tray show the new padlock icon; tray icon changes between locked and unlocked
