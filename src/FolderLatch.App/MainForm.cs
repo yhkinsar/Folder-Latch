@@ -168,7 +168,10 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!AllowClose && e.CloseReason == CloseReason.UserClosing)
+        // The X button (UserClosing) and a plain WM_CLOSE, e.g. Task Manager's "End task" (TaskManagerClosing), only
+        // hide the window. Closing it for real would leave the tray app without a status window. Sign-out and
+        // shutdown must never be cancelled here, or Windows would report that FolderLatch blocks it.
+        if (!AllowClose && e.CloseReason is CloseReason.UserClosing or CloseReason.TaskManagerClosing or CloseReason.None)
         {
             e.Cancel = true;
             Hide();
