@@ -222,8 +222,8 @@ Shell delete of the junction while unlocked (IFileOperation, H: and E:): **the r
 With FOF_ALLOWUNDO|FOFX_RECYCLEONDELETE the junction itself is moved to `$RECYCLE.BIN\<SID>\$R...` and stays a junction
 to the real folder (result 0x00270008, COPYENGINE_S_DONT_PROCESS_CHILDREN); without ALLOWUNDO only the link is removed.
 On disk this then reads as "junction missing, no id-folder deny" (PartialHidden); the bench restored it by removing the
-recycled junction and its `$I` file and recreating the junction. Not tested: emptying the Recycle Bin with such an
-item in it, and restoring it from the Recycle Bin after FolderLatch has recreated the junction (name conflict).
+recycled junction and its `$I` file and recreating the junction. Emptying that item and restoring it (with and without a
+name clash) are in section 8a.
 
 Interrupted lock/unlock (child process exits after a step; then lock or unlock again in-process, then a final unlock):
 all 14 cases PASS. Cut after scan: state Unlocked, nothing written. After record / after 3 of 10 ACEs: folder still
@@ -236,9 +236,60 @@ Findings beyond the checks:
 
 - Scan cost is ~0.2–0.3 ms per link; for the product's default sources (Recent can hold hundreds to thousands of
   entries) expect 0.1–1 s per lock, run on every lock (a re-lock rescans).
-- A tracker object ID is looked up only on the store's own volume (OpenFileById with a hint handle there), so links to
-  other drives are never opened; G: and network paths are refused before any open.
+- The first prototype looked a tracker object ID up only on the store's own volume; with folders on several volumes that
+  misses targets (fixed, section 8b). G: and network paths are refused before any open.
 - The id-folder deny and a folder-target deny have the same mask (ReadData); the state check looks only at the id folder.
+
+### 8a. Recycle Bin after the junction was deleted to the bin (while unlocked): **complete**
+
+Tool: `ShortcutLatch recycle <root> 2200 <csv> --verbs` (`RecycleCheck.cs`, `ShellOps.cs`, `ShellVerb.cs`). Raw data:
+[`benchmarks/2026-12-02/shortcut-latch-recycle-multi.csv`](benchmarks/2026-12-02/shortcut-latch-recycle-multi.csv). One
+throw-away tree per case (2,202 items, 2,100 files), on H: and E:; identical results on both. Only the bin items the
+run created were touched (each is recorded by path, must still be a junction to its own real folder); the whole bin is
+never emptied, and the bin directory listing was identical before and after each run (no leftover, nothing removed).
+The shell's bin folder is not enumerated (that would list every drive's bin); one item is addressed by its full `$R` path.
+
+- **a. Emptying that one item**: `IFileOperation.DeleteItem($R)` without FOF_ALLOWUNDO (hr 0x00270008, 62 ms) removes only the
+  link: 2,100/2,100 real files survive, id folder and store (with its deny) intact. The `$I` file is left behind by this
+  call. The item's own "delete" context-menu verb (what Delete does in the bin) shows a "Delete Folder" confirmation (the
+  bench answered Yes in its own process) and then removes `$R` and `$I`; files survive. SHEmptyRecycleBin was not used
+  (forbidden), so "Empty Recycle Bin" itself is untested; both paths above are per-item.
+- **b(i). Restore with no junction at the old path** (`MoveItem($R -> old path)` and the "undelete" verb): the junction
+  is back, state Unlocked, the folder opens, 2,100 files visible. Both leave the `$I` file behind (even 3 s later).
+- **b(ii). Restore after FolderLatch recreated the junction (name clash)**:
+  - plain `MoveItem` (NOCONFIRMATION, no rename flag): fails, hr 0x80270028, aborted; `$R` and `$I` stay in the bin;
+    nothing changes.
+  - `MoveItem` + FOF_RENAMEONCOLLISION: a second junction `tree - Copy` (localised: `tree - 複製`) to the same real folder
+    appears next to the first, `$R` is gone, `$I` left behind. Files intact. FolderLatch's state (which looks only at the
+    old path) stays Unlocked, so this extra visible junction is not noticed by it.
+  - "undelete" verb with UI suppressed (CMIC_MASK_FLAG_NO_UI): returns success, `$R` disappears, the recreated junction
+    is kept (same creation time), no second folder, nothing lost. What Explorer's interactive Restore asks in this case is
+    unverified (no UI was driven).
+  - In no variant was any real file lost, overwritten or merged.
+- **c. State and repair**: after the delete to the bin the app sees PartialHidden (no junction, no id deny, no record).
+  A normal Unlock repairs it (junction recreated, Unlocked, folder opens); a normal Lock from there ends Locked. Restoring
+  the bin item while the folder is Locked brings the junction back on top of the id-folder deny: Inconsistent (listing
+  denied; a file by exact path still opens, the known gap); either Lock or Unlock repairs it.
+
+### 8b. Several folders on different drives locked together: **complete (prototype)**
+
+Tool: `ShortcutLatch multi <hRoot> <eRoot> 3300 <csv>` (`MultiLock.cs`, `LatchSet.cs`, `Latch1.ScanMulti`, `Volumes.cs`). Same
+CSV. Folders A and B on H: sharing one store, C on E: (iSCSI HDD), 3,303 items each; 45 shortcuts (12 file links, a
+folder link, a link to the real store path, a stale-path link found only by its tracker, per folder) in one source dir.
+Volumes are told apart by volume GUID path (`GetVolumePathName` + `GetVolumeNameForVolumeMountPoint`); the serial is 0 on H:.
+
+- **Fix**: the scan used one hint handle, so object IDs were looked up on one volume only. `ScanMulti` reads each source
+  file once, tries each tracker object ID on every involved volume (one hint per volume) and assigns the hit to the folder
+  whose real path contains it. Control (old behaviour, lookup on the first volume only): E: found 14/15 targets, 0 via
+  object ID (misses the stale-path link); per-volume lookup: 15/15/15, all via object ID.
+- **Verified per folder (3 cycles, 107 PASS, 0 DIFF)**: old path gone, store and id folder not listable, scan found all 15
+  targets, every shortcut's resolved target denied (15/15), every recorded target denied by its real path; after unlock all
+  open again, no FolderLatch ACE on any target or id folder, record removed, shortcut files byte-identical.
+- **Missing folders**: the list also held an unused drive letter, a deleted parent folder and a folder on G: (path string only,
+  never opened). "Lock all" skipped exactly these three with a reason, locked the other three, created nothing at the skipped paths.
+- Timings, 3-folder set (ms; second and third cycle in brackets): scan alone 18 (15, 14); **lock all 85 (33, 34)** =
+  availability checks 5 (4, 6) + scan 17 (14, 15) + record/denies/junction/id-deny 63 (15, 14); lock all again (no-op,
+  rescans) 27 (20, 23); **unlock all 16 (11, 10)**.
 
 ### Not started
 

@@ -1,0 +1,258 @@
+utc,case,phase,step,wall_ms,note
+2026-12-02T11:30:39,H: 1a,check,after delete to bin: state (app view),,PASS got=PartialHidden expected=PartialHidden
+2026-12-02T11:30:39,H: 1a,check,$I original path,,PASS got=H:\Users\yhk_i\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\flrecycle-h\c1a\tree expected=H:\Users\yhk_i\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\flrecycle-h\c1a\tree | version=2 size-field=3276800
+2026-12-02T11:30:39,H: 1a,check,$R is a junction to the real folder; real files intact,,PASS got=2100 expected=2100
+2026-12-02T11:30:39,H: 1a,info,IFileOperation DeleteItem($R) without ALLOWUNDO,,hr=0x00270008 aborted=False timeout=False err=- created=- (58 ms)
+2026-12-02T11:30:39,H: 1a,check,$R gone,,PASS got=False expected=False
+2026-12-02T11:30:39,H: 1a,info,$I after deleting $R,,exists=True (the shell's Empty/Delete would remove it; we remove it ourselves)
+2026-12-02T11:30:39,H: 1a,check,every real file survives,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:39,H: 1a,check,store intact (id folder + store deny present),,PASS got=yes expected=yes
+2026-12-02T11:30:39,H: 1a,check,state afterwards (app view),,"PASS got=PartialHidden expected=PartialHidden | junction missing, no id deny"
+2026-12-02T11:30:39,H: 1a,check,old path opens?,,PASS got=not-found expected=not-found
+2026-12-02T11:30:39,H: 1a,check,after a normal Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:39,H: 1a,check,"after Unlock: old path opens, files intact",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:40,H: 1b(i),check,before restore: state,,PASS got=PartialHidden expected=PartialHidden
+2026-12-02T11:30:40,H: 1b(i),info,restore = MoveItem($R -> original path),,hr=0x00270008 aborted=False timeout=False err=- created=H:\Users\yhk_i\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\flrecycle-h\c1bi\tree
+2026-12-02T11:30:40,H: 1b(i),check,$R gone from the bin,,PASS got=False expected=False
+2026-12-02T11:30:40,H: 1b(i),info,$I after the move,,exists=True (real Restore deletes it; we remove it)
+2026-12-02T11:30:40,H: 1b(i),check,junction back at the old path pointing at the store,,PASS got=True expected=True
+2026-12-02T11:30:40,H: 1b(i),check,state afterwards,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:40,H: 1b(i),check,"folder opens, all files visible through it",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:40,H: 1b(i),check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:41,H: 1b(ii) A: no rename flag,check,before restore: state (junction recreated by FolderLatch),,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,info,restore = MoveItem($R -> original path) flags 0x414,,hr=0x80270028 aborted=True timeout=False err=- created=-
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,info,folders next to the tree,,.latch-store tree[junction] work
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,info,$R still in the bin / $I,,R exists=True I exists=True
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,info,junction at the old path now,,-> real (unchanged)
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,check,files visible through the old path,,PASS got=2100 expected=2100
+2026-12-02T11:30:42,H: 1b(ii) A: no rename flag,info,state afterwards,,Unlocked
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,check,before restore: state (junction recreated by FolderLatch),,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,info,restore = MoveItem($R -> original path) flags 0x41C,,hr=0x00270008 aborted=False timeout=False err=- created=H:\Users\yhk_i\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\flrecycle-h\c1bii8\tree - 複製
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,info,folders next to the tree,,.latch-store tree - 複製[junction] tree[junction] work
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,info,$R still in the bin / $I,,R exists=False I exists=True
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,info,junction at the old path now,,-> real (unchanged)
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,check,files visible through the old path,,PASS got=2100 expected=2100
+2026-12-02T11:30:42,H: 1b(ii) B: FOF_RENAMEONCOLLISION,info,state afterwards,,Unlocked
+2026-12-02T11:30:43,H: 1c,check,after delete to bin: state,,PASS got=PartialHidden expected=PartialHidden | junction=False conflict=False idDeny=False recorded=0
+2026-12-02T11:30:43,H: 1c,check,Unlock repairs: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:43,H: 1c,check,"Unlock repairs: opens, files intact",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:44,H: 1c,check,Lock from PartialHidden: state,,PASS got=Locked expected=Locked | targets=0 new-recorded=0 ace-writes=0 already=0 missing=0 junction-removed=0 id-deny=1 junction-created=0
+2026-12-02T11:30:44,H: 1c,check,"Locked: old path gone, id folder denied",,PASS got=not-found denied expected=not-found denied
+2026-12-02T11:30:44,H: 1c,check,then Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:45,H: 1c,info,restore into a LOCKED state,,hr=0x00270008 aborted=False timeout=False err=- created=H:\Users\yhk_i\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\flrecycle-h\c1c3\tree
+2026-12-02T11:30:45,H: 1c,check,state after restoring into Locked,,PASS got=Inconsistent expected=Inconsistent | junction back + id-folder deny
+2026-12-02T11:30:45,H: 1c,info,what a user sees at the old path,,list=denied open=OPENS
+2026-12-02T11:30:45,H: 1c,check,Lock repairs it: state,,PASS got=Locked expected=Locked
+2026-12-02T11:30:45,H: 1c,check,Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:45,H: 1c,check,files intact,,PASS got=2100 expected=2100
+2026-12-02T11:30:49,H: verb,info,1a 'delete' verb on the junction item,,verb 'delete' InvokeCommand hr=0x00000000 | R exists=False I exists=False
+2026-12-02T11:30:49,H: verb,check,1a 'delete' verb: every real file survives,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:49,H: verb,info,1a state afterwards,,PartialHidden
+2026-12-02T11:30:50,H: verb,info,"1b(i) 'undelete' verb, no junction at the old path",,verb 'undelete' InvokeCommand hr=0x00000000 | R exists=False I exists=True
+2026-12-02T11:30:53,H: verb,info,1b(i) 3 s later,,I exists=True
+2026-12-02T11:30:53,H: verb,check,1b(i) verb: junction back at the old path,,PASS got=True expected=True
+2026-12-02T11:30:53,H: verb,check,1b(i) verb: state / opens / files,,PASS got=Unlocked OPENS 2100 expected=Unlocked OPENS 2100
+2026-12-02T11:30:54,H: verb,info,1b(ii) verb: junction at the old path replaced by the bin item?,,"creation time before: bin item 11:30:53.605, recreated junction 11:30:53.840; after: 11:30:53.840 -> recreated junction kept (bin item discarded)"
+2026-12-02T11:30:54,H: verb,info,1b(ii) 'undelete' verb with a junction already at the old path,,verb 'undelete' InvokeCommand hr=0x00000000 | R exists=False I exists=True
+2026-12-02T11:30:54,H: verb,info,1b(ii) verb: folders next to the tree,,.latch-store tree[junction] work
+2026-12-02T11:30:54,H: verb,check,1b(ii) verb: real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:54,H: verb,info,1b(ii) verb: state afterwards,,Unlocked
+2026-12-02T11:30:54,H: bin,check,"bin directory identical to before the run (no leftovers, nothing of the owner's removed)",,PASS got=added=0 removed=0 expected=added=0 removed=0
+2026-12-02T11:30:54,E: 1a,check,after delete to bin: state (app view),,PASS got=PartialHidden expected=PartialHidden
+2026-12-02T11:30:54,E: 1a,check,$I original path,,PASS got=E:\flbench-lockscale\c1a\tree expected=E:\flbench-lockscale\c1a\tree | version=2 size-field=3276800
+2026-12-02T11:30:54,E: 1a,check,$R is a junction to the real folder; real files intact,,PASS got=2100 expected=2100
+2026-12-02T11:30:54,E: 1a,info,IFileOperation DeleteItem($R) without ALLOWUNDO,,hr=0x00270008 aborted=False timeout=False err=- created=- (14 ms)
+2026-12-02T11:30:54,E: 1a,check,$R gone,,PASS got=False expected=False
+2026-12-02T11:30:54,E: 1a,info,$I after deleting $R,,exists=True (the shell's Empty/Delete would remove it; we remove it ourselves)
+2026-12-02T11:30:54,E: 1a,check,every real file survives,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:54,E: 1a,check,store intact (id folder + store deny present),,PASS got=yes expected=yes
+2026-12-02T11:30:55,E: 1a,check,state afterwards (app view),,"PASS got=PartialHidden expected=PartialHidden | junction missing, no id deny"
+2026-12-02T11:30:55,E: 1a,check,old path opens?,,PASS got=not-found expected=not-found
+2026-12-02T11:30:55,E: 1a,check,after a normal Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:55,E: 1a,check,"after Unlock: old path opens, files intact",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:55,E: 1b(i),check,before restore: state,,PASS got=PartialHidden expected=PartialHidden
+2026-12-02T11:30:55,E: 1b(i),info,restore = MoveItem($R -> original path),,hr=0x00270008 aborted=False timeout=False err=- created=E:\flbench-lockscale\c1bi\tree
+2026-12-02T11:30:55,E: 1b(i),check,$R gone from the bin,,PASS got=False expected=False
+2026-12-02T11:30:55,E: 1b(i),info,$I after the move,,exists=True (real Restore deletes it; we remove it)
+2026-12-02T11:30:55,E: 1b(i),check,junction back at the old path pointing at the store,,PASS got=True expected=True
+2026-12-02T11:30:55,E: 1b(i),check,state afterwards,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:55,E: 1b(i),check,"folder opens, all files visible through it",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:55,E: 1b(i),check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:56,E: 1b(ii) A: no rename flag,check,before restore: state (junction recreated by FolderLatch),,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,info,restore = MoveItem($R -> original path) flags 0x414,,hr=0x80270028 aborted=True timeout=False err=- created=-
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,info,folders next to the tree,,.latch-store tree[junction] work
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,info,$R still in the bin / $I,,R exists=True I exists=True
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,info,junction at the old path now,,-> real (unchanged)
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,check,files visible through the old path,,PASS got=2100 expected=2100
+2026-12-02T11:30:57,E: 1b(ii) A: no rename flag,info,state afterwards,,Unlocked
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,check,before restore: state (junction recreated by FolderLatch),,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,info,restore = MoveItem($R -> original path) flags 0x41C,,hr=0x00270008 aborted=False timeout=False err=- created=E:\flbench-lockscale\c1bii8\tree - 複製
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,info,folders next to the tree,,.latch-store tree - 複製[junction] tree[junction] work
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,info,$R still in the bin / $I,,R exists=False I exists=True
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,info,junction at the old path now,,-> real (unchanged)
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,check,real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,check,files visible through the old path,,PASS got=2100 expected=2100
+2026-12-02T11:30:58,E: 1b(ii) B: FOF_RENAMEONCOLLISION,info,state afterwards,,Unlocked
+2026-12-02T11:30:59,E: 1c,check,after delete to bin: state,,PASS got=PartialHidden expected=PartialHidden | junction=False conflict=False idDeny=False recorded=0
+2026-12-02T11:30:59,E: 1c,check,Unlock repairs: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:30:59,E: 1c,check,"Unlock repairs: opens, files intact",,PASS got=OPENS 2100 expected=OPENS 2100
+2026-12-02T11:30:59,E: 1c,check,Lock from PartialHidden: state,,PASS got=Locked expected=Locked | targets=0 new-recorded=0 ace-writes=0 already=0 missing=0 junction-removed=0 id-deny=1 junction-created=0
+2026-12-02T11:30:59,E: 1c,check,"Locked: old path gone, id folder denied",,PASS got=not-found denied expected=not-found denied
+2026-12-02T11:30:59,E: 1c,check,then Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:00,E: 1c,info,restore into a LOCKED state,,hr=0x00270008 aborted=False timeout=False err=- created=E:\flbench-lockscale\c1c3\tree
+2026-12-02T11:31:00,E: 1c,check,state after restoring into Locked,,PASS got=Inconsistent expected=Inconsistent | junction back + id-folder deny
+2026-12-02T11:31:00,E: 1c,info,what a user sees at the old path,,list=denied open=OPENS
+2026-12-02T11:31:00,E: 1c,check,Lock repairs it: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:00,E: 1c,check,Unlock: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:00,E: 1c,check,files intact,,PASS got=2100 expected=2100
+2026-12-02T11:31:04,E: verb,info,1a 'delete' verb on the junction item,,verb 'delete' InvokeCommand hr=0x00000000 | R exists=False I exists=False
+2026-12-02T11:31:04,E: verb,check,1a 'delete' verb: every real file survives,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:31:04,E: verb,info,1a state afterwards,,PartialHidden
+2026-12-02T11:31:05,E: verb,info,"1b(i) 'undelete' verb, no junction at the old path",,verb 'undelete' InvokeCommand hr=0x00000000 | R exists=False I exists=True
+2026-12-02T11:31:08,E: verb,info,1b(i) 3 s later,,I exists=True
+2026-12-02T11:31:08,E: verb,check,1b(i) verb: junction back at the old path,,PASS got=True expected=True
+2026-12-02T11:31:08,E: verb,check,1b(i) verb: state / opens / files,,PASS got=Unlocked OPENS 2100 expected=Unlocked OPENS 2100
+2026-12-02T11:31:09,E: verb,info,1b(ii) verb: junction at the old path replaced by the bin item?,,"creation time before: bin item 11:31:08.910, recreated junction 11:31:09.136; after: 11:31:09.136 -> recreated junction kept (bin item discarded)"
+2026-12-02T11:31:09,E: verb,info,1b(ii) 'undelete' verb with a junction already at the old path,,verb 'undelete' InvokeCommand hr=0x00000000 | R exists=False I exists=True
+2026-12-02T11:31:09,E: verb,info,1b(ii) verb: folders next to the tree,,.latch-store tree[junction] work
+2026-12-02T11:31:09,E: verb,check,1b(ii) verb: real files intact,,PASS got=2100 expected=2100 | real exists=True store deny=True files=2100/2100
+2026-12-02T11:31:09,E: verb,info,1b(ii) verb: state afterwards,,Unlocked
+2026-12-02T11:31:09,E: bin,check,"bin directory identical to before the run (no leftovers, nothing of the owner's removed)",,PASS got=added=0 removed=0 expected=added=0 removed=0
+2026-12-02T11:31:23,multi,setup,create 3 trees,528.41,"3,303 items each"
+2026-12-02T11:31:23,multi,setup,adopt 3 folders (2nd folder joins the existing store),15.49,
+2026-12-02T11:31:23,multi,info,volumes (by volume GUID path),,A=\\?\Volume{6198d9e1-c05e-4e65-acbc-c135ff85922b}\; B=\\?\Volume{6198d9e1-c05e-4e65-acbc-c135ff85922b}\; C=\\?\Volume{1d22bb6e-c38e-4113-8a28-cecb61ff5421}\
+2026-12-02T11:31:23,multi,check,A and B share a volume and a store; C is on another volume,,PASS got=True True True expected=True True True
+2026-12-02T11:31:23,multi,info,FileId.Serial of A / C (H: reports 0),,0 / 1DA2A7DDE465200
+2026-12-02T11:31:23,multi,setup,create shortcuts into all 3 folders,224.34,45 links in one source dir
+2026-12-02T11:31:23,multi,info,"scan, object IDs on the FIRST volume only (old behaviour): targets per folder A/B/C",,15/15/14 via objid: 15/15/0
+2026-12-02T11:31:23,multi,info,"scan, object IDs looked up per target on its own volume: targets per folder A/B/C",,15/15/15 via objid: 15/15/15
+2026-12-02T11:31:23,multi,check,per-volume lookup finds every shortcut target of C (E:) that the first-volume-only lookup misses,,PASS got=True expected=True
+2026-12-02T11:31:25,multi cycle 1,scan,"scan only (3 folders, 1 pass, 2 volumes)",17.97,
+2026-12-02T11:31:25,multi cycle 1,lock,LOCK ALL total,84.70,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:25,multi cycle 1,lock,"  prepare (availability checks, 6 entries)",5.01,
+2026-12-02T11:31:25,multi cycle 1,lock,  scan,16.86,
+2026-12-02T11:31:25,multi cycle 1,lock,"  record+denies+junction+id-deny, 3 folders",62.83,
+2026-12-02T11:31:25,multi cycle 1,check,lock all skipped exactly the 3 unavailable entries,,"PASS got=gone-drive,gone-parent,on-G expected=gone-drive,gone-parent,on-G | gone-drive: missing: the real folder / its drive is not there; gone-parent: missing: the real folder / its drive is not there; on-G: forbidden (drive G: or network path), not opened"
+2026-12-02T11:31:25,multi cycle 1,check,"the others were locked, none failed",,PASS got=3 0 expected=3 0
+2026-12-02T11:31:25,multi cycle 1,check,skipped paths were not created,,PASS got=False False expected=False False
+2026-12-02T11:31:25,multi cycle 1,check,A: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:25,multi cycle 1,check,A: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:25,multi cycle 1,check,A: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:25,multi cycle 1,check,A: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:26,multi cycle 1,check,A: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,A: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,B: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:26,multi cycle 1,check,B: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:26,multi cycle 1,check,B: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:26,multi cycle 1,check,B: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:26,multi cycle 1,check,B: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,B: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,C: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:26,multi cycle 1,check,C: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:26,multi cycle 1,check,C: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:26,multi cycle 1,check,C: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:26,multi cycle 1,check,C: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,C: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:26,multi cycle 1,check,shortcut files unchanged by scan + resolve,,PASS got=True expected=True
+2026-12-02T11:31:26,multi cycle 1,lock,"lock all again (no-op, rescans)",26.55,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:28,multi cycle 1,unlock,UNLOCK ALL total,15.87,folders=3 skipped=3 failed=0 targets=45
+2026-12-02T11:31:28,multi cycle 1,check,A: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:28,multi cycle 1,check,A: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:28,multi cycle 1,check,A: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:28,multi cycle 1,check,A: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:28,multi cycle 1,check,B: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:28,multi cycle 1,check,B: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:28,multi cycle 1,check,B: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:28,multi cycle 1,check,B: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:28,multi cycle 1,check,C: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:28,multi cycle 1,check,C: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:28,multi cycle 1,check,C: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:28,multi cycle 1,check,C: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:28,multi cycle 1,check,shortcut files unchanged,,PASS got=True expected=True
+2026-12-02T11:31:30,multi cycle 2,scan,"scan only (3 folders, 1 pass, 2 volumes)",16.54,
+2026-12-02T11:31:30,multi cycle 2,lock,LOCK ALL total,33.27,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:30,multi cycle 2,lock,"  prepare (availability checks, 6 entries)",4.16,
+2026-12-02T11:31:30,multi cycle 2,lock,  scan,14.03,
+2026-12-02T11:31:30,multi cycle 2,lock,"  record+denies+junction+id-deny, 3 folders",15.07,
+2026-12-02T11:31:30,multi cycle 2,check,lock all skipped exactly the 3 unavailable entries,,"PASS got=gone-drive,gone-parent,on-G expected=gone-drive,gone-parent,on-G | gone-drive: missing: the real folder / its drive is not there; gone-parent: missing: the real folder / its drive is not there; on-G: forbidden (drive G: or network path), not opened"
+2026-12-02T11:31:30,multi cycle 2,check,"the others were locked, none failed",,PASS got=3 0 expected=3 0
+2026-12-02T11:31:30,multi cycle 2,check,skipped paths were not created,,PASS got=False False expected=False False
+2026-12-02T11:31:30,multi cycle 2,check,A: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:30,multi cycle 2,check,A: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:30,multi cycle 2,check,A: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:30,multi cycle 2,check,A: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:30,multi cycle 2,check,A: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,A: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,B: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:30,multi cycle 2,check,B: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:30,multi cycle 2,check,B: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:30,multi cycle 2,check,B: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:30,multi cycle 2,check,B: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,B: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,C: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:30,multi cycle 2,check,C: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:30,multi cycle 2,check,C: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:30,multi cycle 2,check,C: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:30,multi cycle 2,check,C: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,C: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:30,multi cycle 2,check,shortcut files unchanged by scan + resolve,,PASS got=True expected=True
+2026-12-02T11:31:30,multi cycle 2,lock,"lock all again (no-op, rescans)",20.12,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:32,multi cycle 2,unlock,UNLOCK ALL total,11.00,folders=3 skipped=3 failed=0 targets=45
+2026-12-02T11:31:32,multi cycle 2,check,A: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:32,multi cycle 2,check,A: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:32,multi cycle 2,check,A: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:32,multi cycle 2,check,A: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:32,multi cycle 2,check,B: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:32,multi cycle 2,check,B: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:32,multi cycle 2,check,B: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:32,multi cycle 2,check,B: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:32,multi cycle 2,check,C: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:32,multi cycle 2,check,C: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:33,multi cycle 2,check,C: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:33,multi cycle 2,check,C: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:33,multi cycle 2,check,shortcut files unchanged,,PASS got=True expected=True
+2026-12-02T11:31:35,multi cycle 3,scan,"scan only (3 folders, 1 pass, 2 volumes)",14.21,
+2026-12-02T11:31:35,multi cycle 3,lock,LOCK ALL total,34.39,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:35,multi cycle 3,lock,"  prepare (availability checks, 6 entries)",6.27,
+2026-12-02T11:31:35,multi cycle 3,lock,  scan,14.50,
+2026-12-02T11:31:35,multi cycle 3,lock,"  record+denies+junction+id-deny, 3 folders",13.61,
+2026-12-02T11:31:35,multi cycle 3,check,lock all skipped exactly the 3 unavailable entries,,"PASS got=gone-drive,gone-parent,on-G expected=gone-drive,gone-parent,on-G | gone-drive: missing: the real folder / its drive is not there; gone-parent: missing: the real folder / its drive is not there; on-G: forbidden (drive G: or network path), not opened"
+2026-12-02T11:31:35,multi cycle 3,check,"the others were locked, none failed",,PASS got=3 0 expected=3 0
+2026-12-02T11:31:35,multi cycle 3,check,skipped paths were not created,,PASS got=False False expected=False False
+2026-12-02T11:31:35,multi cycle 3,check,A: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:35,multi cycle 3,check,A: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:35,multi cycle 3,check,A: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:35,multi cycle 3,check,A: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:35,multi cycle 3,check,A: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,A: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,B: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:35,multi cycle 3,check,B: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:35,multi cycle 3,check,B: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:35,multi cycle 3,check,B: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:35,multi cycle 3,check,B: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,B: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,C: state,,PASS got=Locked expected=Locked
+2026-12-02T11:31:35,multi cycle 3,check,C: old path gone,,PASS got=exists=False file=not-found expected=exists=False file=not-found
+2026-12-02T11:31:35,multi cycle 3,check,C: store not listable / id folder not listable,,PASS got=denied / denied expected=denied / denied
+2026-12-02T11:31:35,multi cycle 3,check,C: scan found every shortcut target (15 links),,PASS got=15 expected=15 | via objid=15 path=0
+2026-12-02T11:31:35,multi cycle 3,check,C: every shortcut's resolved target denied,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,C: every recorded target denied by its real path,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:35,multi cycle 3,check,shortcut files unchanged by scan + resolve,,PASS got=True expected=True
+2026-12-02T11:31:35,multi cycle 3,lock,"lock all again (no-op, rescans)",22.67,folders=3 skipped=3 failed=0 targets=45 | scan: sources=45 links=45 objid-hits=45 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[path:2x3]
+2026-12-02T11:31:37,multi cycle 3,unlock,UNLOCK ALL total,9.68,folders=3 skipped=3 failed=0 targets=45
+2026-12-02T11:31:37,multi cycle 3,check,A: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:37,multi cycle 3,check,A: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:37,multi cycle 3,check,A: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:37,multi cycle 3,check,A: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:37,multi cycle 3,check,B: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:37,multi cycle 3,check,B: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:37,multi cycle 3,check,B: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:37,multi cycle 3,check,B: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:37,multi cycle 3,check,C: state,,PASS got=Unlocked expected=Unlocked
+2026-12-02T11:31:37,multi cycle 3,check,C: old path opens,,PASS got=OPENS expected=OPENS
+2026-12-02T11:31:37,multi cycle 3,check,C: every shortcut opens again,,PASS got=15/15 expected=15/15
+2026-12-02T11:31:37,multi cycle 3,check,C: FolderLatch ACEs left on shortcut targets / id folder / record file,,PASS got=0 False False expected=0 False False
+2026-12-02T11:31:37,multi cycle 3,check,shortcut files unchanged,,PASS got=True expected=True
