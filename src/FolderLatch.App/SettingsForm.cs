@@ -373,7 +373,9 @@ internal sealed class SettingsForm : Form
         var name = new FolderEntry(path).Name;
         var known = WasInOriginalList(path);
         var state = known ? StateOf(path) : LatchState.Unlocked;
-        if (known && _view?.IsUpdating(path) == true)
+        // Also a conversion that stopped with an error (still Migrating): the release would be refused at Save.
+        if (known && (_view?.IsUpdating(path) == true
+                      || _current?.Folders.FirstOrDefault(f => FolderList.IsSamePath(f.Path, path))?.EffectiveStatus == FolderStatus.Migrating))
         {
             Ui.ShowError(this, $"“{name}” is being updated. Remove it again when the update has finished.");
             return;
