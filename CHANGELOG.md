@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-02
+
+First stable release: the v0.2 features with a new Windows 11 style interface.
+
 ### Changed
 - Moving a window between monitors with different scaling is instant (system DPI mode). On a monitor whose scaling differs from the main one, text can look slightly soft.
 - Unlocking no longer opens File Explorer; use the folder's Open button.
