@@ -51,13 +51,48 @@ Applied to the chosen folder by `Latch.Lock`:
   In memory only — restarting the app resets it. Acceptable for a deterrent.
 - The code is separate from the Windows PIN on purpose; the UI tells the user not to reuse the PIN.
 
+## Multiple folders (v0.2)
+
+- Up to **10 folders**, **one unlock code** for all of them. Each folder gets exactly the lock above;
+  `Latch` works on one path at a time, `FolderList.LockAll` locks a list and keeps going when one fails.
+- No duplicates and **no nesting** (`FolderList.CheckCanAdd`): unlocking an outer folder while an inner one stays
+  latched would be confusing.
+- **Unlock one folder at a time**: Unlock… asks for the code, then shows the folder list. With a single folder
+  it unlocks and opens that folder directly (v0.1 behaviour).
+- **Lock all** on Win+L, the lock shortcut, sign-out/shutdown, exit, start and `--lock`.
+  The status window can also lock one folder.
+- **Auto-lock** uses one setting, counted per folder from when that folder was unlocked.
+- **Removing a folder** (Settings): a locked folder is unlocked first, so nothing stays latched without the
+  app tracking it. A missing folder is removed without unlocking (with a pointer to `RECOVERY.md`).
+  Removing the **last** folder deletes the settings file, turns off Start with Windows and exits without
+  locking — the way to stop using FolderLatch.
+
+## Privacy in the UI
+
+People who don't know the code must not learn which folders are latched:
+
+- The **tray** menu (Open · Unlock… · Lock all · Settings… · Exit), tooltip and balloons never show folder
+  names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found*.
+- The **status window** shows only the overall state until Unlock… and the code. Then it lists the folders
+  (folder name, state, location). The list hides again when the window is closed, on Lock all and on Windows
+  lock. Settings also asks for the code first.
+- Error messages reachable without the code (Lock all, `--lock`) give counts of failures, not names.
+
 ## Settings
 
 `folderlatch.settings.json` next to the exe if writable (portable, survives an OS reinstall when the exe is on
 a non-system drive), else `%LOCALAPPDATA%\FolderLatch\`. Written atomically (temp file + move).
 
+Format v2 (v0.2+): `"SchemaVersion": 2` and `"Folders": [ { "Path": "D:\\Private" }, ... ]`. A v0.1 file has a
+single `"FolderPath"`; it is moved into `Folders` on load (`LatchSettings.MigrateLegacy`) and not written again.
+v0.1 can't read a v2 file: it sees no folder, starts Setup and refuses folders that are still latched (fails safe).
+
 If the settings file is missing, setup **refuses to adopt a folder that is already latched**, otherwise
 anyone could delete the settings file and set a new code. The owner recovers with `RECOVERY.md`.
+The same rule applies to every folder added later in Settings.
+
+First-run Setup ticks **Start with Windows** by default: the tray icon reminds the owner that folders are
+latched, and auto-lock and the shortcut only work while the app runs.
 
 ## Path safety (`PathGuard`)
 
@@ -82,3 +117,9 @@ portable exe + settings file if they were kept on a non-system drive (the owner 
 | 2026-12-02 | Self-contained single-file exe | Runs on any Windows PC with nothing to install; size (~60–70 MB) accepted |
 | 2026-12-02 | UI built in code, no designer files | Any text-based tool or AI can maintain it |
 | 2026-12-02 | Single folder per install | Simplicity for v1; multi-folder is a possible future change |
+| 2026-12-02 | Lock shortcut is changeable (default Ctrl+Alt+L) | Another app can own a global shortcut; Ctrl+Alt+L was taken on the owner's PC |
+| 2026-12-02 | v0.2: up to 10 folders, one code, unlock one at a time, lock all on triggers | Owner wants several folders under one tray icon without extra codes to remember |
+| 2026-12-02 | v0.2: no folder info in the tray; window list only after the code | Showing names or paths would tell others what is hidden |
+| 2026-12-02 | v0.2: folder's own name, no custom labels | Less to set up; a label could reveal what's inside |
+| 2026-12-02 | v0.2: Remove folder unlocks it; removing the last forgets all settings | A clean way to stop using the app without manual `icacls` steps |
+| 2026-12-02 | v0.2: Start with Windows ticked by default in Setup | Tray icon as a reminder; auto-lock and shortcut need the app running |

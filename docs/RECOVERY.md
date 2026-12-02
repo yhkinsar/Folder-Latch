@@ -3,6 +3,11 @@
 Use this if the settings file was lost, the code is forgotten, the app won't start, or Windows was reinstalled.
 Replace `D:\Private` with your folder. Commands use the SID `*S-1-1-0` (Everyone), which works in any Windows language.
 
+**Several folders (v0.2+):** each folder is locked separately — repeat the steps for every folder.
+If you don't remember which folders were latched, open `folderlatch.settings.json` (next to `FolderLatch.exe`,
+or in `%LOCALAPPDATA%\FolderLatch\`) in Notepad: every `"Path"` under `"Folders"` is one latched folder
+(v0.1 files have a single `"FolderPath"`).
+
 ## 1. Normal case (you are signed in as the account that locked it)
 
 Open **Command Prompt** (no admin needed):

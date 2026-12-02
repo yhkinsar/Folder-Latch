@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Added
+- Up to 10 folders with one unlock code. Unlock… asks for the code, then lists the folders; unlock and open one at a time (with a single folder it opens directly).
+- Lock all: Win+L, the lock shortcut, sign-out/shutdown, exit, start and `--lock` lock every folder, and keep going if one folder fails or its drive is missing.
+- Remove folder in Settings: a locked folder is unlocked first. Removing the last folder forgets all settings, turns off Start with Windows and closes FolderLatch.
+
+### Changed
+- Without the code, the tray menu, tooltip, balloons and status window never show folder names, paths or counts.
+- Auto-lock is counted per folder from when it was unlocked.
+- First-run Setup ticks "Start with Windows" by default.
+- Settings file format v2 (`Folders` list). v0.1 settings are upgraded automatically.
 ## [0.1.0] - 2026-12-02
 
 ### Added

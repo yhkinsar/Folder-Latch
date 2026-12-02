@@ -5,8 +5,10 @@ using Microsoft.Win32;
 namespace FolderLatch.App;
 
 /// <summary>
-/// The running app: tray icon, status window, auto-lock timer, hotkey and Windows session events.
-/// Lock state always comes from <see cref="Latch.GetState"/>.
+/// The running app: tray icon, status window, auto-lock timer, hotkey and Windows session events, for all latched
+/// folders. Lock state always comes from <see cref="Latch.GetState"/>.
+/// Privacy rule: the tray, tooltips and balloons never show folder names or paths; the status window shows the
+/// folder list only after the unlock code was entered (<see cref="_revealed"/>).
 /// </summary>
 internal sealed class TrayContext : ApplicationContext
 {
@@ -18,12 +20,13 @@ internal sealed class TrayContext : ApplicationContext
     private readonly MainForm _main;
     private readonly HotkeyWindow _hotkey;
     private readonly System.Windows.Forms.Timer _timer;
-    private readonly ToolStripMenuItem _unlockItem;
-    private readonly ToolStripMenuItem _lockItem;
+    private readonly ToolStripMenuItem _lockAllItem;
+    private readonly Dictionary<string, DateTime> _unlockedSinceUtc = new(StringComparer.OrdinalIgnoreCase);
 
     private LatchSettings _settings;
-    private LatchState _state = LatchState.Missing;
-    private DateTime? _unlockedSinceUtc;
+    private Dictionary<string, LatchState> _states = new(StringComparer.OrdinalIgnoreCase);
+    private LatchState _overall = LatchState.Missing;
+    private bool _revealed;
     private bool _dialogOpen;
     private bool _exiting;
     private Hotkey? _hotkeyTaken;
@@ -36,17 +39,27 @@ internal sealed class TrayContext : ApplicationContext
 
         _main = new MainForm();
         _main.UnlockRequested += (_, _) => UnlockInteractive();
-        _main.LockRequested += (_, _) => LockNow(showErrors: true);
-        _main.OpenRequested += (_, _) => OpenFolder();
+        _main.LockAllRequested += (_, _) => LockAll(showErrors: true);
         _main.SettingsRequested += (_, _) => OpenSettings();
+        _main.HideListRequested += (_, _) => HideList();
+        _main.UnlockFolderRequested += (_, path) => UnlockFolder(path);
+        _main.LockFolderRequested += (_, path) => LockFolder(path);
+        _main.OpenFolderRequested += (_, path) => OpenFolder(path);
+        _main.VisibleChanged += (_, _) =>
+        {
+            if (!_main.Visible)
+            {
+                HideList();
+            }
+        };
         _ = _main.Handle; // create the handle now so other threads can marshal to the UI thread
 
-        _unlockItem = new ToolStripMenuItem("&Unlock…", null, (_, _) => UnlockInteractive());
-        _lockItem = new ToolStripMenuItem("&Lock now", null, (_, _) => LockNow(showErrors: true));
+        // No folder names or paths in the tray menu, by design.
+        _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true));
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow()) { Font = new Font(menu.Font, FontStyle.Bold) });
-        menu.Items.Add(_unlockItem);
-        menu.Items.Add(_lockItem);
+        menu.Items.Add(new ToolStripMenuItem("&Unlock…", null, (_, _) => UnlockInteractive()));
+        menu.Items.Add(_lockAllItem);
         menu.Items.Add(new ToolStripMenuItem("&Settings…", null, (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("E&xit", null, (_, _) => ExitApp()));
@@ -61,7 +74,7 @@ internal sealed class TrayContext : ApplicationContext
         };
 
         _hotkey = new HotkeyWindow();
-        _hotkey.Pressed += (_, _) => LockNow(showErrors: false, notify: true);
+        _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
 
         _timer = new System.Windows.Forms.Timer { Interval = (int)TickInterval.TotalMilliseconds };
         _timer.Tick += (_, _) => Refresh();
@@ -71,9 +84,9 @@ internal sealed class TrayContext : ApplicationContext
         SystemEvents.SessionEnded += OnSessionEnded;
         Application.ApplicationExit += OnApplicationExit;
 
-        if (_settings.LockOnStart && SafeGetState() == LatchState.Unlocked)
+        if (_settings.LockOnStart)
         {
-            LockNow(showErrors: false);
+            LockAll(showErrors: false);
         }
 
         Refresh();
@@ -105,11 +118,11 @@ internal sealed class TrayContext : ApplicationContext
 
     // ---- State ---------------------------------------------------------------------------------------
 
-    private LatchState SafeGetState()
+    private static LatchState SafeGetState(string path)
     {
         try
         {
-            return Latch.GetState(_settings.FolderPath);
+            return Latch.GetState(path);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -117,120 +130,188 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
-    /// <summary>Reads the state, runs the auto-lock and updates tray + window.</summary>
+    /// <summary>Reads every folder's state, runs the per-folder auto-lock and updates tray + window.</summary>
     private void Refresh()
     {
-        _state = SafeGetState();
+        var states = new Dictionary<string, LatchState>(StringComparer.OrdinalIgnoreCase);
+        var autoLocked = false;
 
-        if (_state == LatchState.Unlocked)
+        foreach (var path in _settings.FolderPaths)
         {
-            _unlockedSinceUtc ??= DateTime.UtcNow;
-            var remaining = AutoLockRemaining();
-            if (remaining is { } r && r <= TimeSpan.Zero)
+            var state = SafeGetState(path);
+            if (state == LatchState.Unlocked)
             {
-                LockNow(showErrors: false, notify: true);
-                return;
+                _unlockedSinceUtc.TryAdd(path, DateTime.UtcNow);
+                if (AutoLockRemaining(path) is { } r && r <= TimeSpan.Zero && TryLock(path, out _))
+                {
+                    state = SafeGetState(path);
+                    autoLocked = true;
+                }
             }
+
+            if (state != LatchState.Unlocked)
+            {
+                _unlockedSinceUtc.Remove(path);
+            }
+
+            states[path] = state;
         }
-        else
+
+        foreach (var stale in _unlockedSinceUtc.Keys.Where(k => !states.ContainsKey(k)).ToList())
         {
-            _unlockedSinceUtc = null;
+            _unlockedSinceUtc.Remove(stale);
+        }
+
+        _states = states;
+        _overall = Combine(states.Values);
+
+        if (autoLocked && !_exiting)
+        {
+            _tray.ShowBalloonTip(2000, _settings.DisplayName, "A folder was locked automatically.", ToolTipIcon.Info);
         }
 
         UpdateUi();
     }
 
-    private TimeSpan? AutoLockRemaining()
+    /// <summary>Unlocked if any folder is unlocked; Locked if every folder that exists is locked; else Missing.</summary>
+    private static LatchState Combine(IEnumerable<LatchState> states)
     {
-        if (_settings.AutoLockMinutes <= 0 || _unlockedSinceUtc is null)
+        var list = states.ToList();
+        if (list.Contains(LatchState.Unlocked))
+        {
+            return LatchState.Unlocked;
+        }
+
+        return list.Contains(LatchState.Locked) ? LatchState.Locked : LatchState.Missing;
+    }
+
+    private TimeSpan? AutoLockRemaining(string path)
+    {
+        if (_settings.AutoLockMinutes <= 0 || !_unlockedSinceUtc.TryGetValue(path, out var since))
         {
             return null;
         }
 
-        return _unlockedSinceUtc.Value + TimeSpan.FromMinutes(_settings.AutoLockMinutes) - DateTime.UtcNow;
+        return since + TimeSpan.FromMinutes(_settings.AutoLockMinutes) - DateTime.UtcNow;
     }
 
     private void UpdateUi()
     {
+        if (_exiting || _main.IsDisposed)
+        {
+            return;
+        }
+
         var name = _settings.DisplayName;
-        var stateText = _state switch
+        var stateText = _overall switch
         {
             LatchState.Locked => "locked",
             LatchState.Unlocked => "unlocked",
-            _ => "folder not found",
+            _ => "not found",
         };
 
         var tooltip = $"{name} ({stateText})";
         _tray.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
-        _tray.Icon = LatchIcons.ForTray(_state);
+        _tray.Icon = LatchIcons.ForTray(_overall);
+        _lockAllItem.Enabled = _overall == LatchState.Unlocked;
 
-        _unlockItem.Enabled = _state == LatchState.Locked;
-        _lockItem.Enabled = _state == LatchState.Unlocked;
-
-        var detail = _state switch
+        // Without the code: no names, no paths, no counts.
+        var detail = _overall switch
         {
-            LatchState.Unlocked when AutoLockRemaining() is { } r =>
-                $"Locks automatically in {Math.Max(1, (int)Math.Ceiling(r.TotalMinutes))} min.",
+            LatchState.Unlocked when _settings.AutoLockMinutes > 0 =>
+                $"Unlocked folders lock automatically after {_settings.AutoLockMinutes} min.",
             LatchState.Unlocked => "Auto-lock is off.",
-            LatchState.Missing => "Check that the drive is connected, or choose the folder again in Settings.",
-            _ => string.Empty,
+            LatchState.Missing => "Check that the drive is connected.",
+            _ => _revealed ? string.Empty : "Use Unlock… and your code to see and open your folders.",
         };
+
+        IReadOnlyList<FolderRow>? rows = null;
+        if (_revealed)
+        {
+            rows = _settings.Folders
+                .Where(f => !string.IsNullOrWhiteSpace(f.Path))
+                .Select(f =>
+                {
+                    var state = _states.TryGetValue(f.Path, out var s) ? s : LatchState.Missing;
+                    var auto = state == LatchState.Unlocked && AutoLockRemaining(f.Path) is { } r
+                        ? $"locks in {Math.Max(1, (int)Math.Ceiling(r.TotalMinutes))} min"
+                        : string.Empty;
+                    return new FolderRow(f.Path, f.Name, state, auto);
+                })
+                .ToList();
+        }
+
         var hotkey = _settings.GetLockHotkey();
         var shortcutText = !_settings.HotkeyEnabled
             ? "The lock shortcut is off (see Settings)."
             : _hotkeyTaken is not null
                 ? $"The lock shortcut {_hotkeyTaken} is used by another app, so it doesn't work. Choose a different one in Settings."
-                : $"Press {hotkey} in any app to lock the folder.";
-        _main.UpdateView(name, _settings.FolderPath, _state, detail, shortcutText, _hotkeyTaken is not null);
+                : $"Press {hotkey} in any app to lock all folders.";
+
+        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null);
     }
 
     // ---- Actions -------------------------------------------------------------------------------------
 
-    private bool LockNow(bool showErrors, bool notify = false)
+    private static bool TryLock(string path, out string? error)
     {
-        var folder = _settings.FolderPath;
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return false;
-        }
-
         try
         {
-            var wasUnlocked = Latch.GetState(folder) == LatchState.Unlocked;
-            Latch.Lock(folder);
-            ShellNotify.FolderChanged(folder);
-            _unlockedSinceUtc = null;
-            if (notify && wasUnlocked && !_exiting)
-            {
-                _tray.ShowBalloonTip(2000, _settings.DisplayName, "Folder locked.", ToolTipIcon.Info);
-            }
-
+            Latch.Lock(path);
+            ShellNotify.FolderChanged(path);
+            error = null;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
                                        or ArgumentException)
         {
-            if (showErrors)
-            {
-                Ui.ShowError(_main.Visible ? _main : null, $"Could not lock the folder.\n\n{ex.Message}");
-            }
-            else if (!_exiting)
-            {
-                _tray.ShowBalloonTip(4000, _settings.DisplayName, $"Could not lock the folder: {ex.Message}", ToolTipIcon.Warning);
-            }
-
+            error = ex.Message;
             return false;
-        }
-        finally
-        {
-            if (!_exiting)
-            {
-                _state = SafeGetState();
-                UpdateUi();
-            }
         }
     }
 
+    /// <summary>Locks every folder and hides the list. Messages never name a folder.</summary>
+    private void LockAll(bool showErrors, bool notify = false)
+    {
+        var wasUnlocked = _overall == LatchState.Unlocked;
+        var results = FolderList.LockAll(_settings.FolderPaths);
+        foreach (var r in results.Where(r => r.Succeeded))
+        {
+            ShellNotify.FolderChanged(r.Path);
+        }
+
+        HideList();
+        Refresh();
+
+        var failed = results.Count(r => r.Error is not null);
+        if (failed > 0)
+        {
+            var message = $"Could not lock {failed} folder(s). Close programs using them or check the drive, then try again.";
+            if (showErrors)
+            {
+                Ui.ShowError(_main.Visible ? _main : null, message);
+            }
+            else if (!_exiting)
+            {
+                _tray.ShowBalloonTip(4000, _settings.DisplayName, message, ToolTipIcon.Warning);
+            }
+        }
+        else if (notify && wasUnlocked && !_exiting)
+        {
+            _tray.ShowBalloonTip(2000, _settings.DisplayName, "All folders locked.", ToolTipIcon.Info);
+        }
+    }
+
+    private void HideList()
+    {
+        if (_revealed)
+        {
+            _revealed = false;
+            UpdateUi();
+        }
+    }
+
+    /// <summary>Asks for the code. One folder: unlock and open it. Several: show the list.</summary>
     private void UnlockInteractive()
     {
         if (_dialogOpen)
@@ -238,16 +319,9 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
-        var state = SafeGetState();
-        if (state == LatchState.Unlocked)
+        if (_revealed)
         {
-            OpenFolder();
-            return;
-        }
-
-        if (state == LatchState.Missing)
-        {
-            Ui.ShowError(null, $"The folder was not found:\n{_settings.FolderPath}");
+            ShowMainWindow();
             return;
         }
 
@@ -266,15 +340,35 @@ internal sealed class TrayContext : ApplicationContext
             _dialogOpen = false;
         }
 
+        _revealed = true;
+        Refresh();
+
+        var paths = _settings.FolderPaths.ToList();
+        if (paths.Count == 1 && _states.GetValueOrDefault(paths[0]) == LatchState.Locked)
+        {
+            UnlockFolder(paths[0]);
+        }
+
+        _main.ShowAndActivate();
+    }
+
+    /// <summary>Only reachable from the revealed list (the code was already entered).</summary>
+    private void UnlockFolder(string path)
+    {
+        if (!_revealed)
+        {
+            return;
+        }
+
         try
         {
-            Latch.Unlock(_settings.FolderPath!);
-            ShellNotify.FolderChanged(_settings.FolderPath!);
-            _unlockedSinceUtc = DateTime.UtcNow;
+            Latch.Unlock(path);
+            ShellNotify.FolderChanged(path);
+            _unlockedSinceUtc[path] = DateTime.UtcNow;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Ui.ShowError(null, $"Could not unlock the folder.\n\n{ex.Message}");
+            Ui.ShowError(_main, $"Could not unlock the folder.\n\n{ex.Message}");
             return;
         }
         finally
@@ -282,23 +376,33 @@ internal sealed class TrayContext : ApplicationContext
             Refresh();
         }
 
-        OpenFolder();
+        OpenFolder(path);
     }
 
-    private void OpenFolder()
+    private void LockFolder(string path)
     {
-        if (SafeGetState() != LatchState.Unlocked)
+        if (!TryLock(path, out var error))
+        {
+            Ui.ShowError(_main, $"Could not lock the folder.\n\n{error}");
+        }
+
+        Refresh();
+    }
+
+    private void OpenFolder(string path)
+    {
+        if (!_revealed || SafeGetState(path) != LatchState.Unlocked)
         {
             return;
         }
 
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_settings.FolderPath}\"") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Ui.ShowError(null, $"Could not open the folder.\n\n{ex.Message}");
+            Ui.ShowError(_main, $"Could not open the folder.\n\n{ex.Message}");
         }
     }
 
@@ -315,7 +419,7 @@ internal sealed class TrayContext : ApplicationContext
             if (_settings.HasCode)
             {
                 using var prompt = new CodePromptForm(
-                    $"{_settings.DisplayName} settings", "Enter your current unlock code to change settings:",
+                    $"{_settings.DisplayName} settings", "Enter your unlock code to change settings:",
                     _settings.VerifyCode, _limiter);
                 if (prompt.ShowDialog() != DialogResult.OK)
                 {
@@ -330,26 +434,93 @@ internal sealed class TrayContext : ApplicationContext
                 return;
             }
 
-            try
-            {
-                _store.Save(form.Result);
-                StartupRegistration.Set(form.StartWithWindows, AppPaths.ExePath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Ui.ShowError(null, $"Could not save settings.\n\n{ex.Message}");
-                return;
-            }
-
-            _settings = form.Result;
-            _limiter.Reset();
-            ApplyHotkey();
+            ApplySettings(form.Result, form.RemovedFolders, form.StartWithWindows);
         }
         finally
         {
             _dialogOpen = false;
-            Refresh();
+            if (!_exiting)
+            {
+                Refresh();
+            }
         }
+    }
+
+    /// <summary>
+    /// Unlocks removed folders (so nothing stays latched without the app), then saves. If no folder is left,
+    /// forgets everything and exits.
+    /// </summary>
+    private void ApplySettings(LatchSettings result, IReadOnlyList<string> removed, bool startWithWindows)
+    {
+        var failed = new List<string>();
+        foreach (var path in removed)
+        {
+            if (SafeGetState(path) != LatchState.Locked)
+            {
+                continue; // unlocked already, or missing (the user was warned)
+            }
+
+            try
+            {
+                Latch.Unlock(path);
+                ShellNotify.FolderChanged(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                failed.Add($"{path}: {ex.Message}");
+                result.Folders.Add(new FolderEntry(path)); // keep tracking it
+            }
+        }
+
+        if (failed.Count > 0)
+        {
+            Ui.ShowError(null,
+                "These folders could not be unlocked, so they stay in FolderLatch:\n\n" + string.Join("\n", failed));
+        }
+
+        if (result.Folders.Count == 0)
+        {
+            Unconfigure();
+            return;
+        }
+
+        try
+        {
+            _store.Save(result);
+            StartupRegistration.Set(startWithWindows, AppPaths.ExePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Ui.ShowError(null, $"Could not save settings.\n\n{ex.Message}");
+            return;
+        }
+
+        _settings = result;
+        _limiter.Reset();
+        ApplyHotkey();
+    }
+
+    /// <summary>The last folder was removed: delete settings, stop starting with Windows, exit without locking.</summary>
+    private void Unconfigure()
+    {
+        try
+        {
+            _store.Delete();
+            StartupRegistration.Set(false, AppPaths.ExePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Ui.ShowError(null, $"Could not delete the settings file:\n{_store.SettingsPath}\n\n{ex.Message}");
+        }
+
+        _settings = new LatchSettings();
+        MessageBox.Show(
+            "FolderLatch no longer latches any folder and has forgotten its settings. " +
+            "Start it again to set it up.",
+            "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+        _exiting = true;
+        ExitThread();
     }
 
     private void ApplyHotkey()
@@ -378,8 +549,8 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ExitApp()
     {
+        LockAll(showErrors: true);
         _exiting = true;
-        LockNow(showErrors: true);
         ExitThread();
     }
 
@@ -387,9 +558,19 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
-        if (e.Reason == SessionSwitchReason.SessionLock && _settings.LockOnWindowsLock)
+        if (e.Reason == SessionSwitchReason.SessionLock)
         {
-            RunOnUi(() => LockNow(showErrors: false));
+            RunOnUi(() =>
+            {
+                if (_settings.LockOnWindowsLock)
+                {
+                    LockAll(showErrors: false);
+                }
+                else
+                {
+                    HideList();
+                }
+            });
         }
     }
 
@@ -399,25 +580,11 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OnApplicationExit(object? sender, EventArgs e) => LockForShutdown();
 
-    /// <summary>Sign-out, shutdown or exit: lock without any UI. Safe to call from any thread, more than once.</summary>
+    /// <summary>Sign-out, shutdown or exit: lock every folder without any UI. Safe from any thread, more than once.</summary>
     private void LockForShutdown()
     {
         _exiting = true;
-        var folder = _settings.FolderPath;
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            return;
-        }
-
-        try
-        {
-            Latch.Lock(folder);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
-                                       or ArgumentException)
-        {
-            // Nothing useful to show while Windows is shutting down.
-        }
+        FolderList.LockAll(_settings.FolderPaths);
     }
 
     private void RunOnUi(Action action)

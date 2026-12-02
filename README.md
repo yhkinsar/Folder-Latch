@@ -1,6 +1,6 @@
 # FolderLatch
 
-A small Windows 11 tray app that **hides and blocks one private folder** on a shared PC where everyone
+A small Windows 11 tray app that **hides and blocks your private folders** (up to 10) on a shared PC where everyone
 uses the same Windows account — and lets you unlock it with your own code to use it normally
 (including running `.exe` files inside it).
 
@@ -30,8 +30,11 @@ when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+A
 1. Build (see below) or download `FolderLatch.exe` from the GitHub Actions artifacts.
 2. Put `FolderLatch.exe` somewhere **outside** the folder you want to latch — ideally on a non-system drive
    (e.g. `D:\Tools\FolderLatch\`) so the settings survive a Windows reinstall.
-3. Run it. First run opens **Setup**: choose the folder and an unlock code.
-4. Use the tray icon or window: **Unlock…** → enter code → folder opens. **Lock now** or the shortcut key (default Ctrl+Alt+L) to lock.
+3. Run it. First run opens **Setup**: add a folder and choose an unlock code (one code for all folders). Add more folders later in **Settings**.
+4. Use the tray icon or window: **Unlock…** → enter code → pick the folder (with one folder it opens directly). **Lock all** or the shortcut key (default Ctrl+Alt+L) locks every folder.
+5. To stop latching a folder, remove it in **Settings** — a locked folder is unlocked first. Removing the last folder makes FolderLatch forget its settings.
+
+Without your code, the tray icon and window show only *locked* / *unlocked* — never which folders are latched.
 
 ### Command line
 
@@ -39,12 +42,12 @@ when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+A
 |---|---|
 | *(none)* | Start in the tray and show the window |
 | `--tray` | Start in the tray only (used by "Start with Windows") |
-| `--lock` | Lock the configured folder and exit (for scripts/shortcuts) |
+| `--lock` | Lock all configured folders and exit (for scripts/shortcuts) |
 
 ### Where settings live
 
 `folderlatch.settings.json` next to `FolderLatch.exe` (portable). If that folder isn't writable:
-`%LOCALAPPDATA%\FolderLatch\`. The file holds the folder path, options and a **hash** of your code — never the code.
+`%LOCALAPPDATA%\FolderLatch\`. The file holds the folder paths, options and a **hash** of your code — never the code.
 
 ## Recovery
 

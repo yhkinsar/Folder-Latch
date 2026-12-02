@@ -5,7 +5,7 @@ Tool-specific files such as `CLAUDE.md` only point here. Read this file and `doc
 
 ## What this project is
 
-**FolderLatch** is a small Windows 11 tray app that *hides and blocks* one private folder on a shared PC
+**FolderLatch** is a small Windows 11 tray app that *hides and blocks* private folders (up to 10, one unlock code) on a shared PC
 where everyone uses the same Windows account. It is a **deterrent against casual browsing, not security**:
 
 - No encryption. The folder's owner (the shared Windows account) can always undo the lock with
@@ -65,7 +65,9 @@ Rules:
 - The app must try to lock on exit, Windows sign-out/shutdown and (if enabled) Windows lock.
 - No network access, telemetry, auto-update or elevation (runs `asInvoker`).
 - If settings are missing, the app must refuse to adopt an **already-latched** folder (prevents a new code
-  being set by deleting the settings file).
+  being set by deleting the settings file). The same applies to every folder added in Settings.
+- Without the unlock code, the UI must not reveal which folders are latched: no names, paths or counts in the
+  tray menu, tooltip, balloons, status window or errors reachable without the code (see docs/DESIGN.md).
 
 ## Conventions
 
