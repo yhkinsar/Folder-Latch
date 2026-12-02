@@ -1,0 +1,60 @@
+# Automated functional test (real exe)
+
+`FuncTest/` drives the **real FolderLatch.exe** (a Debug build) on the shared test environment (`tools/testenv`:
+`E:\FolderLatch-Test`, `H:\FolderLatch-Test`) and records every check in a CSV (run, scenario, step, expected, actual,
+PASS/FAIL, evidence, fixed-in). Results of the full run: `docs/benchmarks/2026-12-02/functional-test.md` + `.csv`.
+Not part of `FolderLatch.slnx`, `build.ps1` or CI.
+
+```powershell
+./tools/testenv/New-TestEnv.ps1                         # once (the environment must exist)
+./tools/functest/Run-FuncTest.ps1 -Run run1             # all scenarios, appends to docs/benchmarks/2026-12-02/functional-test.csv
+./tools/functest/Run-FuncTest.ps1 -Run dev -Scenarios s2,s4 -Csv $env:TEMP\dev.csv
+./tools/functest/Run-FuncTest.ps1 -Run run1 -Scenarios s6big   # migration at 552,000 items (rebuilds the environment, ~1 h)
+./tools/functest/Run-FuncTest.ps1 -Run run1 -Scenarios tray -Visible   # real tray icon, menu, keyboard (takes over the screen)
+```
+
+`$env:FUNCTEST_IDLE_MIN` / `$env:FUNCTEST_SOAK_MIN` shorten the idle (10) and soak (20) minutes of scenario 10.
+
+## How it works
+
+- `Run-FuncTest.ps1` publishes a **Debug** single-file exe to `%TEMP%\folderlatch-functest\dbg` and passes it to
+  `Reset-TestEnv.ps1 -V2Exe`, which copies it to `E:\FolderLatch-Test\app-v2\`. Debug builds have two test seams that
+  the Release exe does not contain:
+  - `FOLDERLATCH_TEST_SCAN_SOURCES=<dir>[;<dir>...]` (`AppScanner`): the shortcut scan reads only these folders. The
+    driver always sets it to both roots' `Shortcuts` folders and `E:\FolderLatch-Test\Recent-Test` (synthetic
+    Recent-like links and jump lists), so a test never reads the owner's Recent, jump lists, Desktop or Start Menu.
+  - `FOLDERLATCH_TEST_UI_LOG=<file>` (`TestUiLog`): every tray tooltip and balloon text is appended to
+    `E:\FolderLatch-Test\functest-ui.log` (the tray does not exist on the hidden desktop).
+- The app runs on an **invisible desktop** (`FLFuncTestDesk`); the driver reads windows with `WM_GETTEXT` and MSAA
+  names, clicks with posted mouse messages, and types into the folder dialog's edit box. `-Visible` (scenario `tray`)
+  uses the normal desktop, UI Automation for the real notification-area icon, and `SendInput` for the shortcut.
+- Windows session events are simulated by sending `WM_WTSSESSION_CHANGE`, `WM_QUERYENDSESSION` and `WM_ENDSESSION` to
+  the app's own SystemEvents window (`.NET-BroadcastEventWindow.*`); the real session is never locked or ended.
+- Disk checks use plain .NET (junction target, Deny Everyone entries, listability, counts), not FolderLatch.Core.
+
+## Safety
+
+- Never drive G:, never a folder outside the two test roots (`Env.Guard`).
+- A FolderLatch this tool did not start stops the run; only processes it started are ever killed.
+- After every scenario the HKCU Run value must be absent (the testenv backup says it did not exist); if a run wrote it,
+  `Restore-RunKey.ps1` restores it and the scenario records a FAIL.
+- Scenario 1 temporarily maps `X:` with `subst` (removed afterwards) and registers a fake cloud sync root on a test
+  folder with `CfRegisterSyncRoot` (unregistered afterwards).
+- Scenario 9 tries to delete or move a LOCKED store; if anything ever reached the Recycle Bin it is moved back.
+
+## Scenarios
+
+| Id | What |
+|---|---|
+| s1 | Setup: refusals (junction, inside a junction, subst drive, network path, fake cloud root, drive root, app folder, store inside, inside a store, v1-locked, next to a foreign store, missing, duplicate, nested), validation, adopt on Start |
+| s2 | Lock / unlock in the window, wrong-code delays, busy text, `--lock`, auto-lock per folder, Windows lock and sign-out (simulated), lock on start, shortcut taken / free, Run value + `Restore-RunKey.ps1` |
+| s3 | Shortcut protection: tracked links, stale renamed link, folder links, real-path link, synthetic custom + automatic jump lists |
+| s4 | Outside changes: junction deleted / recreated, real folder at the path (Conflict), store / id deny removed, store moved |
+| s5 | Two drives; a folder whose parent is renamed away (Missing), comes back |
+| s6 / s6big | Migration from v1.0 (50k / 552k items): never visible, Updating…, restart mid-way, unlock waits, no old deny left |
+| s7 | Remove in Settings (release, open file, conflict), remove the last folder |
+| s8 | Privacy without the code in every state |
+| s9 | Delete / move attempts on a locked store and id folder |
+| s10 | Idle CPU / wake-ups / memory / writes, soak, settings not rewritten |
+| s11 | Kill during lock, unlock and adopt; restart repairs |
+| tray | Visible desktop: real tray icon tooltip and menu, real keyboard shortcut, Exit |
