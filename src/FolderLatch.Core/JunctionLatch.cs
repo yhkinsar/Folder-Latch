@@ -38,7 +38,7 @@ public static class JunctionLatch
     /// </summary>
     public static string? CheckAdoptable(string path) => CheckAdoptable(path, FileIds.GetVolumeGuidPath);
 
-    internal static string? CheckAdoptable(string path, Func<string, string> volumeOf)
+    internal static string? CheckAdoptable(string path, Func<string, string> volumeOf, bool allowOldLock = false)
     {
         if (string.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(path))
         {
@@ -97,12 +97,25 @@ public static class JunctionLatch
             return "This folder contains FolderLatch storage. Remove the folders inside it first.";
         }
 
-        if (DenyAce.HasOldStyle(FileIds.GetSecurity(full)))
+        if (!allowOldLock && DenyAce.HasOldStyle(FileIds.GetSecurity(full)))
         {
             return "This folder is latched by an earlier FolderLatch version.";
         }
 
         return null;
+    }
+
+    /// <summary>True if the folder carries a v0.1–v1.0 lock (explicit inheritable Deny Everyone). An unreadable ACL counts as locked.</summary>
+    public static bool IsOldStyleLocked(string path)
+    {
+        try
+        {
+            return DenyAce.HasOldStyle(FileIds.GetSecurity(path));
+        }
+        catch (Win32Exception ex) when (!FileIds.IsNotFound(ex))
+        {
+            return true;
+        }
     }
 
     /// <summary>A junction or symbolic link on the way to <paramref name="parent"/>, or a substituted/mapped drive.</summary>
@@ -121,6 +134,97 @@ public static class JunctionLatch
     }
 
     // ---------------------------------------------------------------- adopt / release
+
+    /// <summary>
+    /// Migration step M1 (docs/LOCK-V2-DESIGN.md section 7): adopts a folder that is still locked by v0.1–v1.0, WITHOUT
+    /// making it visible: store, origin file, rename the hidden, denied folder to the id folder (the old ACE denies only
+    /// ReadData | Execute, not Delete), then the v2 id-folder deny and clearing Hidden + System. No junction: the folder
+    /// is then v2 <see cref="LatchState.Locked"/>; the old inherited deny stays inside until
+    /// <see cref="FolderMigration.CompleteMigration"/> (M2) removes it. Resumable: if the id folder exists, only the
+    /// steps after the rename run. The caller saves the entry as <see cref="FolderStatus.Migrating"/> before this.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A check in <see cref="CheckAdoptable(string)"/> (other than the old lock) failed.</exception>
+    /// <exception cref="IOException">Something inside is open (nothing changed), or something else is at the old path.</exception>
+    public static void AdoptLocked(AdoptedFolder folder) => AdoptLocked(folder, step: null);
+
+    internal static void AdoptLocked(AdoptedFolder folder, Action<string>? step)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        if (!Directory.Exists(folder.IdFolder))
+        {
+            if (CheckAdoptable(folder.Path, FileIds.GetVolumeGuidPath, allowOldLock: true) is { } reason)
+            {
+                throw new InvalidOperationException(reason);
+            }
+
+            var createdStore = EnsureStore(folder.Store);
+            WriteOrigin(folder);
+            step?.Invoke("M1:origin");
+            try
+            {
+                Directory.Move(folder.Path, folder.IdFolder); // same volume: a rename; the folder stays denied and hidden
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TryDelete(folder.OriginPath);
+                if (createdStore)
+                {
+                    TryRemoveStoreIfEmpty(folder.Store);
+                }
+
+                throw new IOException(OpenInsideMessage, ex);
+            }
+
+            step?.Invoke("M1:rename");
+        }
+        else if (Probe(folder) is not (AtOldPath.Nothing or AtOldPath.OurJunction))
+        {
+            throw new IOException(ConflictMessage);
+        }
+
+        EnsureStore(folder.Store);
+        if (!File.Exists(folder.OriginPath))
+        {
+            WriteOrigin(folder);
+        }
+
+        DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
+        step?.Invoke("M1:deny");
+        var attributes = File.GetAttributes(folder.IdFolder);
+        const FileAttributes hidden = FileAttributes.Hidden | FileAttributes.System;
+        if ((attributes & hidden) != 0)
+        {
+            File.SetAttributes(folder.IdFolder, attributes & ~hidden);
+        }
+
+        step?.Invoke("M1:attributes");
+    }
+
+    /// <summary>
+    /// Migration step M2 core: removes a v0.1–v1.0 lock from the id folder with forced propagation (the only tree walk;
+    /// minutes for very big folders), then puts the v2 id-folder deny back if <paramref name="keepHidden"/>. While it runs
+    /// the id folder has no deny (the walk must list it); the old path is absent and the store unlistable, so only someone
+    /// who knows the id could list it.
+    /// </summary>
+    /// <returns>Objects visited and objects that could not be updated.</returns>
+    internal static (long Objects, long Errors) RemoveOldLock(AdoptedFolder folder, bool keepHidden, Action<long>? onProgress,
+        Action<string>? step, CancellationToken cancellationToken)
+    {
+        if (File.GetAttributes(folder.IdFolder).HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new IOException("FolderLatch's storage folder is a link: " + folder.IdFolder);
+        }
+
+        var result = TreeSecurity.ResetRemovingOldLock(folder.IdFolder, onProgress, cancellationToken);
+        step?.Invoke("M2:reset");
+        if (keepHidden)
+        {
+            DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
+        }
+
+        step?.Invoke("M2:deny");
+        return result;
+    }
 
     /// <summary>
     /// Adopts the folder: A1 store (Hidden + System, non-inherited Deny Everyone ReadData), A3 origin file, A4 rename the
@@ -615,6 +719,20 @@ public static class JunctionLatch
         {
             throw new IOException(
                 $"{report.Errors} file(s) inside could not be unblocked, so the folder stays hidden. Try unlocking again.");
+        }
+
+        // A v0.1–v1.0 lock on the id folder (migration M2 not finished, or v1.0 locked it through the junction after a
+        // downgrade): remove it with forced propagation before the folder becomes visible. Slow for big folders; the app
+        // waits for M2 instead of getting here.
+        if (IsOldStyleLocked(folder.IdFolder))
+        {
+            var (_, errors) = RemoveOldLock(folder, keepHidden: true, onProgress: null, step, CancellationToken.None);
+            if (errors > 0)
+            {
+                throw new IOException($"{errors} item(s) inside could not be unblocked, so the folder stays hidden. Try unlocking again.");
+            }
+
+            File.SetAttributes(folder.IdFolder, File.GetAttributes(folder.IdFolder) & ~(FileAttributes.Hidden | FileAttributes.System));
         }
 
         if (Probe(folder) == AtOldPath.Nothing)
