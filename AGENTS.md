@@ -22,6 +22,10 @@ where everyone uses the same Windows account. It is a **deterrent against casual
 | `docs/DESIGN.md` | Threat model, lock mechanism, decisions log. |
 | `docs/RECOVERY.md` | Manual unlock without the app. |
 | `docs/TESTING.md` | Manual test checklist for UI behaviour. |
+| `docs/NEXT-STEPS.md` | **Start here for ongoing work:** current state, owner rules, open lock-design question, kickoff for the next session. |
+| `docs/REVIEW-PLAN.md` | Optimisation/bug review: what's done and the full remaining list. |
+| `docs/BENCHMARKS.md` | All measurements (idle, soak, DPI, start-up, disk) with method and raw numbers. |
+| `tools/bench/` | Benchmark, soak and screenshot tools (throw-away test folders only; see its README). |
 | `CHANGELOG.md` | Keep-a-Changelog format. |
 | `build.ps1` | Test + publish the single-file, **self-contained** exe to `artifacts\publish\`. |
 

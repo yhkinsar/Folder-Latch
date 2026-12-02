@@ -138,3 +138,43 @@ the full run is still needed.
   TaskManagerClosing) closed and disposed it while the app kept running in the tray. The window never came back:
   the second-instance "show" request was ignored, and `SendMessageTimeout` to the old handle failed. This is why the
   harness closes the window with `WM_SYSCOMMAND SC_CLOSE` (what the X button sends).
+
+## Measurements from the v0.2 → v1.0 build session (2026-12-02)
+
+Owner's PC: Windows 11 (build 26300, Chinese Traditional), two monitors (DISPLAY1 2560×1440 at 125 %, DISPLAY2 at 100 %).
+Throw-away test folders only. Scripts: `tools/bench/Measure-IdleUsage.ps1`, `Measure-MonitorSwitch.ps1`,
+`Capture-Windows.ps1`, `Capture-Setup.ps1`.
+
+### Idle in the tray (`--tray`, 20 s warm-up, then 60 s)
+
+| Build | CPU per 60 s | Private | Working set | Threads | Handles | Exe |
+|---|---|---|---|---|---|---|
+| v0.2.0 release | 141 ms (≈0.23 % of one core) | 60.6 MB | 132.0 MB | 10 | 365 | 46.9 MB |
+| v1.0 UI, before tuning | 203 ms | 61.5 MB | 133.3 MB | 10 | 370 | 46.9 MB |
+| v1.0 UI + trim + no concurrent GC (shipped) | 172–203 ms | 60.4 MB | 33.6 MB | 10 | 373 | 46.9 MB |
+| same, **uncompressed** single file | 188 ms | **20.8 MB** | 33.6 MB | 10 | 371 | **102.2 MB** |
+
+Most idle CPU is the 5 s `Refresh` timer (`Latch.GetState` reads every folder's ACL). Most private memory with
+compression on is the decompressed bundle. Decision so far: keep it compressed and revisit in the review.
+
+### Moving a window between monitors with different scaling
+
+WM_NULL round trip after `SetWindowPos`, average of 6 moves:
+
+| DPI mode | Settings window | Status window |
+|---|---|---|
+| PerMonitorV2 (v1.0 before release) | 424 ms | 82 ms |
+| + cached text measuring | 409 ms | — |
+| + whole-tree SuspendLayout | 410 ms | 86 ms |
+| + classic Segoe UI instead of the variable font | 401 ms | — |
+| + WM_SETREDRAW off during rescale | 396 ms | — |
+| **SystemAware (shipped in v1.0)** | **3 ms** | **3 ms** |
+
+Form-level `OnDpiChanged` alone took ~130 ms for 56 controls; the rest went to child windows' own DPI messages.
+Creating a font: "Segoe UI Variable Text" 0.50 ms, "Segoe UI" 0.02 ms (not the bottleneck).
+
+### Lock mechanism smoke tests
+
+- `--lock` on a v0.1-format settings file: migrated and locked (ACE `Everyone:(OI)(CI)(DENY)(RD,X)`, Hidden+System).
+- Two folders plus one missing: both locked and unreadable, missing skipped, exit code 0.
+- Without the code, UI Automation found no folder names or paths in the status window.

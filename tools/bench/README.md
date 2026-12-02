@@ -22,6 +22,10 @@ None of this is part of `FolderLatch.slnx`, `build.ps1` or CI.
 | `Measure-GetState.ps1` | Times `Latch.GetState` (the refresh's ACL read) per folder |
 | `Test-BenchDiskWrites.ps1` | Snapshot before / compare after: settings file, files next to the exe, `%TEMP%\.net` |
 | `Remove-BenchCopy.ps1` | Unlocks the bench folders; `-Delete` removes the bench root |
+| `Measure-IdleUsage.ps1` | Quick idle check without the harness: tray start, warm-up, then CPU / private / working set / threads / handles / GDI / USER in one line |
+| `Measure-MonitorSwitch.ps1` | Times moving a window between two monitors (`-Settings` for the Settings window); used to choose SystemAware over PerMonitorV2 |
+| `Capture-Windows.ps1` | Screenshots the real windows (status, wrong code, folder list, after all locked, Settings) in light or dark; `DUMP=1` prints control bounds |
+| `Capture-Setup.ps1` | First-run Setup: prints left/right margins and saves a screenshot |
 
 ## Example
 
