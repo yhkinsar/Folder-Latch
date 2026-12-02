@@ -1,163 +1,34 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace FolderLatch.Core;
 
 /// <summary>
-/// Win32 calls used by <see cref="ShortcutScanner"/>: metadata-only opens (by path or by NTFS object ID), file identity,
-/// final paths and volume GUID paths. Nothing here reads file data or writes anything.
+/// Non-throwing Win32 helpers used by <see cref="ShortcutScanner"/>: metadata-only opens (by path or by NTFS object ID),
+/// file identity, final paths and volume GUID paths (all through the P/Invokes in <see cref="FileIds"/>), the drive
+/// type, and the shell's IDList-to-path conversion. Nothing here reads file data or writes anything.
 /// </summary>
-internal static class ScannerNative
+internal static partial class ScannerNative
 {
-    private const uint FileReadAttributes = 0x80;
-    private const uint ShareAll = 7; // read | write | delete
-    private const uint OpenExisting = 3;
-    private const uint FileFlagBackupSemantics = 0x02000000; // needed to open folders
-    private const int FileAttributeTagInfoClass = 9;
-    private const int FileIdInfoClass = 18;
-    private const uint FileAttributeDirectory = 0x10;
-
-    [StructLayout(LayoutKind.Explicit, Size = 24)]
-    private struct FileIdDescriptor
-    {
-        [FieldOffset(0)] public uint Size;
-        [FieldOffset(4)] public int Type; // 1 = ObjectIdType
-        [FieldOffset(8)] public Guid ObjectId;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct FileIdInfo
-    {
-        public ulong VolumeSerialNumber;
-        public ulong Low;
-        public ulong High;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct FileAttributeTagInfo
-    {
-        public uint FileAttributes;
-        public uint ReparseTag;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
-        uint disposition, uint flags, IntPtr template);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern SafeFileHandle OpenFileById(SafeFileHandle volumeHint, ref FileIdDescriptor id, uint access,
-        uint share, IntPtr security, uint flags);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, char[] buffer, uint length, uint flags);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out FileIdInfo info, uint size);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass, out FileAttributeTagInfo info,
-        uint size);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetVolumePathNameW(string path, StringBuilder volumePath, uint length);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetVolumeNameForVolumeMountPointW(string mountPoint, StringBuilder volumeName, uint length);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern uint GetDriveTypeW(string rootPath);
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool SHGetPathFromIDListEx(IntPtr pidl, char[] path, uint length, int options);
-
     /// <summary>Opens a file or folder for attributes only (follows junctions). Null if it can't be opened.</summary>
-    public static SafeFileHandle? OpenForAttributes(string path)
-    {
-        var handle = CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero);
-        if (handle.IsInvalid)
-        {
-            handle.Dispose();
-            return null;
-        }
-
-        return handle;
-    }
+    public static SafeFileHandle? OpenForAttributes(string path) => FileIds.TryOpenForAttributes(path);
 
     /// <summary>Opens a file or folder by NTFS object ID on the volume of <paramref name="volumeHint"/>. Null if not found.</summary>
-    public static SafeFileHandle? OpenByObjectId(SafeFileHandle volumeHint, Guid objectId)
-    {
-        var descriptor = new FileIdDescriptor { Size = 24, Type = 1, ObjectId = objectId };
-        var handle = OpenFileById(volumeHint, ref descriptor, FileReadAttributes, ShareAll, IntPtr.Zero, FileFlagBackupSemantics);
-        if (handle.IsInvalid)
-        {
-            handle.Dispose();
-            return null;
-        }
-
-        return handle;
-    }
+    public static SafeFileHandle? OpenByObjectId(SafeFileHandle volumeHint, Guid objectId) => FileIds.TryOpenByObjectId(volumeHint, objectId);
 
     /// <summary>Drive-letter (or mount-folder) path of an open handle, without the \\?\ prefix. Null on failure.</summary>
-    public static string? FinalPath(SafeFileHandle handle)
-    {
-        var buffer = new char[512];
-        var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-        if (length >= buffer.Length)
-        {
-            buffer = new char[length + 1];
-            length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-        }
-
-        if (length == 0 || length >= buffer.Length)
-        {
-            return null;
-        }
-
-        var path = new string(buffer, 0, (int)length);
-        if (path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal))
-        {
-            return @"\\" + path[8..];
-        }
-
-        return path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
-    }
+    public static string? FinalPath(SafeFileHandle handle) => FileIds.TryGetFinalPath(handle);
 
     /// <summary>The 128-bit NTFS file ID (FILE_ID_INFO) and the volume serial of an open handle.</summary>
-    public static (UInt128 FileId, ulong VolumeSerial)? GetFileId(SafeFileHandle handle)
-    {
-        if (!GetFileInformationByHandleEx(handle, FileIdInfoClass, out FileIdInfo info, (uint)Marshal.SizeOf<FileIdInfo>()))
-        {
-            return null;
-        }
+    public static (UInt128 FileId, ulong VolumeSerial)? GetFileId(SafeFileHandle handle) => FileIds.TryGetFileId(handle);
 
-        return (new UInt128(info.High, info.Low), info.VolumeSerialNumber);
-    }
-
-    public static bool? IsDirectory(SafeFileHandle handle)
-    {
-        if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, out FileAttributeTagInfo info,
-                (uint)Marshal.SizeOf<FileAttributeTagInfo>()))
-        {
-            return null;
-        }
-
-        return (info.FileAttributes & FileAttributeDirectory) != 0;
-    }
+    public static bool? IsDirectory(SafeFileHandle handle) => FileIds.TryIsDirectory(handle);
 
     /// <summary>Mount point of the volume holding <paramref name="path"/>, e.g. <c>H:\</c>. Null on failure.</summary>
-    public static string? VolumeMountPoint(string path)
-    {
-        var mount = new StringBuilder(1024);
-        return GetVolumePathNameW(path, mount, (uint)mount.Capacity) ? mount.ToString() : null;
-    }
+    public static string? VolumeMountPoint(string path) => FileIds.TryGetVolumeMountPoint(path);
 
     /// <summary>Volume GUID path (<c>\\?\Volume{guid}\</c>) of a mount point. Null on failure.</summary>
-    public static string? VolumeGuidPath(string mountPoint)
-    {
-        var name = new StringBuilder(64);
-        return GetVolumeNameForVolumeMountPointW(mountPoint, name, (uint)name.Capacity) ? name.ToString() : null;
-    }
+    public static string? VolumeGuidPath(string mountPoint) => FileIds.TryGetVolumeGuidPathOfMountPoint(mountPoint);
 
     /// <summary>
     /// True unless the path is a plain local drive-letter path (<c>X:\...</c>, optionally with <c>\\?\</c>) on a drive that
@@ -177,7 +48,7 @@ internal static class ScannerNative
         }
 
         // 0 DRIVE_UNKNOWN, 1 DRIVE_NO_ROOT_DIR, 4 DRIVE_REMOTE.
-        var type = GetDriveTypeW(path[..3]);
+        var type = VolumeInfo.DriveType(path[..3]);
         return type is 0 or 1 or 4;
     }
 
@@ -207,4 +78,8 @@ internal static class ScannerNative
             Marshal.FreeHGlobal(copy);
         }
     }
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SHGetPathFromIDListEx(IntPtr pidl, [Out] char[] path, uint length, int options);
 }

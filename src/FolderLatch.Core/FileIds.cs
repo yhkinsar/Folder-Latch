@@ -25,6 +25,7 @@ public static partial class FileIds
     private const uint DaclSecurityInformation = 0x4;
     private const int FileIdInfoClass = 18;
     private const int FileAttributeTagInfoClass = 9;
+    private const int ObjectIdType = 1;
     private const int ExtendedFileIdType = 2;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -90,44 +91,79 @@ public static partial class FileIds
         return handle;
     }
 
+    /// <summary>
+    /// Opens a file or folder for attributes only by its NTFS object ID (distributed link tracking) on the volume of
+    /// <paramref name="volumeHint"/>. Null if not found.
+    /// </summary>
+    internal static SafeFileHandle? TryOpenByObjectId(SafeFileHandle volumeHint, Guid objectId)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        objectId.TryWriteBytes(bytes);
+        var descriptor = new FILE_ID_DESCRIPTOR
+        {
+            Size = 24,
+            Type = ObjectIdType,
+            Low = BitConverter.ToUInt64(bytes[..8]),
+            High = BitConverter.ToUInt64(bytes[8..]),
+        };
+        return Valid(OpenFileById(volumeHint, ref descriptor, FileReadAttributes, ShareAll, IntPtr.Zero, FileFlagBackupSemantics));
+    }
+
+    /// <summary>Opens a file or folder for attributes only (follows junctions); null if it can't be opened.</summary>
+    internal static SafeFileHandle? TryOpenForAttributes(string path) =>
+        Valid(CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero));
+
+    private static SafeFileHandle? Valid(SafeFileHandle handle)
+    {
+        if (!handle.IsInvalid)
+        {
+            return handle;
+        }
+
+        handle.Dispose();
+        return null;
+    }
+
     /// <summary>True for the Win32 errors OpenFileById gives when the ID no longer names a file.</summary>
     public static bool IsNotFound(Win32Exception ex) => ex.NativeErrorCode is 2 or 3 or 87 or 1006;
 
     /// <summary>The 128-bit NTFS file ID (FILE_ID_INFO). Survives renames and moves on the same volume.</summary>
-    public static UInt128 GetFileId(SafeFileHandle handle)
-    {
-        if (!GetFileInformationByHandleEx(handle, FileIdInfoClass, out FILE_ID_INFO info, (uint)Marshal.SizeOf<FILE_ID_INFO>()))
-        {
-            throw LastError("Could not read the file ID");
-        }
+    public static UInt128 GetFileId(SafeFileHandle handle) =>
+        TryGetFileId(handle) is { } id ? id.FileId : throw LastError("Could not read the file ID");
 
-        return new UInt128(info.High, info.Low);
-    }
+    /// <summary>The file ID and the volume serial of an open handle, or null (last error set) on failure.</summary>
+    internal static (UInt128 FileId, ulong VolumeSerial)? TryGetFileId(SafeFileHandle handle) =>
+        GetFileInformationByHandleEx(handle, FileIdInfoClass, out FILE_ID_INFO info, (uint)Marshal.SizeOf<FILE_ID_INFO>())
+            ? (new UInt128(info.High, info.Low), info.VolumeSerialNumber)
+            : null;
 
-    public static bool IsDirectory(SafeFileHandle handle)
-    {
-        if (!GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, out FILE_ATTRIBUTE_TAG_INFO info, 8))
-        {
-            throw LastError("Could not read the file attributes");
-        }
+    public static bool IsDirectory(SafeFileHandle handle) =>
+        TryIsDirectory(handle) ?? throw LastError("Could not read the file attributes");
 
-        return (info.FileAttributes & (uint)FileAttributes.Directory) != 0;
-    }
+    /// <summary>Whether an open handle is a folder, or null (last error set) on failure.</summary>
+    internal static bool? TryIsDirectory(SafeFileHandle handle) =>
+        GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, out FILE_ATTRIBUTE_TAG_INFO info, 8)
+            ? (info.FileAttributes & (uint)FileAttributes.Directory) != 0
+            : null;
 
     /// <summary>The path of an open handle (GetFinalPathNameByHandle), without the \\?\ prefix.</summary>
-    public static string GetFinalPath(SafeFileHandle handle)
+    public static string GetFinalPath(SafeFileHandle handle) =>
+        TryGetFinalPath(handle) ?? throw LastError("Could not read the final path");
+
+    /// <summary>The path of an open handle without the \\?\ prefix, or null (last error set) on failure.</summary>
+    internal static string? TryGetFinalPath(SafeFileHandle handle)
     {
         var buffer = new char[512];
         var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-        if (length > buffer.Length)
+        if (length >= buffer.Length)
         {
-            buffer = new char[length];
+            buffer = new char[length + 1];
             length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
         }
 
-        if (length == 0)
+        if (length == 0 || length >= buffer.Length)
         {
-            throw LastError("Could not read the final path");
+            return null;
         }
 
         var path = new string(buffer, 0, (int)length);
@@ -145,25 +181,32 @@ public static partial class FileIds
     /// </summary>
     public static string GetVolumeGuidPath(string path)
     {
+        var mountPoint = TryGetVolumeMountPoint(path) ?? throw LastError("Could not find the volume of " + path);
+        return TryGetVolumeGuidPathOfMountPoint(mountPoint) ?? throw LastError("Could not read the volume name of " + mountPoint);
+    }
+
+    /// <summary>Mount point of the volume holding <paramref name="path"/>, e.g. <c>H:\</c>; null (last error set) on failure.</summary>
+    internal static string? TryGetVolumeMountPoint(string path)
+    {
         var mount = new char[1024];
         if (!GetVolumePathNameW(LongPath(path), mount, (uint)mount.Length))
         {
-            throw LastError("Could not find the volume of " + path);
+            return null;
         }
 
         var mountPoint = new string(mount, 0, Array.IndexOf(mount, '\0'));
-        if (mountPoint.StartsWith(@"\\?\", StringComparison.Ordinal) && !mountPoint.StartsWith(@"\\?\Volume", StringComparison.OrdinalIgnoreCase))
-        {
-            mountPoint = mountPoint[4..];
-        }
+        return mountPoint.StartsWith(@"\\?\", StringComparison.Ordinal) && !mountPoint.StartsWith(@"\\?\Volume", StringComparison.OrdinalIgnoreCase)
+            ? mountPoint[4..]
+            : mountPoint;
+    }
 
+    /// <summary>Volume GUID path (<c>\\?\Volume{guid}\</c>) of a mount point; null (last error set) on failure.</summary>
+    internal static string? TryGetVolumeGuidPathOfMountPoint(string mountPoint)
+    {
         var volume = new char[64];
-        if (!GetVolumeNameForVolumeMountPointW(mountPoint, volume, (uint)volume.Length))
-        {
-            throw LastError("Could not read the volume name of " + mountPoint);
-        }
-
-        return new string(volume, 0, Array.IndexOf(volume, '\0'));
+        return GetVolumeNameForVolumeMountPointW(mountPoint, volume, (uint)volume.Length)
+            ? new string(volume, 0, Array.IndexOf(volume, '\0'))
+            : null;
     }
 
     /// <summary>The security descriptor (DACL part) of one open file or folder.</summary>

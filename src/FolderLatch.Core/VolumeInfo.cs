@@ -41,6 +41,9 @@ internal static partial class VolumeInfo
         }
     }
 
+    /// <summary>GetDriveType of a root (<c>X:\</c> or a volume GUID path): 0 unknown, 1 no root, 2 removable, 3 fixed, 4 remote, ...</summary>
+    internal static uint DriveType(string root) => GetDriveTypeW(root);
+
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint GetDriveTypeW(string root);
 
