@@ -1,0 +1,13 @@
+run,variant,line
+run1,A,CPU/60s    78 ms | private  52.0 MB | working set  17.0 MB | threads 10 | handles 371 | GDI 30 | USER 20
+run1,B,CPU/60s    62 ms | private  12.3 MB | working set  16.9 MB | threads 10 | handles 371 | GDI 30 | USER 20
+run1,C,CPU/60s    94 ms | private  75.8 MB | working set  18.2 MB | threads 10 | handles 361 | GDI 30 | USER 20
+run1,D,CPU/60s    62 ms | private  16.3 MB | working set  18.0 MB | threads 10 | handles 359 | GDI 30 | USER 20
+run2,A,CPU/60s    47 ms | private  52.1 MB | working set  17.1 MB | threads 10 | handles 369 | GDI 30 | USER 20
+run2,B,CPU/60s    31 ms | private  12.3 MB | working set  16.9 MB | threads 10 | handles 369 | GDI 30 | USER 20
+run2,C,CPU/60s    62 ms | private  75.6 MB | working set  18.9 MB | threads 10 | handles 361 | GDI 30 | USER 20
+run2,D,CPU/60s    78 ms | private  16.3 MB | working set  17.9 MB | threads 10 | handles 361 | GDI 30 | USER 20
+run3,A,CPU/60s    78 ms | private  51.9 MB | working set  17.0 MB | threads 10 | handles 369 | GDI 30 | USER 20
+run3,B,CPU/60s    62 ms | private  12.4 MB | working set  16.9 MB | threads 10 | handles 369 | GDI 30 | USER 20
+run3,C,CPU/60s    31 ms | private  75.6 MB | working set  18.0 MB | threads 10 | handles 361 | GDI 30 | USER 20
+run3,D,CPU/60s    78 ms | private  16.3 MB | working set  18.0 MB | threads 10 | handles 361 | GDI 30 | USER 20
