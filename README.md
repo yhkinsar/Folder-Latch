@@ -16,7 +16,7 @@ uses the same Windows account — and lets you unlock it with your own code to u
 | 🔓 **Unlocked** | Normal folder. Files open and programs run directly. |
 
 **Locks automatically:** after *N* minutes unlocked · when Windows is locked (Win+L) · on sign-out/shutdown ·
-when FolderLatch exits or starts · with **Ctrl+Alt+L** from anywhere.
+when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+Alt+L by default, changeable in Settings).
 
 **Unlocking needs your unlock code** (not your Windows PIN). Wrong codes trigger an increasing delay.
 
@@ -31,7 +31,7 @@ when FolderLatch exits or starts · with **Ctrl+Alt+L** from anywhere.
 2. Put `FolderLatch.exe` somewhere **outside** the folder you want to latch — ideally on a non-system drive
    (e.g. `D:\Tools\FolderLatch\`) so the settings survive a Windows reinstall.
 3. Run it. First run opens **Setup**: choose the folder and an unlock code.
-4. Use the tray icon or window: **Unlock…** → enter code → folder opens. **Lock now** or Ctrl+Alt+L to lock.
+4. Use the tray icon or window: **Unlock…** → enter code → folder opens. **Lock now** or the shortcut key (default Ctrl+Alt+L) to lock.
 
 ### Command line
 
