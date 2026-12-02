@@ -34,6 +34,25 @@ public sealed class SettingsStoreV3Tests : IDisposable
     }
 
     [Fact]
+    public void Save_WithoutChange_DoesNotRewriteTheFile()
+    {
+        var settings = new LatchSettings { Folders = [new FolderEntry(@"D:\Private") { Status = FolderStatus.Adopted }] };
+        settings.Folders[0].SetStoreId(Id);
+        settings.SetCode(UnlockCode.Create("1234", 1_000));
+        Store.Save(settings);
+        var written = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Store.SettingsPath, written);
+
+        Store.Save(Store.Load()!); // same content (as Settings → Save without a change)
+        Assert.Equal(written, File.GetLastWriteTimeUtc(Store.SettingsPath));
+
+        settings.AutoLockMinutes = 3;
+        Store.Save(settings);
+        Assert.NotEqual(written, File.GetLastWriteTimeUtc(Store.SettingsPath));
+        Assert.Equal(3, Store.Load()!.AutoLockMinutes);
+    }
+
+    [Fact]
     public void RoundTrip_KeepsOptionsCodeIdAndStatus()
     {
         var settings = new LatchSettings { TrayName = "Notes", AutoLockMinutes = 7, LockOnWindowsLock = false, LockHotkey = "Ctrl+Shift+F9" };

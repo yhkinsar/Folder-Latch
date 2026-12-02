@@ -92,21 +92,43 @@ public sealed class SettingsStoreV3
         return legacy;
     }
 
-    /// <summary>Writes the settings atomically as schema 3.</summary>
+    /// <summary>
+    /// Writes the settings atomically as schema 3. Writes nothing when the file already holds exactly these settings
+    /// (Settings → Save without a change, repeated saves of the same state): the app writes only on real changes.
+    /// </summary>
     public void Save(LatchSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.SchemaVersion = LatchSettings.V3SchemaVersion;
+        var bytes = Utf8.GetBytes(JsonSerializer.Serialize(settings, JsonOptions));
+        if (IsUnchanged(bytes))
+        {
+            return;
+        }
+
         Directory.CreateDirectory(SettingsDirectory);
 
         var temp = SettingsPath + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            stream.Write(Utf8.GetBytes(JsonSerializer.Serialize(settings, JsonOptions)));
+            stream.Write(bytes);
             stream.Flush(flushToDisk: true);
         }
 
         File.Move(temp, SettingsPath, overwrite: true);
+    }
+
+    private bool IsUnchanged(byte[] bytes)
+    {
+        try
+        {
+            var info = new FileInfo(SettingsPath);
+            return info.Exists && info.Length == bytes.Length && File.ReadAllBytes(SettingsPath).AsSpan().SequenceEqual(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // write it
+        }
     }
 
     /// <summary>Deletes the settings (used when the last folder is removed), and a leftover v1 file. No error if missing.</summary>
