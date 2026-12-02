@@ -1,0 +1,595 @@
+# Lock v2 — junction swap + targeted shortcut deny (design proposal)
+
+Status: **proposal, not implemented.** Branch `claude/lock-design`. Nothing in `src/` changes until the owner
+agrees. Numbers come from `docs/BENCHMARKS.md` §7 and §8 (prototype `tools/bench/ShortcutLatch/`). Anything marked
+**untested** or **assumption** has not been run.
+
+Words used here:
+
+| Word | Meaning |
+|---|---|
+| old path | The folder path the owner chose, e.g. `G:\1`. A junction while unlocked, absent while locked. |
+| store | `<parent>\.folderlatch-store`, a hidden + system folder that nobody can list. |
+| id folder | `<store>\<id>`, the real folder after adoption. `<id>` = 32 random hex characters. |
+| record | `<store>\<id>.denies`: the write-ahead list of per-file denies. |
+| origin file | `<store>\<id>.origin`: the old path in plain text, for recovery without the app. |
+| target | A file or folder inside the id folder that a shortcut, Recent entry or jump list points to. |
+| adopt / release | Move the folder into the store and put a junction at the old path / move it back. |
+
+---
+
+## Decisions for the owner
+
+Each line: the decision, then my recommendation.
+
+1. **Lock order:** hide first (deny the id folder, remove the junction), then scan shortcuts and deny targets. → **Yes** (§1).
+2. **Store place:** the folder's parent, `<parent>\.folderlatch-store`, not the volume root. → **Parent** (§2).
+3. **Store id in settings:** DPAPI (CurrentUser) only; no second copy wrapped with the code. → **DPAPI only** (§4).
+4. **Origin file** `<id>.origin` (old path in plain text) inside the unlistable store, for recovery. → **Yes** (§4, §11).
+5. **Deny record** in the store, keyed by the 128-bit file ID; volume GUID only as a hint; check the path before every write. → **Yes** (§4).
+6. **Shortcut sources:** the fixed default list (Recent, jump lists, Desktops, Start Menus); no option in the UI. → **Yes** (§5).
+7. **Refuse cloud-synced folders** (OneDrive and other cloud-filter sync roots), reparse points and non-NTFS drives. → **Yes** (§6).
+8. **New settings file** `folderlatch2.settings.json`; delete the v1 file after migration; going back to v1.0 is not supported (it fails safe). → **Yes** (§7).
+9. **Migration of an old-style locked folder:** adopt it while still locked, then remove the old ACEs in the background (resumes after a restart, no Cancel). → **Yes** (§7).
+10. **Remove folder = release** (move it back); fails with a clear message while something inside is open. → **Yes** (§8).
+11. **Threading:** one background worker for lock/unlock; lock wins; sign-out/shutdown/exit lock stays synchronous. → **Yes** (§9).
+12. **Replace the 5 s poll** with a non-recursive watcher on each parent + a one-shot auto-lock timer (REVIEW-PLAN B), in this release. → **Yes** (§9).
+13. **Allow the real jump-list test** (writes one test jump list under a made-up AppID in your profile, then deletes it). → **Your call; needed before release** (§12).
+14. **Version 2.0.0.** → **Yes** (§13).
+
+---
+
+## Summary
+
+| | v1.0 per-file ACL lock | v2 junction swap + shortcut deny |
+|---|---|---|
+| Lock / unlock time, `G:\1`-like folder (552k items, iSCSI HDD) | ~3.5 min / ~3 min (extrapolated from 500k: 193 s / 159 s) | Hide ~1 ms; whole lock 37–394 ms for 10–1,000 targets; unlock 3.4–68 ms |
+| Disk written per lock | ~3.2 GB | Kilobytes (record flush); 1,000 targets ≈ 9–13 MB incl. settle |
+| Lock cut off at shutdown | Folder reads Unlocked, 34–80 % of files without deny | Hidden after the first ~1 ms; the rest is repaired on the next start |
+| Old path, Explorer, typed path | Access denied | Not found |
+| Shortcuts / Recent / jump lists | Denied | Denied (every kind tested in §8 passed) |
+| A file whose exact real path someone knows, with no shortcut to it | Denied | **Opens** (known gap) |
+| Recovery without the app | `attrib` + `icacls` | `icacls` + `move` (or `mklink /J`), see §11 |
+
+---
+
+## 1. Mechanism and order
+
+### Adopt (once, when a folder is added)
+
+| Step | What | Fails when |
+|---|---|---|
+| A1 | Checks in §6. Pick `<id>`. Create the store if needed (Hidden + System, explicit non-inherited Deny Everyone `ReadData`). | Parent not writable |
+| A2 | Save settings with the entry marked `Pending` + protected id (atomic write). | Settings not writable |
+| A3 | Write `<id>.origin` (old path, UTF-8). | — |
+| A4 | Rename old path → id folder (same volume, instant; measured 10 ms–5.0 s on E:, 17–49 ms on H:). | Anything inside is open (measured), incl. **assumption:** a process whose current directory is inside |
+| A5 | Create the junction old path → id folder (no admin). | — |
+| A6 | Save settings with the entry marked `Adopted`. | — |
+
+A crash between A2 and A6 is repaired on the next start: old path is a real folder and the id folder is absent →
+adoption didn't happen, drop `Pending`; old path absent and id folder present → create the junction (A5).
+
+### Lock — recommended order "hide first" (B)
+
+| Step | What | Measured |
+|---|---|---|
+| L1 | Append `state locking` to the record (flush). | Flush cost at this point **untested** (record flush in §8 was 0.02–0.3 MB, 3–8 ops) |
+| L2 | Deny `ReadData` on the id folder (one object, `SetFileSecurity`). | 0.1–0.2 ms |
+| L3 | Check the old path is **our** junction, then remove it (the link only). `SHChangeNotify(SHCNE_RMDIR)`. | 0.2–0.6 ms (<1 ms on E:) |
+| L4 | Scan shortcut sources (once for all folders in a Lock all; §5). | 19–312 ms for 10–1,000 links |
+| L5 | Append new targets (file ID + kind + path) to the record (flush). | in §8 totals |
+| L6 | Deny each recorded target (non-inherited; file `ReadData|ExecuteFile`, folder `ReadData`), opened by file ID; **check its final path is inside the id folder before writing**. | 7–78 ms for 10–1,000 |
+| L7 | Append `state locked`. | — |
+
+Locking a folder that is already `Locked` does nothing (no scan, no write). Lock all scans only if at least one
+folder actually goes from unlocked to locked. Reason: a new shortcut to a hidden file can't be made while it is
+locked. This makes Win+L with everything locked a no-op (today the prototype rescans: 6–298 ms).
+
+### Unlock
+
+| Step | What |
+|---|---|
+| U1 | Append `state unlocking`. |
+| U2 | Remove each recorded target deny (opened by file ID, path checked). Missing files are skipped. |
+| U3 | Delete the record, but only if U2 had no errors (so a retry finds it). |
+| U4 | Create the junction (fails if something else is at the old path → Conflict). `SHChangeNotify(SHCNE_MKDIR)`. |
+| U5 | Remove the id-folder deny. |
+
+The folder becomes visible only at U4, and listable at U5. Our own steps never produce "no junction and no
+id-folder deny"; that state therefore means an outside change (see §3, Recycle Bin).
+
+### Release (remove from FolderLatch)
+
+Unlock (U1–U5), remove the junction, rename id folder → old path, delete `<id>.origin`, delete the store if it is now
+empty (remove its deny, list, `RemoveDirectory`). Fails while anything inside is open; the folder then stays in the
+list (§8).
+
+### Prototype order (A) vs hide first (B)
+
+The prototype (`Latch1.Lock`) does scan → record → target denies → remove junction → id-folder deny.
+
+| Cut off after | Order A (prototype) | Order B (recommended) |
+|---|---|---|
+| first ~1 ms | Nothing done; **folder fully visible** | Folder hidden or unlistable |
+| scan (0.1–1 s) | Folder visible | Hidden; targets not yet denied |
+| some target denies | Folder visible, some targets denied | Hidden; some targets denied |
+| everything but the last step | Hidden, id folder still listable by exact path | Hidden, all denied, `state locked` missing |
+| Repair on next start/lock | Re-run lock (works, §8: 14/14) | Re-run lock: `state locking` tells it to rescan |
+
+Order B is hidden after ~1 ms, so Win+L, sign-out and shutdown are covered even when the scan is slow or cut off.
+Its cost: during the scan, a shortcut target is not yet denied for up to ~0.4 s (1,000 links). Order A leaves the
+whole folder visible for that time. **The interrupt tests in §8 used order A; order B must be re-run** (same
+`SL_EXIT_AT` points) before it ships.
+
+---
+
+## 2. Store location, naming, attributes, ACEs
+
+| Option | For | Against |
+|---|---|---|
+| **Parent folder** `<parent>\.folderlatch-store` (recommended, as the prototype) | The user must be able to write to the parent anyway (the rename needs it). Never needs admin. Shared by all latched folders with the same parent. | One store per parent (≤10). A visible hint to anyone who shows hidden + system files. If the **parent** is later moved or adopted, the junction target (absolute path) breaks. |
+| Volume root `X:\.folderlatch-store` | One store per volume; never moves with an adopted folder. | Writing to `C:\` and to roots with restrictive ACLs may need admin. Data leaves the user profile tree. |
+
+Details (recommended):
+
+- Name `.folderlatch-store`: honest, easy to find in RECOVERY. Attributes Hidden + System.
+- Store ACE: one explicit, **non-inherited** Deny Everyone (`S-1-1-0`) `ReadData` (List folder). The owner keeps
+  implicit `READ_CONTROL | WRITE_DAC`, so the app removes it without elevation (same rule as today).
+- Id folder ACE while locked: one explicit, non-inherited Deny Everyone `ReadData`. No ACE while unlocked.
+- Target ACEs: explicit, non-inherited Deny Everyone, files `ReadData | ExecuteFile` (`0x21`), folders `ReadData` (`0x1`).
+- **No v2 ACE is ever inherited.** v1.0 ACEs always carry `ContainerInherit | ObjectInherit`. This is how the code
+  tells old locks from new ones (§7).
+- Several folders with the same parent share one store: each has its own `<id>`, `<id>.denies`, `<id>.origin`.
+- Nesting hazard (parent store): adopting `D:\Data` after `D:\Data\X` moves `D:\Data\.folderlatch-store` with it and
+  breaks X's junction. With settings, `FolderList.CheckCanAdd` already refuses this. Without settings (different
+  install), adoption also refuses a candidate that has a `.folderlatch-store` child; deeper stores are not searched
+  (a full walk of `G:\1` would take long). Residual risk, written into DESIGN.
+
+---
+
+## 3. GetState — the only state decider
+
+`Latch.GetState(entry)` reads disk only: what is at the old path (P), the id folder and its deny (I), the record's
+last `state` line (R), and old-style inherited Deny ACEs (O). Cost: a few metadata reads per folder; the record is
+read only when it exists.
+
+| P (old path) | I (id folder) | R (record) | State | UI (tray / window without code) | Automatic action |
+|---|---|---|---|---|---|
+| our junction | no deny | none | **Unlocked** | unlocked | auto-lock timer |
+| none | deny | none or `locked` | **Locked** | locked | — |
+| none | — (volume missing) | — | **Missing** | not found | skip in Lock all |
+| none | id folder gone, volume present | — | **Missing** | not found | none; RECOVERY |
+| our junction | deny | any | **NeedsRepair** (lock cut after L2, or unlock cut after U4) | locked | lock (unless the user's unlock is running) |
+| none | deny | `locking` / `unlocking` | **NeedsRepair** | locked | lock (rescan) |
+| our junction | no deny | `locking`/`unlocking` | **NeedsRepair** | unlocked | lock |
+| none | no deny | any | **NeedsRepair** — junction deleted from outside (e.g. Recycle Bin) or id deny removed with icacls | locked | lock (adds the id deny; safe) |
+| real folder / file / junction elsewhere | present | any | **Conflict** | needs attention | none; after the code: "Something else is now at this path. Move or rename it, then try again." |
+| real folder, entry `Pending` or v1 entry | absent | — | **NotAdopted** (v1 entry or adoption pending) | as v1: locked/unlocked by O | migration (§7) |
+
+Rules:
+
+- Repairs go **toward Locked only**. The app never unlocks on its own.
+- Repair needs the id. If DPAPI can't read it (§4), the app can still lock an unlocked folder (the junction shows its
+  target), but a hidden folder shows **Locked (not verified)** = tray "locked", and repairs wait for "Find folders" (§4).
+- Tray and status window without the code show only *locked / unlocked / not found / needs attention*, never names
+  or counts. "Needs attention" is new; it says nothing about which folder.
+- The current `LatchState` enum (3 values) is used by `LatchIcons`, `StatusHeader`, `FolderRowView`, `MainForm`,
+  `SettingsForm`, `TrayContext.Combine` and `LockResult`. New values: `NeedsRepair`, `Conflict`, `NotAdopted`.
+  `Combine` order: Unlocked > needs attention > Locked > Missing.
+
+---
+
+## 4. What the app stores, and where
+
+| Data | Where | Format | Why |
+|---|---|---|---|
+| Old path | settings (`Folders[].Path`) | plain text (as today) | RECOVERY and the UI need it |
+| Store id | settings (`Folders[].Id`) | DPAPI CurrentUser, base64, with entropy `"FolderLatch.v2"` | Lock/repair without the code; a Notepad reader sees no real path |
+| Adoption status | settings (`Folders[].Status`: `Pending`/`Adopted`) | plain | Crash repair (§1) |
+| Deny record | `<store>\<id>.denies` | UTF-8 lines, append-only | Same volume as the data; survives lost settings and reinstall |
+| Origin | `<store>\<id>.origin` | UTF-8, one line | Recovery without settings or DPAPI |
+
+Record format (one line each; `for /f` friendly, used by RECOVERY):
+
+```
+FLDENY 1
+volume \\?\Volume{...}\
+state locking
+T F 00000000000000000000000000012a4f G:\.folderlatch-store\<id>\photos\a.jpg
+T D 0000000000000000000000000000b311 G:\.folderlatch-store\<id>\videos
+state locked
+```
+
+- Key: the 128-bit file ID from `FILE_ID_INFO`. **Not the volume serial**: H: reports serial 0 (§8).
+- The volume GUID is a hint only. Assumption: it may change after a reinstall or when the iSCSI LUN is mounted on
+  another PC, so a mismatch does not block unlock. The real safety check is: open by file ID, then
+  `GetFinalPathNameByHandle` must be inside the id folder, else skip. (After a restore from backup or a disk clone,
+  file IDs can point to different files. The prototype checks this only during the scan, not before writing a deny.)
+- The path is a hint for manual recovery; it may be stale after a rename.
+
+### DPAPI vs a key from the code
+
+| | DPAPI CurrentUser (recommended) | Key derived from the unlock code | Both |
+|---|---|---|---|
+| Lock on start / repair without the code | Yes | No (hidden folders can't be verified or repaired) | Yes |
+| Notepad reader sees the real path | No | No | No |
+| Lost when | Windows reinstall, new account, admin password reset (**assumption**, documented DPAPI behaviour) | Code forgotten | Both lost |
+| After a reinstall | The new account doesn't own the store anyway, so the app (no elevation) can't unlock; RECOVERY with `takeown` is needed **in every option** | same | same |
+| Extra work | Small P/Invoke class (`CryptProtectData`; .NET 10 needs the `System.Security.Cryptography.ProtectedData` package otherwise) | Extra PBKDF2 (0.3–0.5 s) and the code string must be kept in memory during Settings | both |
+
+A code-derived copy only helps when DPAPI is lost **and** the account still owns the store. That is rare, so it is
+not worth the extra code. Instead, add **"Find folders"** (after the code; later phase if needed): the app removes
+the store deny for a moment, lists it, reads each `<id>.origin`, matches the old paths in settings, writes new DPAPI
+ids and puts the deny back. Same account only.
+
+---
+
+## 5. Shortcut sources and scan
+
+Default list (from the prototype header; fixed, no UI option):
+
+| Source | Kind | Notes |
+|---|---|---|
+| `%APPDATA%\Microsoft\Windows\Recent\*.lnk` | shell links | Explorer's Recent files. Count on the owner's PC unknown (not read). |
+| `...\Recent\AutomaticDestinations\*.automaticDestinations-ms` | OLE compound files | Includes Quick Access pins (`f01b4d95cf55d32a...`). Open with `STGM_READ|STGM_SHARE_DENY_NONE|STGM_TRANSACTED` (measured). |
+| `...\Recent\CustomDestinations\*.customDestinations-ms` | concatenated links | Found by header signature. |
+| `%USERPROFILE%\Desktop`, `%PUBLIC%\Desktop` | `*.lnk`, top level | |
+| `%APPDATA%\...\Start Menu`, `%ProgramData%\...\Start Menu` | `*.lnk`, recursive | |
+
+Resolution per link (as in the prototype): (a) tracker object IDs (droid, birth droid) via `OpenFileById`;
+(b) every stored path, mapped from the old path to the id folder. A hit counts only if its final path is inside an
+id folder. Links are only parsed as bytes; nothing is resolved through the shell and no source file is changed
+(measured byte-identical).
+
+**Multi-volume (not in the prototype):** read all sources **once** per Lock all and parse every link once. For object
+IDs, open a hint handle on each latched id folder's volume (≤10). Recommended filter: try a volume only if the link's
+drive/volume info or its tracker volume ID matches it; fall back to all latched volumes. Worst case without the
+filter: links × volumes opens (1,000 × 10 ≈ 2–3 s, **estimate**). Mapping the tracker volume ID to a mounted volume
+is **untested**.
+
+Unreadable files: a jump list held with `FileShare.None` fails with 0x80070020 (measured). Retry each such file up to
+3 times, 100 ms apart, within the same lock run; then skip it and append `scan incomplete <n>` to the record. The
+next lock rescans everything. No timer retries later (principle: no idle work).
+
+Scan cost: 0.2–0.3 ms per link (§8) → 0.1–1 s for typical Recent sizes (**estimate**, to measure on the owner's PC by
+counting files only, with OK).
+
+### Residual gaps (for the DESIGN threat model)
+
+| Way to reach a latched file | Blocked? |
+|---|---|
+| Browsing, typed old path, search box in Explorer | Yes (not found) |
+| `.lnk`, Recent, jump lists, Quick Access, Desktop/Start shortcuts | Yes (target denied) |
+| A shortcut created after the scan and before the junction was removed | Yes — order B removes the junction first |
+| A Recent entry Windows writes a moment **after** the scan (file opened just before Lock) | **No** (race; untested how often) |
+| Stale shortcut by old path only (no tracker) | Yes (not found) |
+| App-own MRU lists, registry MRUs, Office recent list, browser history, media-player libraries that store the **old** path | Yes (not found) |
+| The same, when the app stored the **real** store path (apps that normalise paths with `GetFinalPathNameByHandle`, measured) | **No** — file opens |
+| Someone who learned the id (shown by `dir` while unlocked: `<JUNCTION> 1 [G:\.folderlatch-store\<id>]`) and a file or subfolder name | **No** — opens / lists by exact path |
+| Thumbnail cache, Windows Search index entries made while unlocked | Not changed (as today) |
+| `icacls`, `takeown`, admin, other OS, reading this repo | Out of scope (as today) |
+
+---
+
+## 6. Adding a folder (Setup and Settings)
+
+Checks, in order (new ones in **bold**). All before anything is written; adoption itself runs when the user presses
+OK (Setup) or Save (Settings).
+
+| Check | Where | Message (shown only in Setup/Settings, after the code) |
+|---|---|---|
+| `PathGuard.Check` (as today) | PathGuard | as today |
+| **No `.folderlatch-store` segment in the path** | PathGuard | "This folder belongs to FolderLatch's storage." |
+| **Local fixed or removable drive, NTFS** (`GetDriveType`, `GetVolumeInformation`) | new `VolumeCheck` | "Only folders on a local NTFS drive can be latched." |
+| **Not a reparse point itself, and no junction/symlink/subst in the parent chain** (final path of the parent == given parent) | new | "This folder is a link (or inside one). Choose the real folder." |
+| **Not in a cloud sync root** (`CfGetSyncRootInfoByPath` succeeds → refuse; also refuse any cloud reparse tag on the folder) | new | "This folder is synced by OneDrive or another cloud app and can't be latched." Dropbox/Google Drive without the cloud filter may not be detected (**assumption**); DESIGN says so. |
+| `FolderList.CheckCanAdd` (dupes, nesting, max 10) | as today | as today |
+| **No `.folderlatch-store` directly inside the candidate** | new | "This folder contains FolderLatch storage. Remove the folders inside it first." |
+| Already latched — old style: explicit inherited Deny Everyone on the folder (unreadable ACL counts as latched) | `SettingsForm.CheckNewFolder` (as today) | as today |
+| **Already latched — new style:** covered by "not a reparse point" (an unlocked v2 folder is a junction; a locked one doesn't exist) | | |
+| Adopt (A4) fails because something is open | at Save | "Close programs and File Explorer windows using this folder, then try again." Never closes anything. |
+
+Notes:
+
+- The "refuse an already-latched folder when settings are missing" rule keeps working: v1 locks by the ACE check, v2
+  locks because the old path is a junction (unlocked) or absent (locked).
+- Today `Latch.GetState` follows a junction (**assumption**: `GetAccessControl` opens without
+  `FILE_FLAG_OPEN_REPARSE_POINT`) and would report an unlocked v2 folder as plain "Unlocked". The reparse-point check
+  must come first.
+- `PathGuard` allows folders **inside** the profile (e.g. `Pictures\Private`). Those are often OneDrive-synced
+  (Known Folder Move), so the cloud check matters there.
+
+---
+
+## 7. Migration from v1.0
+
+### Settings
+
+- New file **`folderlatch2.settings.json`** (same two locations), `"SchemaVersion": 3`, entries
+  `{ "Path", "Id" (DPAPI), "Status" }`.
+- On first start of v2: read `folderlatch.settings.json` (v0.1/v0.2/v1 formats as today), write the v2 file, then
+  delete the v1 file. Entries start as `NotAdopted`.
+- Why a new name: v1.0's `MigrateLegacy` forces `SchemaVersion` to 2 and System.Text.Json drops unknown fields, so a
+  v1.0 that saved a v2 file would silently delete the store ids.
+
+### Converting a folder
+
+| v1 state | Steps | Time |
+|---|---|---|
+| Unlocked (no ACE) | Adopt (§1) | ms (H:) to 5 s (E:, 500k items) |
+| Locked (inherited Deny Everyone + Hidden/System) | M1 adopt **while locked**: rename (the old ACE denies only `ReadData|ExecuteFile`, not `DELETE`), no junction, clear Hidden/System, add the v2 id deny. Folder is now v2 **Locked**. M2 in the background: remove the old explicit ACE from the id folder **with forced propagation** (always write the DACL through `SetNamedSecurityInfo` / `TreeResetNamedSecurityInfo`, even when the top ACE is already gone). M3 record `migrated` in settings. | M1 ms; M2 ≈ v1 unlock time (~3 min for `G:\1`, ~3 GB written), **once** |
+
+- M1 renaming a locked folder is **untested**. It needs nothing open inside (programs running from a locked folder
+  block it; then the folder stays v1 and the app asks again later).
+- During M2 the folder stays hidden and unlistable, so Win+L, sign-out and shutdown need nothing extra. Lock all
+  simply skips it. If interrupted (shutdown, crash), M2 starts again on the next start, from the beginning
+  (forced propagation is idempotent). **No Cancel button**: stopping halfway leaves files with stale denies, which is
+  safe (fail closed) but confusing; restart covers it.
+- Unlock of that folder waits for M2 ("Converting… N items", progress from the
+  `TreeResetNamedSecurityInfo` callback; total unknown). Background thread, UI stays responsive.
+- Why forced propagation: the bench (§7) showed that a cut-off v1 lock writes the top ACE last, and today's
+  `Latch.Unlock` writes nothing when the top ACE is missing, leaving deep files denied.
+
+### Invariant: remove locks of every earlier version
+
+`Latch.Unlock` (v2) on any entry also removes old-style locks: explicit Deny Everyone with `ReadData` or
+`ExecuteFile` **and** `ContainerInherit|ObjectInherit`, on the old path or the id folder, with forced propagation, plus
+Hidden/System on the old path. Today's `FindLatchRules` ignores inheritance flags and would also match the new
+non-inherited id deny; it must check them.
+
+### Downgrade to v1.0 (not supported, fails safe)
+
+v1.0 finds no `folderlatch.settings.json` (deleted after migration) and starts Setup.
+
+- Locked v2 folders: the old path doesn't exist; v1.0 can't pick them.
+- Unlocked v2 folders: the old path is a junction. v1.0's GetState follows it (**assumption**), so v1.0 would accept
+  it and lock it the old way **through the junction**: inherited deny on the id folder's tree (minutes for big
+  folders), Hidden/System on the junction or the target (**untested** which). No data is lost; v2's migration unlock
+  removes it. RELEASE NOTES: "Lock all folders before going back to 1.0; then use RECOVERY."
+
+---
+
+## 8. Removing a folder, last folder, missing drive
+
+| Case | Behaviour |
+|---|---|
+| Remove (any state but Missing) | Release (§1). Something open inside → stays in the list, message as today's "could not be unlocked" list. |
+| Remove, Missing (drive unplugged) | Removed from the list without changes, warning with RECOVERY pointer (as today). The store stays on that drive. |
+| Remove, Conflict | Refused until the conflict is solved (the app can't put the folder back). |
+| Remove, migration M2 running | Waits for M2, then releases. |
+| Last folder removed | As today: release, delete the settings file, turn off Start with Windows, exit without locking. |
+
+Changed for the user: today Remove never fails because of open files; release does (it renames).
+
+---
+
+## 9. Threading, triggers, REVIEW-PLAN B and E
+
+| Trigger | Today | v2 |
+|---|---|---|
+| Lock button, Lock all, shortcut, Win+L, auto-lock | Synchronous on the UI thread | Queued to one **latch worker** (one background thread). Row shows "Locking…" only if it takes > 300 ms. |
+| Unlock | UI thread | Worker; "Unlocking…" |
+| `SessionEnding` | `FolderList.LockAll` on the SystemEvents thread | Synchronous on that thread: hide steps L1–L3 for all folders first (~ms), then L4–L7. Total ≤ 0.4 s with 1,000 targets (measured). |
+| `SessionEnded`, exit | Synchronous | Same as SessionEnding. No `ShutdownBlockReasonCreate` needed (assumption: well within the time Windows gives). |
+| `--lock` (runs before the single-instance check) | Separate process | Same, but takes the per-store mutex. |
+| Migration M2 | — | Worker, low priority; abandoned at session end. |
+
+Rules:
+
+- One operation per folder at a time: an in-process lock object **and** a named mutex per store
+  (`Local\FolderLatch.Store.<SHA-256 of the store path, 16 hex>`, nothing readable) for `--lock` and SessionEnding,
+  which today can run at the same time as a UI-thread lock (existing race).
+- **Lock wins:** a lock request cancels a running unlock between steps; every step is idempotent, so the lock then
+  starts from whatever state the unlock left.
+- The UI never decides state; after each operation it calls `GetState`.
+
+### REVIEW-PLAN B (event-driven state) — simpler with v2
+
+- The 5 s poll's security job (catching an outside unlock) changes: outside unlock now means recreating the junction
+  (needs the id) or removing the id deny with `icacls`.
+- A `FileSystemWatcher` on each **parent**, non-recursive, `DirectoryName | Attributes | Security`, filtered to the
+  folder name and the store name: catches the junction appearing or vanishing (Recycle Bin), a new folder at the old
+  path, and ACL changes on the store. Debounce ~250 ms, re-read that folder only.
+- Not visible: a deny removed from the id folder (a grandchild in an unlistable store; a watcher needs List rights
+  there). Seen at the next `GetState` (window or menu opens, session unlock, resume). Low risk: the folder stays
+  hidden. Written into DESIGN.
+- Auto-lock: one-shot timer for the earliest deadline, only while something is unlocked.
+- Result: nothing runs while idle and everything is locked.
+
+### REVIEW-PLAN E (big folders) — mostly obsolete
+
+| E item | v2 |
+|---|---|
+| Measure lock at 50k–500k | Done (BENCHMARKS §7) |
+| No-op lock in ms | Built in (Locked → skip) |
+| Off the UI thread | Still done (worker), but lock ≤ 0.4 s |
+| Shutdown block reason, partial-lock repair by sampling | Not needed; state machine §3 |
+| Different defaults for big folders | Not needed: cost doesn't depend on size |
+| **Remains:** the one-time v1 → v2 conversion of a locked big folder (M2): background, progress, resumes after restart | §7 |
+
+---
+
+## 10. Side effects and risks
+
+| Topic | What happens | Tested? | Plan |
+|---|---|---|---|
+| Recycle Bin: user deletes the unlocked folder in Explorer | Junction moved to `$RECYCLE.BIN\<SID>\$R…`, still a junction; **real files survive** (47,250/47,250) | Yes (§8) | State NeedsRepair → lock |
+| Emptying the Recycle Bin with that item | Should delete only the link | **No** | **Must test before release** on a throw-away tree (data-loss risk if wrong). If unsafe: also put Deny Everyone `DELETE` on the junction (alternative, untested; a parent's Delete-child right may override it). |
+| Restoring it after FolderLatch recreated the junction | Name conflict | **No** | Test; expect Explorer's "replace/skip" dialog |
+| Explorer window open on the folder at lock | Shows the old listing until refresh (as today) | No | `SHCNE_RMDIR` so Explorer leaves the folder |
+| Programs running from inside, files open | Keep working (handles go to the id folder) | Yes (§7, §8) | — |
+| Program with current directory inside, during adopt/release | Rename fails | Assumed | Message, retry |
+| Junction look in Explorer | Unlocked folder shows a link arrow; `dir` shows the target with the id | Known | Accept; DESIGN |
+| Windows Search index | Store is unlistable for SYSTEM too (Everyone); old entries stay until re-crawl (as today) | No | Accept |
+| Backup / sync tools | Many skip junctions (e.g. `robocopy /XJ`); the store is hidden, system and unlistable → a file-level backup of the old path may **silently stop** while unlocked too. Block-level snapshots (the Synology LUN) are unaffected. | No | DESIGN + release note: check your backup. |
+| File History | Assumption: doesn't follow junctions | No | Same note |
+| Antivirus scheduled scans | Can't list the store (as today with the ACL lock); on-access scanning unchanged | No | Accept |
+| Media servers / indexers watching the old path | See the folder vanish at lock (today: access denied) | No | Note |
+| Two FolderLatch versions | Same single-instance mutex name → one per session; `--lock` of v1.0 on v2 settings: no v1 file → exit code 2 | Reasoned | Keep mutex name |
+| Disk ID reuse after restore/clone | Record ID may name another file | — | Path check before each write (§4) |
+
+---
+
+## 11. Recovery without the app (for the new RECOVERY.md)
+
+Built-in commands only; `*S-1-1-0` = Everyone in any Windows language. Example: latched folder `D:\Private`.
+
+**Same account, folder locked:**
+
+```bat
+icacls "D:\.folderlatch-store" /remove:d *S-1-1-0
+dir /a "D:\.folderlatch-store"
+type "D:\.folderlatch-store\<id>.origin"
+icacls "D:\.folderlatch-store\<id>" /remove:d *S-1-1-0
+chcp 65001
+for /f "usebackq tokens=1,2,3*" %a in ("D:\.folderlatch-store\<id>.denies") do @if "%a"=="T" icacls "%d" /remove:d *S-1-1-0
+```
+
+- Line 1 lets you list the store; line 2 shows one `<id>` folder plus `<id>.origin` / `<id>.denies` per latched
+  folder; line 3 tells you which folder it was.
+- The `for` line removes the per-file denies listed in the record (type it at the prompt; in a .bat file use `%%`).
+  `chcp 65001` is needed for non-ASCII names (**untested** on the owner's Chinese Windows). If it fails or the record
+  is gone, use instead (slow on big folders, **untested** time):
+  `icacls "D:\.folderlatch-store\<id>" /remove:d *S-1-1-0 /t /c /q`
+
+Then **either** put the folder back for good:
+
+```bat
+rmdir "D:\Private"
+move "D:\.folderlatch-store\<id>" "D:\Private"
+```
+
+(`rmdir` without `/s` removes only a leftover junction and fails safely on a real folder; skip it if `D:\Private`
+doesn't exist.) **Or** make it reachable again with FolderLatch's layout: `mklink /J "D:\Private" "D:\.folderlatch-store\<id>"`.
+
+Afterwards, to remove the store when no `<id>` folder is left: `attrib -h -s "D:\.folderlatch-store"`, delete the
+`.origin`/`.denies` files, `rmdir "D:\.folderlatch-store"`.
+
+**After a Windows reinstall or from another account** (Command Prompt as administrator): the new account doesn't own
+the store, so first `takeown /f "D:\.folderlatch-store"`, then `icacls … /remove:d *S-1-1-0`, `dir /a`, then
+`takeown /f "D:\.folderlatch-store\<id>" /r /d y` and `icacls "D:\.folderlatch-store\<id>" /reset /t` (this also
+removes all per-file denies), then `move` as above. DPAPI data being lost doesn't matter here: the `.origin` files
+name each folder.
+
+**Folders locked by v1.0 or earlier:** the current RECOVERY steps (`attrib -s -h`, `icacls /remove:d`) stay, as a
+separate section.
+
+---
+
+## 12. Tests
+
+### Core unit tests (in `%TEMP%`, like `TempFolder`)
+
+| Area | Tests |
+|---|---|
+| Adopt / release | Round trip keeps every file and timestamps; refused while a file inside is open; store created once, shared by two siblings, deleted with the last |
+| Lock / unlock | Old path gone; id folder and store unlistable; recorded targets denied by real path; unlock restores all; no v2 ACE left; locking a Locked folder writes nothing (LastWriteTime/ChangeTime of record and id folder unchanged) |
+| Interrupts | Injected step hook (not an env var) after each of L1–L7, U1–U5, A2–A6 → `GetState` as in §3 → lock and unlock both finish |
+| GetState | Every row of the §3 table, incl. junction elsewhere, real folder at old path, Recycle-Bin-like state (junction removed by hand) |
+| Record | Parse/append; deleted target skipped; file ID reused by a file outside the id folder → no write; volume GUID mismatch → still unlocks |
+| Scanner | Synthetic `.lnk` via `IShellLink` (STA test thread), tracker-only, stale path, real-path link, synthetic custom/automatic jump lists, file held with `FileShare.None` → skipped + `scan incomplete` |
+| Migration | v1 lock on a plain folder → adopt while locked → forced-propagation strip → files readable; cut-off strip → rerun completes; v1 settings → v2 file, v1 file deleted |
+| Old locks | `Unlock` removes v0.1/v0.2/v1.0 ACEs (inherited flags) on old path and id folder |
+| Checks | PathGuard store segment; reparse point; subst/junction in parent chain; non-NTFS (if a test volume exists, else skip) |
+| Settings | DPAPI round trip; unreadable id → "not verified" path |
+
+CI note: `windows-latest` has NTFS temp folders; object IDs and shell links on the runner are **untested**.
+
+### Manual (TESTING.md, new items)
+
+Lock/unlock with Explorer open on the folder; Win+L and sign-out with 3 folders on 2 drives; delete the unlocked
+folder in Explorer → app shows needs attention → Lock all → Unlock works; create a new folder at a locked path →
+Conflict, nothing touched; Remove while a file is open → refused, then works; migrate a v1-locked test folder (with a
+v1.0 build) and unlock during conversion; `--lock` while the app runs; tray texts never name a folder in the new states.
+
+### Bench checks to keep
+
+`ShortcutLatch bench` on H: and E: as the regression for timings and the 110 protection checks; add order B and the
+multi-volume scan.
+
+### Open checks before implementation (throw-away trees only, never `G:\1`)
+
+| Check | Needs |
+|---|---|
+| Real Windows jump-list format: a test AppID writes a real jump list, scan it, delete it | **Owner OK** (writes to your profile's Recent folder) |
+| Emptying the Recycle Bin with a recycled junction; restoring it after the junction was recreated | Test volume |
+| 10 folders on 2+ volumes: one scan, per-volume object-ID lookup, tracker volume-ID mapping | H: + E: |
+| Order B interrupt tests (same 14 cut points) and hide latency incl. the L1 flush on E: | Bench |
+| Rename (adopt) of a folder locked by v1.0 | Bench |
+| v1.0 behaviour on an unlocked v2 junction (downgrade) | v1.0 exe + test folder |
+| Current directory inside blocks rename; Explorer window behaviour at `SHCNE_RMDIR` | Manual |
+| Cloud-filter detection on a OneDrive folder | A OneDrive test folder |
+| Recent / jump-list file counts on the owner's PC (counts only) | **Owner OK** |
+| `icacls /remove:d /t` time on a 500k test tree (recovery fallback) | E: |
+
+---
+
+## 13. Effort, phases, version
+
+Each phase is a few small commits, tests green, owner tests before anything is pushed.
+
+| Phase | Content | Size (rough) |
+|---|---|---|
+| 0 | Open checks in §12 (bench only) | 1 session |
+| 1 | Core: `Junction`, `FileIds` and `Dpapi` P/Invoke classes; record reader/writer; tests | ~600 lines incl. tests |
+| 2 | Core: new `Latch` (adopt/lock/unlock/release, GetState, repair), step hook; tests | ~800 |
+| 3 | Core: `ShortcutScanner` (link parser + jump lists from the prototype, multi-volume); tests | ~700 |
+| 4 | Core: settings v3 file + v1 migration, forced-propagation old-lock removal (M2); tests | ~400 |
+| 5 | App: latch worker, new states in tray/window/rows, Setup/Settings adopt and release, progress for M2 | ~500 |
+| 6 | App: parent watchers + one-shot auto-lock timer (B); remove the 5 s poll | ~250 |
+| 7 | Docs: DESIGN, RECOVERY, AGENTS, TESTING, CHANGELOG; owner's manual test; release | 1 session |
+
+**Version: 2.0.0.** The lock mechanism, the settings file and the recovery steps change, and going back to 1.0 is
+not supported (SemVer major).
+
+---
+
+## Appendix A — changes DESIGN.md will need
+
+- **Threat model:** add rows "Someone who knows the real store path and a file name: ❌ opens (gap)",
+  "App-own recent lists that stored the real path: ❌", and change "double-clicks an old shortcut" to
+  "… old shortcut, Recent file or jump-list entry: ✅ target denied".
+- **Lock mechanism:** replace the section with §1 (adopt, lock order B, unlock, release), §2 (store, ACEs: all
+  non-inherited) and the record/origin files (§4).
+- **Known side effects while locked:** replace with the §10 table (backups and junctions, Recycle Bin, link arrow).
+- **Multiple folders → Refresh:** replace the 5 s refresh with the watcher + one-shot timer (§9) and its blind spot.
+- **Multiple folders → Removing a folder:** "unlocked first" → "released (moved back); refused while something inside
+  is open".
+- **Settings:** new file name, v3 format, DPAPI id, v1 migration, downgrade note (§7).
+- **Path safety:** add the store segment, NTFS-only, reparse points, cloud sync roots (§6).
+- **Reinstalling Windows:** "stays locked; the new account doesn't own the store; RECOVERY §2 with takeown; DPAPI ids
+  are lost but `.origin` files name each folder".
+- **Decisions log** rows (2026-12-xx): per-file ACL lock rejected for big folders (`G:\1`: ~3.5 min / ~3 min /
+  ~3 GB); option 1 chosen (lock 37–394 ms, unlock 3.4–68 ms); hide-first order; parent store; DPAPI id, no code-derived
+  copy; new settings file; migration by adopt-while-locked; watcher instead of poll.
+
+## Appendix B — new AGENTS.md "Lock mechanism invariants" text
+
+> The lock is (see `Latch.cs`, `docs/DESIGN.md`):
+>
+> 1. **Adopt (once):** the folder is renamed into `<parent>\.folderlatch-store\<id>` and a junction is left at the old
+>    path. The store is Hidden + System with one explicit non-inherited Deny Everyone (`S-1-1-0`) `ReadData`.
+> 2. **Lock:** deny `ReadData` on the id folder, remove the junction, then deny each shortcut target listed in
+>    `<id>.denies` (files `ReadData|ExecuteFile`, folders `ReadData`). All v2 ACEs are explicit and **never inherited**.
+> 3. **Unlock:** remove the target denies, delete the record, recreate the junction, remove the id-folder deny.
+>
+> Rules:
+> - Every step is idempotent; lock and unlock finish from any cut-off point. Automatic repairs go toward Locked only.
+> - Everything stays removable by the folder owner without elevation, and recoverable with built-in tools
+>   (`docs/RECOVERY.md`). Keep `<id>.origin` and the record format in sync with RECOVERY.
+> - `Latch.Unlock` must still remove locks made by **every earlier version**: explicit inherited
+>   (`ContainerInherit|ObjectInherit`) Deny Everyone `ReadData|ExecuteFile` + Hidden/System (v0.1–v1.0), removed with
+>   forced propagation.
+> - Never write a deny to a file opened by ID unless its final path is inside the id folder.
+> - `Latch.GetState` is the only place that decides the state. Don't duplicate that logic in the UI.
+> - Any change to the steps, ACEs or files needs DESIGN, RECOVERY, tests and the migration rule above.
+
+Safety rules to add: "Never adopt a reparse point, a cloud-synced folder, a non-NTFS or network folder, or a path
+inside `.folderlatch-store`." and "Adopt and release never close the user's programs; they fail and say so."
+Repo map: add this file until it is merged into DESIGN.
+
+## Appendix C — RECOVERY.md
+
+Replace sections 1–3 with §11 above (v2 folders first), keep today's sections as "Folders locked by FolderLatch 1.0 or
+earlier", and change "If you don't remember which folders were latched" to: look in `folderlatch2.settings.json`
+(`"Path"` entries), or list each `.folderlatch-store` (after `icacls … /remove:d`) and read the `.origin` files.
