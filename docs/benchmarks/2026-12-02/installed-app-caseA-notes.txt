@@ -1,0 +1,207 @@
+**********************
+PowerShell 文字記錄開始
+開始時間: 20261202210454
+使用者名稱: JPC00-VINCENT\<user>
+RunAs 使用者: JPC00-VINCENT\<user>
+設定名稱: 
+機器: JPC00-VINCENT(Microsoft Windows NT 10.0.26300.0)
+主應用程式: C:\Program Files\PowerShell\7\pwsh.dll -NoProfile -File tools/bench/ShortcutLatch/Test-InstalledApp.ps1 -Case A -Installer %USERPROFILE%\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\vscode-dl\VSCodeUserSetup.exe -Scratch %USERPROFILE%\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad -Root E:\flbench-lockscale\vscA -OutDir docs/benchmarks/2026-12-02
+處理序識別碼: 57800
+PSVersion: 7.6.10
+PSEdition: Core
+GitCommitId: 7.6.10
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+
+===== Preflight (case A) =====
+[pre] A: installer signature -> Valid CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US
+
+===== Case A: adopt the empty folder first =====
+  adopted: E:\flbench-lockscale\vscA\tree -> E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5
+[setup] A: adopt empty folder -> done E:\flbench-lockscale\vscA\tree => E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5
+
+===== Install (per-user, silent, forbidden tasks off) =====
+  installer args: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="E:\flbench-lockscale\vscA\tree\VSCode" /MERGETASKS="!runcode,!associatewithfiles,!addcontextmenufiles,!addcontextmenufolders,!addtopath,desktopicon" /LOG="%USERPROFILE%\AppData\Local\Temp\claude\73795caba87e4867\208ef1e6-7e06-47c9-950d-1fe149684bba\scratchpad\inno-caseA.log"
+[install] A: installer exit code -> 0 29 s
+  --- installer log: task selection lines ---
+    2026-12-02 21:04:58.919   Directory for uninstall files: E:\flbench-lockscale\vscA\tree\VSCode
+[install] A: diff Uninstall -> new={771FD6B0-FA20-440A-A002-3B3BAC16DC50}_is1 removed=
+[install] A: diff AppPaths -> new=code.exe removed=
+[install] A: diff Classes -> new=VSCodeSourceFile removed=
+[install] A: diff StartMenu -> new=%USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Visual Studio Code\Visual Studio Code.lnk removed=
+[install] A: diff Desktop -> new=%USERPROFILE%\Desktop\Visual Studio Code.lnk removed=
+[install] A: diff Appx -> new=Microsoft.VisualStudioCode removed=
+
+===== Uninstall entry values =====
+[install] A: uninstall entry Inno Setup: Setup Version -> 6.4.1
+[install] A: uninstall entry Inno Setup: App Path -> E:\flbench-lockscale\vscA\tree\VSCode
+[install] A: uninstall entry InstallLocation -> E:\flbench-lockscale\vscA\tree\VSCode\
+[install] A: uninstall entry Inno Setup: Icon Group -> Visual Studio Code
+[install] A: uninstall entry Inno Setup: User -> <user>
+[install] A: uninstall entry Inno Setup: Selected Tasks -> desktopicon
+[install] A: uninstall entry Inno Setup: Deselected Tasks -> addcontextmenufiles,addcontextmenufolders,associatewithfiles,addtopath,runcode
+[install] A: uninstall entry Inno Setup: Language -> traditionalChinese
+[install] A: uninstall entry DisplayName -> Microsoft Visual Studio Code (User)
+[install] A: uninstall entry DisplayIcon -> E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+[install] A: uninstall entry UninstallString -> "E:\flbench-lockscale\vscA\tree\VSCode\unins000.exe"
+[install] A: uninstall entry QuietUninstallString -> "E:\flbench-lockscale\vscA\tree\VSCode\unins000.exe" /SILENT
+[install] A: uninstall entry DisplayVersion -> 1.149.0
+[install] A: uninstall entry Publisher -> Microsoft Corporation
+[install] A: uninstall entry URLInfoAbout -> https://code.visualstudio.com/
+[install] A: uninstall entry HelpLink -> https://code.visualstudio.com/
+[install] A: uninstall entry URLUpdateInfo -> https://code.visualstudio.com/
+[install] A: uninstall entry NoModify -> 1
+[install] A: uninstall entry NoRepair -> 1
+[install] A: uninstall entry InstallDate -> 20261202
+[install] A: uninstall entry MajorVersion -> 1
+[install] A: uninstall entry MinorVersion -> 149
+[install] A: uninstall entry VersionMajor -> 1
+[install] A: uninstall entry VersionMinor -> 149
+[install] A: uninstall entry EstimatedSize -> 1081971
+
+===== New registry keys (installer-created), full dump =====
+  App Paths\code.exe
+
+    HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\code.exe
+        (Default)    REG_SZ    E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+
+  Classes\VSCodeSourceFile
+
+    HKEY_CURRENT_USER\Software\Classes\VSCodeSourceFile
+        (Default)    REG_SZ    Visual Studio Code 靘?瑼?
+
+    HKEY_CURRENT_USER\Software\Classes\VSCodeSourceFile\DefaultIcon
+        (Default)    REG_SZ    E:\flbench-lockscale\vscA\tree\VSCode\fd90a6deb0\resources\app\resources\win32\default.ico
+
+    HKEY_CURRENT_USER\Software\Classes\VSCodeSourceFile\shell
+
+    HKEY_CURRENT_USER\Software\Classes\VSCodeSourceFile\shell\open
+        (Default)    REG_SZ    "E:\flbench-lockscale\vscA\tree\VSCode\Code.exe"
+
+    HKEY_CURRENT_USER\Software\Classes\VSCodeSourceFile\shell\open\command
+        (Default)    REG_SZ    "E:\flbench-lockscale\vscA\tree\VSCode\Code.exe" "%1"
+
+
+===== Shortcuts the installer created (identified by before/after name listing) =====
+  %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Visual Studio Code\Visual Studio Code.lnk
+  %USERPROFILE%\Desktop\Visual Studio Code.lnk
+  lnk: %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Visual Studio Code\Visual Studio Code.lnk
+    shell raw path      : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    LinkInfo path       : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    IDList path         : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    env path            :
+    tracker block       : 96 bytes
+    droid object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f  (volume 39dc1bb4-5de2-4d74-a478-77fc1c22f92b)
+    birth object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f
+    Windows resolves to : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    target final path   : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe
+    target object id    : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f
+  lnk: %USERPROFILE%\Desktop\Visual Studio Code.lnk
+    shell raw path      : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    LinkInfo path       : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    IDList path         : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    env path            :
+    tracker block       : 96 bytes
+    droid object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f  (volume 39dc1bb4-5de2-4d74-a478-77fc1c22f92b)
+    birth object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f
+    Windows resolves to : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+    target final path   : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe
+    target object id    : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f
+[install] A: shortcut Visual Studio Code.lnk -> recorded lnk: %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Visual Studio Code\Visual Studio Code.lnk |   shell raw path      : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   LinkInfo path       : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   IDList path         : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   env path            :  |   tracker block       : 96 bytes |   droid object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f  (volume 39dc1bb4-5de2-4d74-a478-77fc1c22f92b) |   birth object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f |   Windows resolves to : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   target final path   : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe |   target object id    : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f |
+[install] A: shortcut Visual Studio Code.lnk -> recorded lnk: %USERPROFILE%\Desktop\Visual Studio Code.lnk |   shell raw path      : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   LinkInfo path       : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   IDList path         : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   env path            :  |   tracker block       : 96 bytes |   droid object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f  (volume 39dc1bb4-5de2-4d74-a478-77fc1c22f92b) |   birth object id     : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f |   Windows resolves to : E:\flbench-lockscale\vscA\tree\VSCode\Code.exe |   target final path   : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe |   target object id    : a3cebcd9-ee50-11f1-8de6-ac361bea6b0f
+[setup] A: paths -> info junction=E:\flbench-lockscale\vscA\tree real=E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5 stored-in-lnk=E:\flbench-lockscale\vscA\tree\VSCode\Code.exe resolved=E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+[setup] A: ANY registration/shortcut value containing the real store path -> no
+
+===== Launch Code from the shortcut target (junction path) =====
+[running] A: launched from shortcut target -> running E:\flbench-lockscale\vscA\tree\VSCode\Code.exe pid=62268 descendants=9
+  process image path (QueryFullProcessImageName): E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+[running] A: Code.exe image path -> info process image path (QueryFullProcessImageName): E:\flbench-lockscale\vscA\tree\VSCode\Code.exe
+  GetFinalPathNameByHandle of that file         : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe
+[running] A: Code.exe image path -> info GetFinalPathNameByHandle of that file         : E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe
+[running] A: final path of launched path -> info E:\flbench-lockscale\vscA\tree\VSCode\Code.exe -> E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe
+  rg.exe (a non-shortcut exe inside the folder, for the 'other exe' probe): E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\fd90a6deb0\resources\app\extensions\copilot\node_modules\@github\copilot\sdk\ripgrep\bin\win32-x64\rg.exe
+
+===== Lock with the installer shortcuts as sources =====
+  lock: targets=1 new-recorded=1 ace-writes=1 already=0 missing=0 junction-removed=1 id-deny=1 junction-created=0
+  scan: sources=2 links=2 objid-hits=1 path-hits=0 outside=0 skipped-G/net=0 no-candidate=0 errors=[]
+  state: Locked
+[lock] A: lock time incl. process start -> info 99 ms
+[lock] A: state -> info state: Locked probe: (False, False, True, 1)
+[lock] A: shortcut hash unchanged Visual Studio Code.lnk -> yes
+[lock] A: shortcut hash unchanged Visual Studio Code.lnk -> yes
+
+===== Running instance for ~30 s =====
+[locked-running] A: t+5s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: t+10s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: t+15s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: t+20s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: t+25s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: t+30s -> alive responding=True descendants=9 (at lock: 9)
+[locked-running] A: Code main.log error/warn lines -> info 1: 2026-12-02 21:05:31.397 [error] [AgentHost:stderr] (node:58680) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+
+===== Launch / open matrix: locked =====
+PS>TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\tree\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 系統找不到指定的檔案。"
+>> TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\tree\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 系統找不到指定的檔案。"
+[locked] A: launch shortcut resolved target (what Start Menu would run) -> FAILED E:\flbench-lockscale\vscA\tree\VSCode\Code.exe : Win32 error 2 (file not found)
+PS>TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\tree\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 系統找不到指定的檔案。"
+>> TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\tree\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 系統找不到指定的檔案。"
+[locked] A: launch DisplayIcon path (uninstall entry) -> FAILED E:\flbench-lockscale\vscA\tree\VSCode\Code.exe : Win32 error 2 (file not found)
+PS>TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 存取被拒。"
+>> TerminatingError(Start-Process): "因為發生錯誤，所以無法執行此命令: An error occurred trying to start process 'E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe' with working directory 'H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c'. 存取被拒。"
+[locked] A: launch real store path Code.exe -> FAILED E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe : Win32 error 5 (access denied)
+[locked] A: open UninstallString path (not run) -> not-found E:\flbench-lockscale\vscA\tree\VSCode\unins000.exe
+[locked] A: open real store unins000.exe -> OPENS E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\unins000.exe
+[locked] A: open real store resources\app\package.json -> not-found E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\resources\app\package.json
+[locked] A: open real store bin\code.cmd -> OPENS E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\bin\code.cmd
+[locked] A: open junction path package.json -> not-found E:\flbench-lockscale\vscA\tree\VSCode\resources\app\package.json
+[locked] A: run real store rg.exe --version -> RAN ripgrep 15.0.0 (rev 3a612f88b8)
+PS>TerminatingError(Get-ChildItem): "執行中的命令已停止，因為喜好設定變數 "ErrorActionPreference" 或一般參數設定為「停止」: path not found (junction is gone)"
+[locked] A: list junction path folder -> FAILED path not found (junction is gone)
+[locked] A: list real store VSCode folder (exact path) -> LISTS 7 entries
+[locked] A: running instance after the launch attempts -> alive responding=True
+
+===== Unlock =====
+  unlock: targets=1 new-recorded=0 ace-writes=1 already=0 missing=0 junction-removed=0 id-deny=1 junction-created=1
+  state: Unlocked
+[unlock] A: state -> info state: Unlocked probe: (True, False, False, 0)
+[unlock] A: shortcut hash unchanged Visual Studio Code.lnk -> yes
+[unlock] A: shortcut hash unchanged Visual Studio Code.lnk -> yes
+  acecheck E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5: scanned=3825 with-deny-everyone=0 errors=0
+[unlock] A: FolderLatch ACEs left (acecheck on real folder + store id folder) -> info acecheck E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5: scanned=3825 with-deny-everyone=0 errors=0
+[unlock] A: store folder ACE check (the store itself keeps its deny by design) -> info   Deny Everyone: E:\flbench-lockscale\vscA\.latch-store | acecheck E:\flbench-lockscale\vscA\.latch-store: scanned=1 with-deny-everyone=1 errors=0
+
+===== Launch / open matrix: unlocked-after =====
+[unlocked-after] A: launch shortcut resolved target (what Start Menu would run) -> LAUNCHED E:\flbench-lockscale\vscA\tree\VSCode\Code.exe pid=55628 alive-after-4s=True exit=-
+[unlocked-after] A: launch DisplayIcon path (uninstall entry) -> LAUNCHED E:\flbench-lockscale\vscA\tree\VSCode\Code.exe pid=50532 alive-after-4s=True exit=-
+[unlocked-after] A: launch real store path Code.exe -> LAUNCHED E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\Code.exe pid=60148 alive-after-4s=True exit=-
+[unlocked-after] A: open UninstallString path (not run) -> OPENS E:\flbench-lockscale\vscA\tree\VSCode\unins000.exe
+[unlocked-after] A: open real store unins000.exe -> OPENS E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\unins000.exe
+[unlocked-after] A: open real store resources\app\package.json -> not-found E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\resources\app\package.json
+[unlocked-after] A: open real store bin\code.cmd -> OPENS E:\flbench-lockscale\vscA\.latch-store\756a6d0373184252bffa151f64d0bac5\VSCode\bin\code.cmd
+[unlocked-after] A: open junction path package.json -> not-found E:\flbench-lockscale\vscA\tree\VSCode\resources\app\package.json
+[unlocked-after] A: run real store rg.exe --version -> RAN ripgrep 15.0.0 (rev 3a612f88b8)
+[unlocked-after] A: list junction path folder -> LISTS 7 entries
+[unlocked-after] A: list real store VSCode folder (exact path) -> LISTS 7 entries
+[unlocked-after] A: Code runs normally (8 s) -> running pid=7996 descendants=10
+
+===== Uninstall with its own uninstaller =====
+[uninstall] A: unins000 exit code -> 0
+[uninstall] A: uninstall entry gone -> yes
+[uninstall] A: shortcut removed Visual Studio Code.lnk -> yes
+[uninstall] A: shortcut removed Visual Studio Code.lnk -> yes
+[uninstall (vs before install)] A: diff Classes -> new=vscode removed=
+[uninstall (vs before install)] A: diff OwnerDotVscode -> changed absent -> 2026-12-02T13:06:13.9376197Z
+[uninstall] A: files left under VSCode folder -> info 0
+
+===== Cleanup (prototype: junction removed first, never through a junction) =====
+  cleanup: removed E:\flbench-lockscale\vscA
+[cleanup] A: root removed -> yes E:\flbench-lockscale\vscA
+**********************
+PowerShell 文字記錄結束
+結束時間: 20261202210651
+**********************

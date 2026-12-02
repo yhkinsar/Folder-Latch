@@ -349,6 +349,74 @@ Not tested: Explorer's interactive Delete key / drag to the bin (UI not driven; 
 what the shell does on a volume with the bin disabled or a size limit; a locked option-1 folder with per-file shortcut targets
 (none were created here, so no per-file denies were present); the cross-volume move of a folder that is small enough to be copied by another method.
 
+### 8d. A real program (VS Code) installed inside an option-1 folder, then locked: **Case A complete; Case B not run**
+
+Tool: `tools/bench/ShortcutLatch/Test-InstalledApp.ps1` (+ read-only helpers `lnkinfo`, `procpath`, `finalpath`, `probe`, `acecheck` in `AppTest.cs`;
+adopt/lock/unlock/cleanup are the prototype's own). Raw data: [`benchmarks/2026-12-02/installed-app-caseA.csv`](benchmarks/2026-12-02/installed-app-caseA.csv)
+(one row per check) and [`installed-app-caseA-notes.txt`](benchmarks/2026-12-02/installed-app-caseA-notes.txt) (transcript). Throw-away root on
+`E:\flbench-lockscale` (iSCSI), non-elevated. Program: VS Code 1.149.0 **user** installer from Microsoft (Authenticode valid, Microsoft Corporation),
+Inno Setup silent, tasks `!runcode !associatewithfiles !addcontextmenufiles !addcontextmenufolders !addtopath desktopicon`; Code always started with
+`--user-data-dir`/`--extensions-dir` in a scratch folder. **Case A**: the empty folder was adopted first (store + junction `tree`), the installer was given
+`/DIR=...\tree\VSCode`.
+
+**Key answer: no registration recorded the real store path.** Everything the installer wrote holds the junction path
+(`E:\...\tree\VSCode\...`), because the installer was handed the junction path and does not normalise it:
+
+| Written by the installer | Value |
+|---|---|
+| HKCU Uninstall `{771FD6B0-...}_is1`: `InstallLocation`, `Inno Setup: App Path`, `DisplayIcon`, `UninstallString`, `QuietUninstallString` | junction path (`...\tree\VSCode\`, `...\Code.exe`, `...\unins000.exe`) |
+| HKCU App Paths `code.exe` (Default) | junction path `...\VSCode\Code.exe` |
+| HKCU Classes `VSCodeSourceFile` (`shell\open\command`, DefaultIcon) and `Applications\Code.exe` | junction path |
+| Start Menu `Visual Studio Code.lnk` and Desktop `Visual Studio Code.lnk` | LinkInfo, IDList and shell path = junction path; 96-byte tracker block; object ID `a3cebcd9-...` = the real `Code.exe`'s own NTFS object ID (equal to the one read from the file) |
+| Run / RegisteredApplications / environment `Path` | nothing written |
+| `GetFinalPathNameByHandle` of the running `Code.exe` (launched via the junction path) | the real store path `...\.latch-store\<id>\VSCode\Code.exe`; but the process image path (`QueryFullProcessImageName`) shows the junction path |
+
+The installer puts most of the program in one versioned subfolder (`VSCoded90a6deb0...`; about 3,800 items in all, 7 entries at the top of `VSCode`) and `Code.exe`, `unins000.exe` and `bin` at the top.
+Both shortcuts point to the same file, so the scan found **1 target** (`Code.exe`, via object ID; 2 links, 0.1 s for lock incl. process start).
+
+Case A results (identical expectations written first; "locked" = state Locked: junction gone, id folder denied, `Code.exe` denied by file ID):
+
+| Action | Locked | After unlock |
+|---|---|---|
+| Running Code (started from the shortcut target) for 30 s after the lock | **kept running**, responsive, same 9 child processes at every 5 s sample; its main.log has no error from the lock (one unrelated Node deprecation warning). It was not made to need a new file (see "not tested") | closed by the script |
+| Launch the shortcut's resolved target (junction path) | **fails**, Win32 error 2 (file not found: the junction is gone) | launches |
+| Launch the uninstall entry's `DisplayIcon` (junction path) | fails, error 2 | launches |
+| Open the uninstall entry's `UninstallString` path (`unins000.exe`, opened only) | not found | opens |
+| Launch `Code.exe` by its REAL store path | **fails, error 5 (access denied)**: `Code.exe` is a shortcut target, so it carries the per-file deny | launches |
+| Open `unins000.exe`, `bin\code.cmd` by real store path | **opens** (not a shortcut target: known gap) | opens |
+| Run `rg.exe --version` (inside `VSCode\fd90a6deb0\...`) by real store path | **runs** | runs |
+| List `...\tree\VSCode` (junction path) | not found | lists 7 entries |
+| List the real `...\.latch-store\<id>\VSCode` by exact path | lists 7 entries (known gap: only the id folder itself is denied) | lists |
+| Code started normally again for 8 s | n/a | runs, 10 child processes |
+
+- Unlock: state Unlocked, junction back, 0 of 3,825 entries under the real folder carry a Deny Everyone ACE; both shortcut files byte-identical before the lock,
+  after the lock and after unlock.
+- Practical meaning: the app's own launch routes (Start Menu, Desktop, App Paths, Open-with, uninstall entry) all go through the junction, so they stop with
+  "file not found" while locked; the real store path is not recorded anywhere, so the gap (exact path) only matters to someone who knows it. `Code.exe` is
+  denied by file ID and so is the one file that cannot be launched even by exact real path; everything else in the folder still opens or runs by exact path.
+  The uninstaller (`unins000.exe`) is runnable by real path while locked, but its registered path is not found; uninstalling is done after unlocking.
+- Uninstall (`unins000.exe /VERYSILENT`, after unlock): exit 0, uninstall entry, Start Menu and Desktop shortcut, App Paths, `VSCodeSourceFile`, the
+  Explorer-context-menu package and all files gone; prototype cleanup removed the root.
+
+**Things the installer and the running program did that were outside the approved scope (found after the run):**
+
+1. The installer registers the Windows 11 Explorer context-menu package (`Add-AppxPackage`, `Microsoft.VisualStudioCode`) even with both context-menu
+   tasks off (installer log: `addcontextmenufiles=false ... shouldUseWindows11ContextMenu=true`). The uninstaller removed it (no `Microsoft.VisualStudioCode`
+   package afterwards).
+2. Running Code created, outside the scratch folder, `HKCU\Software\Classes\vscode` (the `vscode://` URL protocol handler, command =
+   `"<junction path>\Code.exe" --open-url -- "%1"`) and `%USERPROFILE%\.vscode` (`argv.json`, `cli`, `agent-plugins`; `--extensions-dir` does not move these).
+   The uninstaller does **not** remove either; they were left in place, not deleted by the test (registry and that folder are outside the approved scope).
+   The protocol key now points to a deleted file.
+
+For a product this means: an installer that registers the junction path (all ordinary installers will) keeps working through the junction, so FolderLatch
+needs no special handling of uninstall entries, App Paths or Start Menu links; the targeted deny on the shortcut target (here `Code.exe`) is what additionally
+blocks the exact real path for that one file.
+
+Not tested / open: Case B (install into a plain folder, then adopt; adopting while Code runs from it) was **not run** because of the unrequested context-menu
+package and runtime registrations above; the script supports `-Case B`. Whether the running instance breaks when it needs a new file (opening a new window
+spawns `Code.exe --type=renderer`, which the deny on `Code.exe` would block) was not exercised: no UI was driven and no launch was possible while locked.
+VS Code's own updater (`inno_updater`, versioned subfolder swap) was not run. Other installers (MSI, per-machine, elevated) not tested.
+
 ### Not started
 
 - Soak test of the review build.

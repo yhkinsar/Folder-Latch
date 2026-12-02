@@ -12,6 +12,7 @@
 //   ShortcutLatch state   <benchRoot>
 //   ShortcutLatch scan    <benchRoot> <source>...          scan only (read-only), prints targets
 //   ShortcutLatch cleanup <benchRoot>                      unlock, undo adoption, delete the tree (never through a junction)
+//   ShortcutLatch lnkinfo <lnk>... | procpath <pid> | finalpath <path>... | probe <path>... | acecheck <realDir>   read-only helpers for Test-InstalledApp.ps1 (AppTest.cs)
 //
 // Shortcut sources are always EXPLICIT arguments. The product's default list would be (NOT scanned by this tool):
 //   %APPDATA%\Microsoft\Windows\Recent\*.lnk
@@ -112,6 +113,16 @@ internal static class Cli
                     Console.WriteLine(st);
                     return 0;
                 }
+                case "lnkinfo":
+                    return AppTest.LnkInfo(args[1..]);
+                case "procpath":
+                    return AppTest.ProcPath(int.Parse(args[1]));
+                case "finalpath":
+                    return AppTest.FinalPaths(args[1..]);
+                case "probe":
+                    return AppTest.Probe(args[1..]);
+                case "acecheck":
+                    return AppTest.AceCheck(Path.GetFullPath(args[1]));
                 case "cleanup":
                     Cleanup(SafeRoot(args[1], create: false));
                     return 0;
