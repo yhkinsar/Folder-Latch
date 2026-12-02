@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FolderLatch.Core/FolderLatch.Core.csproj" />
+    <Project Path="src/FolderLatch.App/FolderLatch.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FolderLatch.Core.Tests/FolderLatch.Core.Tests.csproj" />
+  </Folder>
+</Solution>

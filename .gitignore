@@ -1,0 +1,15 @@
+## .NET build output
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+*.suo
+
+## IDEs
+.vs/
+.vscode/
+.idea/
+
+## Local runtime settings (never commit your code hash or folder path)
+folderlatch.settings.json
