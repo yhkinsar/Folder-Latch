@@ -23,13 +23,17 @@ public sealed class DenyRecord
     public const string Locked = "locked";
     public const string Unlocking = "unlocking";
 
+    /// <summary>Prefix of the line written when a lock's scan skipped unreadable sources: <c>scan incomplete &lt;n&gt;</c>.</summary>
+    public const string ScanIncompletePrefix = "scan incomplete ";
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    private DenyRecord(string? volume, string? lastState, IReadOnlyList<RecordedTarget> targets)
+    private DenyRecord(string? volume, string? lastState, IReadOnlyList<RecordedTarget> targets, int? scanIncomplete)
     {
         Volume = volume;
         LastState = lastState;
         Targets = targets;
+        ScanIncomplete = scanIncomplete;
     }
 
     /// <summary>The volume GUID path written when the record was created. A hint only: a mismatch never blocks unlock.</summary>
@@ -40,6 +44,12 @@ public sealed class DenyRecord
 
     /// <summary>Every recorded target, first occurrence of each file ID only.</summary>
     public IReadOnlyList<RecordedTarget> Targets { get; }
+
+    /// <summary>
+    /// The number of skipped sources from a <c>scan incomplete &lt;n&gt;</c> line written after the last <c>state</c> line,
+    /// or null if there is none. Diagnostics only: the state stays <c>locking</c>, so the next lock rescans.
+    /// </summary>
+    public int? ScanIncomplete { get; }
 
     /// <summary>Reads a record. Null if the file does not exist.</summary>
     public static DenyRecord? Read(string recordPath)
@@ -55,6 +65,7 @@ public sealed class DenyRecord
         }
 
         string? volume = null, state = null;
+        int? incomplete = null;
         var targets = new List<RecordedTarget>();
         var seen = new HashSet<UInt128>();
         foreach (var line in lines)
@@ -66,6 +77,12 @@ public sealed class DenyRecord
             else if (line.StartsWith("state ", StringComparison.Ordinal))
             {
                 state = line[6..];
+                incomplete = null;
+            }
+            else if (line.StartsWith(ScanIncompletePrefix, StringComparison.Ordinal)
+                     && int.TryParse(line.AsSpan(ScanIncompletePrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+            {
+                incomplete = n;
             }
             else if (TryParseTarget(line, out var target) && seen.Add(target.FileId))
             {
@@ -73,7 +90,7 @@ public sealed class DenyRecord
             }
         }
 
-        return new DenyRecord(volume, state, targets);
+        return new DenyRecord(volume, state, targets, incomplete);
     }
 
     /// <summary>Appends a <c>state</c> line (creating the record with its header if needed) and flushes it to disk.</summary>
@@ -85,6 +102,13 @@ public sealed class DenyRecord
         }
 
         Append(recordPath, volume, ["state " + state]);
+    }
+
+    /// <summary>Appends <c>scan incomplete &lt;n&gt;</c> (creating the record if needed) and flushes it to disk.</summary>
+    public static void AppendScanIncomplete(string recordPath, string volume, int skippedSources)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(skippedSources);
+        Append(recordPath, volume, [ScanIncompletePrefix + skippedSources.ToString(CultureInfo.InvariantCulture)]);
     }
 
     /// <summary>Appends target lines (creating the record with its header if needed) and flushes them to disk.</summary>

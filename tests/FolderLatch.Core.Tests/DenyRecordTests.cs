@@ -18,6 +18,22 @@ public sealed class DenyRecordTests : IDisposable
     }
 
     [Fact]
+    public void ScanIncomplete_IsReadUntilTheNextStateLine()
+    {
+        DenyRecord.AppendState(RecordPath, Volume, DenyRecord.Locking);
+        DenyRecord.AppendScanIncomplete(RecordPath, Volume, 3);
+
+        var record = DenyRecord.Read(RecordPath)!;
+        Assert.Equal(DenyRecord.Locking, record.LastState);
+        Assert.Equal(3, record.ScanIncomplete);
+        Assert.Contains("scan incomplete 3", File.ReadAllLines(RecordPath));
+
+        DenyRecord.AppendState(RecordPath, Volume, DenyRecord.Locked);
+        Assert.Null(DenyRecord.Read(RecordPath)!.ScanIncomplete);
+        Assert.Throws<ArgumentOutOfRangeException>(() => DenyRecord.AppendScanIncomplete(RecordPath, Volume, 0));
+    }
+
+    [Fact]
     public void Append_WritesHeaderOnce_AndReadsBack()
     {
         var a = new RecordedTarget(0x12a4f, false, @"D:\.folderlatch-store\id\photos\a b.jpg");

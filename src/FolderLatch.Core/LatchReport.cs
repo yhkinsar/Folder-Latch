@@ -26,4 +26,10 @@ public sealed class LatchReport
 
     /// <summary>Recorded targets whose deny could not be written.</summary>
     public int Errors { get; internal set; }
+
+    /// <summary>
+    /// Lock: shortcut source files the scan could not read (e.g. a jump list held open with no sharing). When above 0 the
+    /// record gets <c>scan incomplete &lt;n&gt;</c>, <c>state locked</c> is not written, and the next lock rescans.
+    /// </summary>
+    public int SkippedSources { get; internal set; }
 }

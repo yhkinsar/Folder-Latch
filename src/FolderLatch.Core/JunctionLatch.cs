@@ -323,10 +323,10 @@ public static class JunctionLatch
         }
 
         var volume = Hide(folder, step);
-        var (targets, scanError) = Scan(scanner, [folder.IdFolder], cancellationToken);
+        var scan = Scan(scanner, [folder], cancellationToken);
         step?.Invoke("L4");
-        var report = DenyTargets(folder, volume, targets, scanComplete: scanError is null, step);
-        ThrowIfScanFailed(scanError);
+        var report = DenyTargets(folder, volume, scan, step);
+        ThrowIfScanFailed(scan.Error);
         return report;
     }
 
@@ -378,16 +378,17 @@ public static class JunctionLatch
             return results;
         }
 
-        var (targets, scanError) = Scan(scanner, hidden.Select(h => folders[h.Index].IdFolder).ToList(), cancellationToken);
+        var scan = Scan(scanner, hidden.Select(h => folders[h.Index]).ToList(), cancellationToken);
         step?.Invoke("L4");
         foreach (var (index, volume) in hidden)
         {
             var folder = folders[index];
             try
             {
-                var report = DenyTargets(folder, volume, targets, scanComplete: scanError is null, step);
-                var error = scanError is not null ? ScanFailedMessage
-                    : report.Errors > 0 ? $"{report.Errors} file(s) could not be blocked; locking again retries." : null;
+                var report = DenyTargets(folder, volume, scan, step);
+                var error = scan.Error is not null ? ScanFailedMessage
+                    : report.Errors > 0 ? $"{report.Errors} file(s) could not be blocked; locking again retries."
+                    : report.SkippedSources > 0 ? ScanIncompleteMessage : null;
                 results[index] = new LockResult(folder.Path, GetState(folder), error);
             }
             catch (Exception ex) when (IsFileSystemError(ex))
@@ -437,16 +438,36 @@ public static class JunctionLatch
         return volume;
     }
 
-    private static (IReadOnlyList<ShortcutTarget> Targets, Exception? Error) Scan(IShortcutScanner scanner, IReadOnlyList<string> roots,
-        CancellationToken cancellationToken)
+    /// <summary>Outcome of L4: targets, source files that could not be read, or the exception that stopped the scan.</summary>
+    private readonly record struct ScanOutcome(IReadOnlyList<ShortcutTarget> Targets, int SkippedSources, Exception? Error);
+
+    /// <summary>
+    /// L4, once for all <paramref name="folders"/>. A <see cref="ShortcutScanner"/> also gets each id folder's old path
+    /// (the junctions are already gone, so links by old path resolve only through this map) and reports unreadable
+    /// sources; any other <see cref="IShortcutScanner"/> (test fakes) is asked for targets only.
+    /// </summary>
+    private static ScanOutcome Scan(IShortcutScanner scanner, IReadOnlyList<AdoptedFolder> folders, CancellationToken cancellationToken)
     {
+        var roots = folders.Select(f => f.IdFolder).ToList();
         try
         {
-            return (scanner.FindTargets(roots, cancellationToken), null);
+            if (scanner is ShortcutScanner real)
+            {
+                var oldPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var folder in folders)
+                {
+                    oldPaths[folder.IdFolder] = folder.Path;
+                }
+
+                var result = real.Scan(roots, oldPaths, cancellationToken);
+                return new ScanOutcome(result.Targets, result.SkippedSources.Count, null);
+            }
+
+            return new ScanOutcome(scanner.FindTargets(roots, cancellationToken), 0, null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            return ([], ex); // the folders are already hidden; recorded targets still get their denies below
+            return new ScanOutcome([], 0, ex); // the folders are already hidden; recorded targets still get their denies below
         }
     }
 
@@ -463,11 +484,14 @@ public static class JunctionLatch
         }
     }
 
-    /// <summary>L5–L7: record the new targets inside this folder (flushed), deny every recorded target, then <c>state locked</c>.</summary>
-    private static LatchReport DenyTargets(AdoptedFolder folder, string volume, IReadOnlyList<ShortcutTarget> targets,
-        bool scanComplete, Action<string>? step)
+    /// <summary>
+    /// L5–L7: record the new targets inside this folder (flushed), deny every recorded target, then <c>state locked</c>
+    /// (or <c>scan incomplete &lt;n&gt;</c> and no state line, so the next lock rescans).
+    /// </summary>
+    private static LatchReport DenyTargets(AdoptedFolder folder, string volume, ScanOutcome scan, Action<string>? step)
     {
-        var report = new LatchReport();
+        var targets = scan.Targets;
+        var report = new LatchReport { SkippedSources = scan.SkippedSources };
         var recorded = DenyRecord.Read(folder.RecordPath)?.Targets ?? [];
         var known = recorded.Select(t => t.FileId).ToHashSet();
         using var hint = FileIds.OpenForMetadata(folder.IdFolder);
@@ -499,7 +523,11 @@ public static class JunctionLatch
         }
 
         step?.Invoke("L6");
-        if (report.Errors == 0 && scanComplete)
+        if (scan.SkippedSources > 0)
+        {
+            DenyRecord.AppendScanIncomplete(folder.RecordPath, volume, scan.SkippedSources);
+        }
+        else if (report.Errors == 0 && scan.Error is null)
         {
             DenyRecord.AppendState(folder.RecordPath, volume, DenyRecord.Locked);
         }
@@ -608,6 +636,8 @@ public static class JunctionLatch
     private const string NotAdoptedMessage = "This folder is not set up for this version of FolderLatch.";
     private const string OpenInsideMessage = "Close programs and File Explorer windows using this folder, then try again.";
     private const string ScanFailedMessage = "The folder is hidden, but looking for shortcuts to it failed; locking again retries.";
+    private const string ScanIncompleteMessage =
+        "The folder is hidden, but some lists of recent files could not be read; locking again retries.";
 
     private static void ThrowIfUnusable(LatchState state)
     {
