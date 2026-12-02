@@ -205,10 +205,16 @@ internal sealed class SettingsForm : Form
     {
         var area = Screen.FromControl(this).WorkingArea;
         var content = _content.GetPreferredSize(Size.Empty);
-        // Room for the vertical scrollbar plus a little slack, so the page never needs to scroll sideways.
-        var width = content.Width + SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) + LogicalToDeviceUnits(4);
-        var height = Math.Min(content.Height + _footer.GetPreferredSize(Size.Empty).Height, (int)(area.Height * 0.85));
-        ClientSize = new Size(width, height);
+        var fullHeight = content.Height + _footer.GetPreferredSize(Size.Empty).Height;
+        ClientSize = new Size(content.Width, Math.Min(fullHeight, (int)(area.Height * 0.85)));
+        PerformLayout();
+
+        // Widen by exactly the scrollbar only if the laid-out page is taller than the visible area, so the margin
+        // left of the cards always equals the margin right of them (sideways scrolling is switched off).
+        if (_content.Height > _scroll.ClientSize.Height)
+        {
+            ClientSize = new Size(content.Width + SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi), ClientSize.Height);
+        }
         if (Top + Height > area.Bottom)
         {
             Top = Math.Max(area.Top, area.Bottom - Height);
