@@ -22,6 +22,12 @@ public sealed class LatchSettings
 
     public bool HotkeyEnabled { get; set; } = true;
 
+    /// <summary>Lock shortcut as text, e.g. "Ctrl+Alt+L". Missing or invalid values fall back to the default.</summary>
+    public string LockHotkey { get; set; } = Hotkey.DefaultLock.ToString();
+
+    /// <summary>The parsed lock shortcut; <see cref="Hotkey.DefaultLock"/> if the stored text is invalid.</summary>
+    public Hotkey GetLockHotkey() => Hotkey.Parse(LockHotkey) ?? Hotkey.DefaultLock;
+
     /// <summary>Base64 PBKDF2 salt.</summary>
     public string? CodeSalt { get; set; }
 
