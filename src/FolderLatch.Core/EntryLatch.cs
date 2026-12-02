@@ -1,0 +1,247 @@
+using System.ComponentModel;
+
+namespace FolderLatch.Core;
+
+/// <summary>
+/// Lock, unlock and state for settings entries of any status (v2 adopted folders and v0.1–v1.0 entries not converted
+/// yet), WITHOUT writing settings. Safe to call from several threads and processes for different folders: every call
+/// that writes enters the <see cref="StoreGate"/> of the folders it touches. Used by the app's latch worker, the
+/// sign-out/shutdown lock (SystemEvents thread) and <c>--lock</c> (second process).
+/// </summary>
+public static class EntryLatch
+{
+    /// <summary>How long a lock waits for another operation on the same store before it goes ahead anyway (lock wins).</summary>
+    public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long an unlock or release waits for another operation on the same store before it gives up.</summary>
+    public static readonly TimeSpan UnlockWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>Shown when another operation holds the folder's store for too long.</summary>
+    public const string BusyMessage = "FolderLatch is busy with this folder. Try again in a moment.";
+
+    /// <summary><see cref="FolderMigration.GetState"/>; an error while reading counts as <see cref="LatchState.Missing"/>.</summary>
+    public static LatchState GetState(FolderEntry entry)
+    {
+        try
+        {
+            return FolderMigration.GetState(entry);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return LatchState.Missing;
+        }
+    }
+
+    /// <summary>
+    /// What the UI shows for a state (docs/LOCK-V2-DESIGN.md section 3): <see cref="LatchState.NeedsRepair"/> reads as
+    /// Unlocked while something is at the old path (a junction) and as Locked while the folder is hidden; every other
+    /// state is shown as it is (Conflict and NotAdopted as "needs attention").
+    /// </summary>
+    public static LatchState ToDisplay(LatchState state, string path) =>
+        state == LatchState.NeedsRepair ? (PathExists(path) ? LatchState.Unlocked : LatchState.Locked) : state;
+
+    /// <summary>True for the states the UI shows as "needs attention".</summary>
+    public static bool NeedsAttention(LatchState displayState) =>
+        displayState is LatchState.Conflict or LatchState.NotAdopted or LatchState.NeedsRepair;
+
+    /// <summary>
+    /// True if the folder's last lock could not read every shortcut source (<c>scan incomplete &lt;n&gt;</c> in the record).
+    /// Such a folder reads NeedsRepair but is hidden; it is rescanned at the next lock, never repaired in a loop.
+    /// </summary>
+    public static bool IsScanIncomplete(FolderEntry entry)
+    {
+        try
+        {
+            return FolderMigration.ResolveFolder(entry) is { } folder && DenyRecord.Read(folder.RecordPath)?.ScanIncomplete is not null;
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Locks every entry: v2 folders hide first, then one shortcut scan for all of them (<see cref="JunctionLatch.LockAll"/>);
+    /// entries still at their path (not converted yet) get the v0.1–v1.0 lock (<see cref="Latch.Lock"/>; slow for big
+    /// folders, but fails closed). <see cref="FolderStatus.Migrating"/> entries are skipped (hidden while M2 runs; locking
+    /// them would put the id deny back in the middle of the walk). Locked folders cost a state read. Never writes settings.
+    /// One failure never stops the others. Error texts never name a folder.
+    /// </summary>
+    public static IReadOnlyList<LockResult> LockEntries(IReadOnlyList<FolderEntry> entries, IShortcutScanner scanner,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(scanner);
+        var usable = entries.Where(e => !string.IsNullOrWhiteSpace(e.Path) && Path.IsPathFullyQualified(e.Path)).ToList();
+        using var gate = StoreGate.EnterOrProceed(usable.Select(e => e.Path), LockWait);
+
+        var results = new List<LockResult>();
+        var v2 = new List<AdoptedFolder>();
+        foreach (var entry in usable)
+        {
+            if (entry.EffectiveStatus == FolderStatus.Migrating)
+            {
+                results.Add(new LockResult(entry.Path, GetState(entry), null));
+                continue;
+            }
+
+            var folder = SafeResolve(entry);
+            if (folder is not null && SafeDirectoryExists(folder.IdFolder))
+            {
+                v2.Add(folder);
+                continue;
+            }
+
+            // Not moved into the store yet (v1 entry, or an adoption cut off before the rename): the old lock. An adopted
+            // entry whose storage is not there (drive missing, or the id can't be read while hidden) is left alone.
+            results.Add(entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending
+                ? LockOld(entry.Path)
+                : new LockResult(entry.Path, GetState(entry), null));
+        }
+
+        if (v2.Count > 0)
+        {
+            results.AddRange(JunctionLatch.LockAll(v2, scanner, cancellationToken));
+        }
+
+        // In the order of the entries.
+        return usable.Select(e => results.First(r => string.Equals(r.Path, Path.GetFullPath(e.Path).TrimEnd('\\', '/'),
+                                                         StringComparison.OrdinalIgnoreCase)
+                                                     || string.Equals(r.Path, e.Path, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Unlocks one adopted folder (<see cref="JunctionLatch.Unlock(AdoptedFolder)"/>) inside its store gate. The caller
+    /// converts v0.1–v1.0 entries first and waits for migration (M2).
+    /// </summary>
+    /// <exception cref="IOException">Busy, conflict, or something inside could not be unblocked.</exception>
+    /// <exception cref="InvalidOperationException">The entry has no usable v2 folder (not converted, or id unreadable while hidden).</exception>
+    public static void Unlock(FolderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.EffectiveStatus == FolderStatus.Migrating)
+        {
+            throw new InvalidOperationException("This folder is being updated. It can be unlocked when the update has finished.");
+        }
+
+        var folder = FolderMigration.ResolveFolder(entry)
+                     ?? throw new InvalidOperationException(
+                         "FolderLatch can't find this folder's storage on this Windows account (see docs/RECOVERY.md).");
+        using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
+        JunctionLatch.Unlock(folder);
+    }
+
+    /// <summary>
+    /// Removes the folder from FolderLatch on disk: an adopted folder is released (moved back, <see cref="JunctionLatch.Release(AdoptedFolder)"/>);
+    /// a folder still at its path loses a v0.1–v1.0 lock (<see cref="Latch.Unlock"/>). Missing folders are left alone.
+    /// </summary>
+    /// <exception cref="IOException">Busy, something inside is open (nothing changed), or a conflict at the path.</exception>
+    /// <exception cref="InvalidOperationException">Migrating, or the storage id can't be read while the folder is hidden.</exception>
+    public static void Release(FolderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.EffectiveStatus == FolderStatus.Migrating)
+        {
+            throw new InvalidOperationException("This folder is being updated. Remove it again when the update has finished.");
+        }
+
+        using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
+        var state = GetState(entry);
+        if (state == LatchState.Missing)
+        {
+            return;
+        }
+
+        if (state == LatchState.Conflict)
+        {
+            throw new IOException("Something else is now at this path. Move or rename it, then try again.");
+        }
+
+        if (FolderMigration.ResolveFolder(entry) is { } folder && Directory.Exists(folder.IdFolder))
+        {
+            JunctionLatch.Release(folder);
+            return;
+        }
+
+        if (entry.EffectiveStatus is not (FolderStatus.NotAdopted or FolderStatus.Pending))
+        {
+            throw new InvalidOperationException(
+                "FolderLatch can't find this folder's storage on this Windows account (see docs/RECOVERY.md).");
+        }
+
+        if (Latch.GetState(entry.Path) == LatchState.Locked)
+        {
+            Latch.Unlock(entry.Path);
+        }
+    }
+
+    private static LockResult LockOld(string path)
+    {
+        try
+        {
+            if (Latch.GetState(path) is var state && state != LatchState.Unlocked)
+            {
+                return new LockResult(path, state, null); // Locked, or Missing (skipped)
+            }
+
+            Latch.Lock(path);
+            return new LockResult(path, LatchState.Locked, null);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex) || ex is System.Security.SecurityException)
+        {
+            return new LockResult(path, SafeOldState(path), ex.Message);
+        }
+    }
+
+    private static LatchState SafeOldState(string path)
+    {
+        try
+        {
+            return Latch.GetState(path);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return LatchState.Missing;
+        }
+    }
+
+    private static AdoptedFolder? SafeResolve(FolderEntry entry)
+    {
+        try
+        {
+            return FolderMigration.ResolveFolder(entry);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return null;
+        }
+    }
+
+    private static bool SafeDirectoryExists(string path)
+    {
+        try
+        {
+            return Directory.Exists(path);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    private static bool PathExists(string path)
+    {
+        try
+        {
+            return Path.Exists(path);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    private static bool IsFileSystemError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or ArgumentException;
+}

@@ -108,8 +108,28 @@ public static class FolderMigration
         Action<long>? onProgress, Action<string>? step, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(store);
+        var objects = RunMigrationWalk(entry, scanner, onProgress, step, cancellationToken);
+        entry.Status = FolderStatus.Adopted; // M3
+        store.Save(settings);
+        return objects;
+    }
+
+    /// <summary>
+    /// M2 of <see cref="CompleteMigration(LatchSettings, FolderEntry, SettingsStoreV3, IShortcutScanner, Action{long}, CancellationToken)"/>
+    /// without M3: does not change <paramref name="entry"/> and writes no settings, so it can run on its own thread (with a
+    /// copy of the entry) while the owner of the settings keeps working. The caller sets <see cref="FolderStatus.Adopted"/>
+    /// and saves afterwards; a crash before that save only repeats M2 at the next start.
+    /// </summary>
+    /// <inheritdoc cref="CompleteMigration(LatchSettings, FolderEntry, SettingsStoreV3, IShortcutScanner, Action{long}, CancellationToken)"/>
+    public static long RunMigrationWalk(FolderEntry entry, IShortcutScanner scanner, Action<long>? onProgress = null,
+        CancellationToken cancellationToken = default) =>
+        RunMigrationWalk(entry, scanner, onProgress, step: null, cancellationToken);
+
+    internal static long RunMigrationWalk(FolderEntry entry, IShortcutScanner scanner, Action<long>? onProgress, Action<string>? step,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scanner);
         if (entry.EffectiveStatus != FolderStatus.Migrating)
         {
@@ -138,8 +158,6 @@ public static class FolderMigration
             throw new IOException($"{errors} item(s) inside could not be updated; FolderLatch tries again at the next start.");
         }
 
-        entry.Status = FolderStatus.Adopted; // M3
-        store.Save(settings);
         return objects;
     }
 
@@ -195,6 +213,21 @@ public static class FolderMigration
         {
             return LatchState.Locked; // an unreadable ACL counts as latched
         }
+    }
+
+    /// <summary>
+    /// The v2 view of an entry: from its saved id, or (id unreadable, e.g. DPAPI lost) from a junction at its path that
+    /// points into its own parent's store. Null for a folder still at its path (v1 entry) or a hidden folder without id.
+    /// </summary>
+    public static AdoptedFolder? ResolveFolder(FolderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (string.IsNullOrWhiteSpace(entry.Path) || !Path.IsPathFullyQualified(entry.Path))
+        {
+            return null;
+        }
+
+        return entry.ToAdoptedFolder() ?? FromJunction(entry.Path);
     }
 
     /// <summary>The adopted folder named by a junction at <paramref name="path"/> into its own parent's store, or null.</summary>
