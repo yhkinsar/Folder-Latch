@@ -96,8 +96,25 @@ Remove-Item -LiteralPath "$folder.denies", "$folder.origin" -ErrorAction Silentl
 The first line removes a leftover link at the old path (only the link; your files are in `$folder`). If it says
 "The directory is not empty", a real folder is at the old path: rename that folder first, then run the lines again.
 
-FolderLatch can't take back a folder that was put back this way while it still lists it. When you are done with every
-folder, start fresh (section 5).
+If FolderLatch still lists a folder put back this way, it shows it as **Needs attention** ("A normal folder again").
+Then either:
+
+- **Remove** it in Settings: FolderLatch forgets it and deletes only its own leftovers (the `.denies` and `.origin`
+  files, an empty `<id>` folder, the store if nothing else is in it, and any block it set on the folder or its files).
+  Your files are not moved or changed. Removing every folder this way also works.
+- or **Lock** it (or Lock all): FolderLatch sets it up again (moves it back into the store) and locks it.
+
+If only part of the folder was moved back (the `<id>` folder still holds files), FolderLatch shows "Something else is
+now at this path" and refuses Remove, and changes nothing. Exit FolderLatch and move the rest back by hand first:
+
+```powershell
+Get-ChildItem -LiteralPath $folder -Force | Move-Item -Destination $old
+```
+
+If it says an item already exists, a file with that name is in both places: keep the one you want by hand. Then start
+FolderLatch again; Remove or Lock work as above (the empty `<id>` folder is FolderLatch's to delete).
+
+When you stop using FolderLatch altogether, you can also start fresh (section 5).
 
 **B. Reachable again, FolderLatch keeps working** (same Windows account, settings file still there):
 

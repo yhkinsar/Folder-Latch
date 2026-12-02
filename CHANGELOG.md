@@ -16,6 +16,7 @@ FolderLatch 2.0: a new lock that is fast for folders of any size. Going back to 
 - Folders locked by 1.0 are converted automatically at the first start and stay hidden throughout. The window shows "Updating…" (minutes for a very big folder); the conversion continues after a restart. Unlocking such a folder waits for it.
 - New settings file `folderlatch2.settings.json`; the old file is deleted after conversion. To go back to 1.0, lock all folders first and use `docs/RECOVERY.md`.
 - New state "Needs attention": something else (for example a new folder) is now at a latched folder's path. Nothing is moved or deleted; rename that item and the folder reads Locked again.
+- A folder put back by hand with `docs/RECOVERY.md` while FolderLatch still lists it shows "Needs attention" ("A normal folder again"). Removing it in Settings forgets it and deletes only FolderLatch's own leftovers (your files are not moved or changed); locking it sets it up again. A folder only partly put back is refused with a message and left as it is. Lock all is also available while a folder needs attention.
 - If the unlocked folder's link is deleted (for example to the Recycle Bin), FolderLatch notices it at once and locks the folder again. Your files stay in the store.
 - Only folders on a local NTFS drive can be latched. Folders synced by OneDrive or another cloud app, links and folders inside links are refused.
 - No more 5-second refresh: FolderLatch updates when something changes and does nothing while idle.

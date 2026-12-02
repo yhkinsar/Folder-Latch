@@ -121,8 +121,8 @@ The only places that decide the state. They read disk only (a few metadata reads
 | nothing | deny, record `locked` or none, store denied, no extra junction | **Locked** |
 | our junction | deny or record | **NeedsRepair** (a lock or unlock was cut off) |
 | nothing | no deny, or record `locking`/`unlocking`, or store listable, or an extra junction | **NeedsRepair** (cut off, or changed from outside, e.g. the junction deleted to the Recycle Bin) |
-| a real folder, a file, a junction elsewhere | id folder present | **Conflict** ("Something else is now at this path") |
-| a real folder | id folder absent | **NotAdopted** (v1 entry, or an adoption that never ran; read with the old rules) |
+| a real folder, a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** ("Something else is now at this path"; also a folder only partly put back by hand) |
+| a real folder | id folder absent or empty | **NotAdopted** (v1 entry or an adoption that never ran: read with the old rules; an Adopted entry put back by hand: "needs attention") |
 | — | volume or id folder gone | **Missing** |
 
 Rules:
@@ -133,6 +133,12 @@ Rules:
   folder whose record says `scan incomplete` is not repaired in a loop; the next lock rescans.
 - The UI shows NeedsRepair as Locked while the folder is hidden and as Unlocked while the junction exists. "Needs
   attention" is shown for Conflict and NotAdopted.
+- A folder put back by hand (RECOVERY 2.3 A) while it is still listed reads NotAdopted. Remove forgets it and cleans up
+  only FolderLatch's own files (record, origin, empty id folder, empty store, any FolderLatch deny on it or on files in
+  it); it never moves or deletes the user's files. Locking or unlocking it from the app adopts it again first.
+  Locks that write no settings (`--lock`, sign-out, exit) report it as not locked. A folder only partly put back (the
+  id folder still holds something) is a Conflict: Remove is refused and nothing is touched (docs/LOCK-V2-DESIGN.md,
+  implementation notes 2026-12-03).
 - Without a readable id (DPAPI lost): an unlocked folder's junction still names the id; a hidden one reads Locked
   (not verified) and can't be unlocked by the app (RECOVERY).
 

@@ -1,7 +1,8 @@
-# Lock v2 — junction swap + targeted shortcut deny (design proposal)
+# Lock v2 — junction swap + targeted shortcut deny (design)
 
-Status: **proposal, not implemented.** Branch `claude/lock-design`. Nothing in `src/` changes until the owner
-agrees. Numbers come from `docs/BENCHMARKS.md` §7 and §8 (prototype `tools/bench/ShortcutLatch/`). Anything marked
+Status: **accepted (2026-12-02) and implemented** on branch `claude/lock-design`. `docs/DESIGN.md` is the current
+description of the lock; this file keeps the options, measurements and plan as they were decided, and the
+"Implementation notes" sections list where the code differs from the plan. Numbers come from `docs/BENCHMARKS.md` §7 and §8 (prototype `tools/bench/ShortcutLatch/`). Anything marked
 **untested** or **assumption** has not been run.
 
 Words used here:
@@ -658,6 +659,38 @@ Fixes from the automated functional test of the real exe (`tools/functest`, resu
   (new cut points `M2:open`, `M2:folders`); file targets keep their deny throughout. During the walk a folder target can be
   listed by its exact store path, the same exposure as the id folder itself (note above). A cut in between is repaired by
   the next run's lock, which re-applies every recorded deny.
+
+## Implementation notes (folder put back by hand, 2026-12-03)
+
+- **A folder put back by hand while FolderLatch still lists it** (RECOVERY 2.3 A: the real folder is back at its path,
+  no junction, the id folder gone, or left empty because only its contents were moved). Before: it read Unlocked (the
+  old rules), Lock all skipped it without an error, and Remove failed ("can't find this folder's storage"). Chosen
+  design, the simplest one that fits the existing states:
+  - **State:** `JunctionLatch.GetState` reads a real folder at the path with the id folder absent **or empty** as
+    `NotAdopted` (empty = listable and holding nothing; unlistable counts as not empty). `FolderMigration.GetState`
+    reports `NotAdopted` for an `Adopted` entry in that state ("needs attention", row text "A normal folder again (put
+    back by hand)") instead of the old-rules Unlocked; `Pending` and v1 entries still read with the old rules.
+  - **Lock sets it up again:** it is still listed, so locking it means latching it again, as for a v1 entry whose
+    conversion failed. When the owner locks (row Lock, Lock all, shortcut, lock on start) or unlocks it, the worker runs
+    `FolderMigration.ResetPutBack` (clean-up below, entry saved `NotAdopted`), then the usual `Convert` (adopt again,
+    same id) and the lock. Nothing happens without an owner action (no idle work). Lock all is now enabled while
+    something needs attention (it repairs or reports). Locks that must not write settings (`--lock`, sign-out,
+    shutdown, exit: `EntryLatch.LockEntries`) report it as **not locked** (`JunctionLatch.NotAdoptedMessage`), never as
+    success.
+  - **Remove forgets it:** `JunctionLatch.Release` of a `NotAdopted` folder cleans up only what is FolderLatch's own:
+    lifts every recorded target deny that still applies to a file now under the folder (opened by file ID, final path
+    checked to be inside the folder; a file moved elsewhere is never touched), removes the v2 id-folder deny if it came
+    back with the folder, deletes an empty leftover id folder (non-recursive delete, so never user data), the record,
+    the origin file and the store if it is then empty. It never moves or deletes the user's files and leaves no Deny ACE
+    on the folder or anything in it. The same clean-up runs before re-adopting.
+  - **Partly put back** (the id folder still holds something): stays **Conflict**. Remove is refused with a message
+    that says to finish putting it back by hand (`EntryLatch.ConflictReleaseMessage`, Settings shows the same), and
+    nothing is moved or deleted; Lock reports the conflict. Once the rest is moved back (id folder empty) it reads
+    `NotAdopted` and Remove or Lock work as above. Leaving the decision to the owner is deliberate: FolderLatch cannot
+    tell a half-finished restore from a new folder someone made at the path.
+  - Not covered: an entry whose id can't be read (DPAPI lost, another Windows account) still fails Remove with "can't
+    find this folder's storage"; RECOVERY section 3 and 5 apply.
+  - Tests: `PutBackTests` (Core), functional-test scenario `s12`.
 
 ---
 
