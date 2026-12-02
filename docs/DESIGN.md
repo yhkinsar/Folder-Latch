@@ -58,7 +58,7 @@ Applied to the chosen folder by `Latch.Lock`:
 - No duplicates and **no nesting** (`FolderList.CheckCanAdd`): unlocking an outer folder while an inner one stays
   latched would be confusing.
 - **Unlock one folder at a time**: Unlock… asks for the code, then shows the folder list. With a single folder
-  it unlocks that folder directly. Unlocking never opens File Explorer by itself (v0.3); the row's Open button does. When the last unlocked folder is locked again, the list closes and the window returns to the start screen.
+  it unlocks that folder directly. Unlocking never opens File Explorer by itself (v1.0); the row's Open button does. When the last unlocked folder is locked again, the list closes and the window returns to the start screen.
 - **Lock all** on Win+L, the lock shortcut, sign-out/shutdown, exit, start and `--lock`.
   The status window can also lock one folder.
 - **Auto-lock** uses one setting, counted per folder from when that folder was unlocked.
@@ -123,7 +123,8 @@ portable exe + settings file if they were kept on a non-system drive (the owner 
 | 2026-12-02 | v0.2: folder's own name, no custom labels | Less to set up; a label could reveal what's inside |
 | 2026-12-02 | v0.2: Remove folder unlocks it; removing the last forgets all settings | A clean way to stop using the app without manual `icacls` steps |
 | 2026-12-02 | v0.2: Start with Windows ticked by default in Setup | Tray icon as a reminder; auto-lock and shortcut need the app running |
-| 2026-12-02 | v0.3: modern look with custom-drawn WinForms controls, not WinUI 3/WPF | Same single self-contained exe, no new libraries, logic and tests untouched |
-| 2026-12-02 | v0.3: trim memory once after the window hides, no background GC | Idle working set ~133 MB → ~34 MB at no CPU cost; nothing runs on a timer |
-| 2026-12-02 | v0.3: system DPI mode (WinForms default) instead of per-monitor v2 | Per-monitor rescaling froze Settings ~0.4 s (status window ~80 ms) per move between monitors with different scaling; system DPI moves in ~3 ms. Cost: slightly soft text on a monitor whose scaling differs from the main one |
-| 2026-12-02 | v0.3: keep the compressed single-file exe — **revisit in the next review** | Uncompressed cuts idle private memory ~60 MB → ~21 MB but the exe grows 47 → 102 MB; owner chose to keep it for now |
+| 2026-12-02 | v1.0: modern look with custom-drawn WinForms controls, not WinUI 3/WPF | Same single self-contained exe, no new libraries, logic and tests untouched |
+| 2026-12-02 | v1.0: trim memory once after the window hides, no background GC | Idle working set ~133 MB → ~34 MB at no CPU cost; nothing runs on a timer |
+| 2026-12-02 | v1.0: system DPI mode (WinForms default) instead of per-monitor v2 | Per-monitor rescaling froze Settings ~0.4 s (status window ~80 ms) per move between monitors with different scaling; system DPI moves in ~3 ms. Cost: slightly soft text on a monitor whose scaling differs from the main one |
+| 2026-12-02 | v1.0: keep the compressed single-file exe — **revisit in the next review** | Uncompressed cuts idle private memory ~60 MB → ~21 MB but the exe grows 47 → 102 MB; owner chose to keep it for now |
+| 2026-12-02 | Release the new UI as **1.0.0**, not 0.3.0 | Core function is stable and owner-tested; first polished release |
