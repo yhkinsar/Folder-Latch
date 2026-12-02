@@ -547,6 +547,35 @@ not supported (SemVer major).
 
 ---
 
+## Implementation notes (phases 1–2, 2026-12-02)
+
+Phases 1–2 are in `src/FolderLatch.Core` (`Junction`, `FileIds`, `Dpapi`, `DenyRecord`, `JunctionLatch`, `AdoptedFolder`);
+the scanner seam is `IShortcutScanner` / `ShortcutTarget` (phase 3). Where the code differs from the text above, and why:
+
+- **Class name.** The v2 logic is `JunctionLatch`; `Latch` stays the v0.1–v1.0 lock, unchanged for the app until it
+  switches (phase 5). `Latch` now matches only **inheritable** Deny ACEs, so it never sees or removes a v2 ACE.
+- **Unlock U3/U4 swapped:** the junction is recreated **before** the record is deleted. With the order in §1, a cut
+  after "delete the record" reads as **Locked** (no junction, id deny, no record) although the per-file denies are already
+  gone, and Lock then does nothing. With the swap every cut point reads as NeedsRepair (tested).
+- **Unlock stops after U2 if a target deny can't be removed** (folder stays hidden, NeedsRepair; a retry finishes) instead
+  of continuing with a kept record, which GetState would report as NeedsRepair and the app would lock again.
+- **U1 is written only when a record exists** (nothing to protect otherwise).
+- **GetState → Locked also needs the store deny**; a listable store reads NeedsRepair (cheap, one ACL read).
+- **Extra junction** (§8a restore with rename-on-collision): `FindExtraJunctions` lists the **parent** only (non-recursive,
+  attributes from the directory listing), and only when the folder is otherwise Locked; such a junction makes it
+  NeedsRepair, and every lock (L3) and release removes extras. **Gap:** a junction to the id folder anywhere else
+  (another folder, still inside the Recycle Bin) is not found.
+- **Failed scan:** recorded targets still get their denies, `state locked` is not written (NeedsRepair; next lock rescans),
+  and Lock throws. No `scan incomplete <n>` line yet: the scanner interface does not report partial reads (phase 3/4).
+- **Adopt checks:** the "link in the parent chain" check looks for a reparse-point attribute on every ancestor and compares
+  the drive root of the parent's final path (a whole-path comparison would also reject 8.3 short names). A folder still
+  locked by v1 is **refused** for now; adopt-while-locked (M1/M2) is phase 4.
+- **Not in Core:** `SHChangeNotify` at L3/U4, the store mutex and the worker (phase 5); settings fields `Id`/`Status` (phase 4).
+- **Pitfall found:** .NET `Directory.Delete(path, recursive: true)` on a tree that **contains** a junction fails with access
+  denied (it calls `DeleteVolumeMountPoint` on it). Remove junctions with `Junction.Remove` / `RemoveDirectory` first.
+
+---
+
 ## Appendix A — changes DESIGN.md will need
 
 - **Threat model:** add rows "Someone who knows the real store path and a file name: ❌ opens (gap)",
