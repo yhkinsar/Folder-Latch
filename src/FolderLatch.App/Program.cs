@@ -21,7 +21,7 @@ internal static class Program
         Application.SetColorMode(Theme.Current.IsDark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
 
-        var store = SettingsStore.CreateDefault(AppPaths.ExeDirectory);
+        var store = SettingsStoreV3.CreateDefault(AppPaths.ExeDirectory);
 
         if (lockOnly)
         {
@@ -59,7 +59,12 @@ internal static class Program
         args.Any(a => string.Equals(a, name, StringComparison.OrdinalIgnoreCase)
                    || string.Equals(a, "/" + name.TrimStart('-'), StringComparison.OrdinalIgnoreCase));
 
-    private static int LockAndExit(SettingsStore store)
+    /// <summary>
+    /// <c>--lock</c> (runs before the single-instance check, so also while the tray app runs): locks every folder without
+    /// writing settings; the store gates keep it off folders the running app is working on. Folders being converted stay
+    /// hidden and are skipped.
+    /// </summary>
+    private static int LockAndExit(SettingsStoreV3 store)
     {
         try
         {
@@ -69,12 +74,7 @@ internal static class Program
                 return 2;
             }
 
-            var results = FolderList.LockAll(settings.FolderPaths);
-            foreach (var r in results.Where(r => r.Succeeded))
-            {
-                ShellNotify.FolderChanged(r.Path);
-            }
-
+            var results = LatchWorker.LockEntries(settings.Folders, ShortcutScanner.CreateDefault(), CancellationToken.None);
             var failed = results.Count(r => r.Error is not null);
             if (failed == 0)
             {
@@ -95,7 +95,7 @@ internal static class Program
     }
 
     /// <summary>Loads settings. A damaged file is treated like a missing one (setup still refuses latched folders).</summary>
-    private static LatchSettings? LoadSettings(SettingsStore store)
+    private static LatchSettings? LoadSettings(SettingsStoreV3 store)
     {
         try
         {
@@ -120,28 +120,85 @@ internal static class Program
         }
     }
 
-    private static LatchSettings? RunSetup(SettingsStore store, LatchSettings? existing)
+    /// <summary>
+    /// First run: the folders and code from Setup. Each folder is adopted right away (moved into FolderLatch's storage,
+    /// a link left in its place); its entry is saved before the move. A folder that can't be adopted (something inside is
+    /// open) is left out and named; if none could be adopted, Setup opens again.
+    /// </summary>
+    private static LatchSettings? RunSetup(SettingsStoreV3 store, LatchSettings? existing)
     {
-        // Start with Windows is ticked by default in first-run Setup: the tray icon is a reminder that
-        // folders are latched, and auto-lock and the shortcut only work while the app runs.
-        using var form = new SettingsForm(existing, AppPaths.CreatePathGuard(store), startWithWindows: true);
-        if (form.ShowDialog() != DialogResult.OK || form.Result is null)
+        while (true)
         {
-            return null;
-        }
+            // Start with Windows is ticked by default in first-run Setup: the tray icon is a reminder that
+            // folders are latched, and auto-lock and the shortcut only work while the app runs.
+            using var form = new SettingsForm(existing, AppPaths.CreatePathGuard(store), startWithWindows: true);
+            if (form.ShowDialog() != DialogResult.OK || form.Result is null)
+            {
+                return null;
+            }
 
-        try
-        {
-            store.Save(form.Result);
-            StartupRegistration.Set(form.StartWithWindows, AppPaths.ExePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            MessageBox.Show($"Could not save settings.\n\n{ex.Message}", "FolderLatch",
-                MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return null;
-        }
+            var settings = form.Result;
+            var paths = settings.FolderPaths.ToList();
+            settings.Folders = [];
+            var errors = new List<string>();
+            var previousCursor = Cursor.Current;
+            Cursor.Current = Cursors.WaitCursor;
+            try
+            {
+                store.Save(settings); // options and code first; each folder is added by Convert below
+                foreach (var path in paths)
+                {
+                    var entry = new FolderEntry(path);
+                    settings.Folders.Add(entry);
+                    try
+                    {
+                        using var gate = StoreGate.TryEnter([path], EntryLatch.UnlockWait) ?? throw new IOException(EntryLatch.BusyMessage);
+                        if (FolderMigration.Convert(settings, entry, store) == FolderStatus.NotAdopted)
+                        {
+                            throw new IOException("Folder not found.");
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                                   or ArgumentException or System.ComponentModel.Win32Exception)
+                    {
+                        settings.Folders.Remove(entry);
+                        errors.Add($"{entry.Name} ({path}): {ex.Message}");
+                    }
+                }
 
-        return form.Result;
+                if (settings.Folders.Count > 0)
+                {
+                    store.Save(settings);
+                    StartupRegistration.Set(form.StartWithWindows, AppPaths.ExePath);
+                }
+                else
+                {
+                    store.Delete();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Cursor.Current = previousCursor;
+                MessageBox.Show($"Could not save settings.\n\n{ex.Message}", "FolderLatch",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return null;
+            }
+
+            Cursor.Current = previousCursor;
+            if (errors.Count > 0)
+            {
+                MessageBox.Show(
+                    "These folders could not be added:\n\n" + string.Join("\n", errors) +
+                    (settings.Folders.Count > 0 ? "\n\nYou can add them later in Settings." : string.Empty),
+                    "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+
+            if (settings.Folders.Count > 0)
+            {
+                return settings;
+            }
+
+            existing = settings; // nothing was added: Setup again, keeping the options and the code just set
+        }
     }
 }

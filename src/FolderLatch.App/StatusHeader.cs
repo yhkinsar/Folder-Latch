@@ -81,7 +81,8 @@ internal sealed class StatusHeader : Control
         {
             LatchState.Locked => (p.LockedTint, p.Accent, Glyphs.Lock),
             LatchState.Unlocked => (p.UnlockedTint, p.Warning, Glyphs.Unlock),
-            _ => (p.MissingTint, p.TextSecondary, Glyphs.Warning),
+            LatchState.Missing => (p.MissingTint, p.TextSecondary, Glyphs.Warning),
+            _ => (p.MissingTint, p.Danger, Glyphs.Warning), // needs attention
         };
 
         var badge = new Rectangle((Width - BadgeSize) / 2, 0, BadgeSize, BadgeSize);

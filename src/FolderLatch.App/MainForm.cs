@@ -92,7 +92,10 @@ internal sealed class MainForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowClose { get; set; }
 
-    /// <param name="overall">Locked (all present folders locked), Unlocked (any unlocked) or Missing (none found).</param>
+    /// <param name="overall">
+    /// Unlocked (any unlocked), a "needs attention" state (Conflict, NotAdopted, NeedsRepair), Locked (all present folders
+    /// locked) or Missing (none found).
+    /// </param>
     /// <param name="folders">The folder list, or null to keep it hidden (code not entered).</param>
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
         string shortcutText, bool shortcutProblem)
@@ -104,7 +107,8 @@ internal sealed class MainForm : Form
         {
             LatchState.Locked => "Locked",
             LatchState.Unlocked => "Unlocked",
-            _ => "Folders not found",
+            LatchState.Missing => "Folders not found",
+            _ => "Needs attention",
         };
         _header.SetContent(overall, stateTitle, detail);
 
@@ -218,16 +222,11 @@ internal sealed class MainForm : Form
         foreach (var r in rows)
         {
             var (view, open, lockB, unlock) = _rows[r.Path];
-            var status = r.State switch
-            {
-                LatchState.Locked => "Locked",
-                LatchState.Unlocked => string.IsNullOrEmpty(r.AutoLock) ? "Unlocked" : char.ToUpperInvariant(r.AutoLock[0]) + r.AutoLock[1..],
-                _ => "Not found. Is the drive connected?",
-            };
-            view.SetContent(r.Name, status, r.State);
-            open.Visible = r.State == LatchState.Unlocked;
-            lockB.Visible = r.State == LatchState.Unlocked;
-            unlock.Visible = r.State == LatchState.Locked;
+            view.SetContent(r.Name, r.Status, r.State, r.Warning);
+            open.Visible = r.CanOpen;
+            lockB.Visible = r.CanLock;
+            unlock.Visible = r.CanUnlock;
+            open.Enabled = lockB.Enabled = unlock.Enabled = r.Enabled;
         }
     }
 
