@@ -257,6 +257,22 @@ next lock rescans everything. No timer retries later (principle: no idle work).
 Scan cost: 0.2–0.3 ms per link (§8) → 0.1–1 s for typical Recent sizes (**estimate**, to measure on the owner's PC by
 counting files only, with OK).
 
+**As implemented (`ShortcutScanner`, phase 3) — deviations from the text above:**
+
+- No retries inside the scan: an unreadable source file (e.g. held with `FileShare.None`) is skipped at once and
+  returned in `ShortcutScanResult.SkippedSources`; the lock writes `scan incomplete <n>` and the next lock rescans.
+  Reason: a scan must never wait (Win+L, sign-out).
+- automaticDestinations are opened with `STGM_NOSNAPSHOT` added (fallback without it on `STG_E_INVALIDFLAG`).
+  Reason: TRANSACTED + DENY_NONE alone makes OLE copy the whole list to a `~DF*.TMP` file in %TEMP% on every read
+  (measured: 4.9 MB written for a 4.9 MB synthetic list; with NOSNAPSHOT only a 512-byte scratch file).
+- The IDList path is converted only when the link has no LinkInfo path (the shell call was ~0.27 ms of a ~0.3 ms
+  per-link cost; both paths come from the same `SetPath`). Measured after the change: ~0.15 ms per link (500 synthetic
+  links, H:, Release).
+- Object IDs are tried on every volume that holds a root (no tracker-volume filter; ≤10 volumes).
+- Old-path mapping is optional (`Scan(roots, oldPathsByRoot)`): without it, an old path still works while the
+  junction exists; after L3 only tracker data and real-path links are found.
+- Source enumeration skips dehydrated cloud files (would download them) and does not follow junctions.
+
 ### Residual gaps (for the DESIGN threat model)
 
 | Way to reach a latched file | Blocked? |
