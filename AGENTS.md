@@ -1,4 +1,6 @@
 # AGENTS.md — instructions for AI assistants and developers
+3. Docs and `CHANGELOG.md` updated.
+# AGENTS.md — instructions for AI assistants and developers
 
 This file is the single source of truth for anyone (human or AI tool) working on this repo.
 Tool-specific files such as `CLAUDE.md` only point here. Read this file and `docs/DESIGN.md` before changing code.
@@ -12,16 +14,24 @@ where everyone uses the same Windows account. It is a **deterrent against casual
   built-in tools (`docs/RECOVERY.md`). This is intentional — data must never become unrecoverable.
 - Never describe FolderLatch as "secure", "encrypted" or "protected" in UI text, docs or release notes.
 
+**No idle work.** The app does, holds and writes nothing unless the user acts or an event requires it: no polling,
+no periodic timers while nothing is due, no background retries, no memory kept "just in case", no disk writes that
+change nothing (e.g. saving unchanged settings), no extra start-up work, no UI refresh while the window is hidden.
+React to events (watchers, session and power events, one-shot timers) instead. This covers CPU, memory, disk,
+start-up and UI alike.
+
 ## Repo map
 
 | Path | Purpose |
 |---|---|
-| `src/FolderLatch.Core/` | All lock logic: permissions, attributes, code hashing, settings, path safety. **No UI references.** |
-| `src/FolderLatch.App/` | WinForms tray app (thin UI over Core). Builds `FolderLatch.exe`. |
-| `tests/FolderLatch.Core.Tests/` | xUnit tests for Core. Lock tests touch real NTFS permissions in `%TEMP%`. |
+| `src/FolderLatch.Core/` | All lock logic: junction swap, ACEs, deny record, shortcut scan, migration, code hashing, settings, path safety. **No UI references.** |
+| `src/FolderLatch.App/` | WinForms tray app (thin UI over Core; latch worker, parent watchers). Builds `FolderLatch.exe`. |
+| `tests/FolderLatch.Core.Tests/` | xUnit tests for Core. Lock tests touch real NTFS permissions and junctions in `%TEMP%`. |
 | `docs/DESIGN.md` | Threat model, lock mechanism, decisions log. |
+| `docs/LOCK-V2-DESIGN.md` | The full lock v2 design: options, measurements, implementation notes (deviations from the plan). |
 | `docs/RECOVERY.md` | Manual unlock without the app. |
-| `docs/TESTING.md` | Manual test checklist for UI behaviour. |
+| `docs/TESTING.md` | Manual test checklist (owner's full test). |
+| `tools/testenv/`, `tools/functest/` | Shared test environment on E:/H: and the automated functional test of the real exe. |
 | `docs/NEXT-STEPS.md` | **Start here for ongoing work:** current state, owner rules, open lock-design question, kickoff for the next session. |
 | `docs/REVIEW-PLAN.md` | Optimisation/bug review: what's done and the full remaining list. |
 | `docs/BENCHMARKS.md` | All measurements (idle, soak, DPI, start-up, disk) with method and raw numbers. |
@@ -47,29 +57,41 @@ dotnet test FolderLatch.slnx # tests only
 
 ## Lock mechanism invariants — do not break
 
-The lock is exactly (see `Latch.cs`):
+The lock is (see `JunctionLatch.cs`, `docs/DESIGN.md`):
 
-1. One **explicit Deny ACE** for **Everyone (`S-1-1-0`)** with rights `ReadData | ExecuteFile`
-   (= List folder / Read data, Traverse / Execute), inheritance `ContainerInherit | ObjectInherit`.
-2. Folder attributes **Hidden + System**.
+1. **Adopt (once):** the folder is renamed into `<parent>\.folderlatch-store\<id>` and a junction is left at the old
+   path. The store is Hidden + System with one explicit non-inherited Deny Everyone (`S-1-1-0`) `ReadData`.
+   `<id>.origin` holds the old path.
+2. **Lock:** deny `ReadData` on the id folder, remove the junction, then deny each shortcut target listed in
+   `<id>.denies` (files `ReadData|ExecuteFile`, folders `ReadData`). All v2 ACEs are explicit and **never inherited**.
+3. **Unlock:** remove the target denies, recreate the junction, delete the record, remove the id-folder deny.
 
 Rules:
 
-- The lock must stay removable **by the folder owner without elevation** (owner has implicit WRITE_DAC).
-- Any change to the ACE or attributes needs: updated `docs/DESIGN.md`, updated `docs/RECOVERY.md`, tests,
-  and `Latch.Unlock` must still remove locks made by **every earlier version** (migration).
-- `Latch.GetState` is the only place that decides locked/unlocked. Don't duplicate that logic in the UI.
+- Every step is idempotent; lock and unlock finish from any cut-off point. Automatic repairs go toward Locked only.
+- Everything stays removable **by the folder owner without elevation** (owner has implicit WRITE_DAC), and
+  recoverable with built-in tools (`docs/RECOVERY.md`). Keep `<id>.origin` and the record format in sync with RECOVERY.
+- `JunctionLatch.Unlock` and migration must still remove locks made by **every earlier version**: explicit inherited
+  (`ContainerInherit|ObjectInherit`) Deny Everyone `ReadData|ExecuteFile` + Hidden/System (v0.1–v1.0, `Latch.cs`),
+  removed with forced propagation.
+- Never write a deny to a file opened by ID unless its final path is inside the id folder.
+- `JunctionLatch.GetState` (v2 folders) and `FolderMigration.GetState` (any settings entry) are the only places that
+  decide the state. Don't duplicate that logic in the UI.
+- Any change to the steps, ACEs or files needs `docs/DESIGN.md`, `docs/RECOVERY.md`, tests and the migration rule above.
 
 ## Safety rules
 
 - Never latch a path rejected by `PathGuard` (drive roots, Windows, Program Files, user-profile roots,
   the app's own folder or settings folder). Add to `PathGuard`, never bypass it.
 - Never store the unlock code in plain text. Only the PBKDF2 hash + salt (`UnlockCode`).
-- Never kill or close the user's processes. Locking with files open is allowed.
+- Never adopt a reparse point, a cloud-synced folder, a non-NTFS or network folder, or a path inside
+  `.folderlatch-store` (`JunctionLatch.CheckAdoptable`).
+- Never kill or close the user's processes. Locking with files open is allowed. Adopt and release never close the
+  user's programs; they fail and say so.
 - The app must try to lock on exit, Windows sign-out/shutdown and (if enabled) Windows lock.
 - No network access, telemetry, auto-update or elevation (runs `asInvoker`).
 - If settings are missing, the app must refuse to adopt an **already-latched** folder (prevents a new code
-  being set by deleting the settings file). The same applies to every folder added in Settings.
+  being set by deleting the settings file; `LatchedElsewhere`). The same applies to every folder added in Settings.
 - Without the unlock code, the UI must not reveal which folders are latched: no names, paths or counts in the
   tray menu, tooltip, balloons, status window or errors reachable without the code (see docs/DESIGN.md).
 
