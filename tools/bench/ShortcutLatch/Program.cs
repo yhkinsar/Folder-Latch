@@ -3,7 +3,9 @@
 //
 //   ShortcutLatch feas    <benchRoot>                      feasibility: OpenFileById(object id), .lnk parsing, jump lists
 //   ShortcutLatch bench   <benchRoot> <items> <results.csv> [--targets 10,100,1000] [--keep] [--no-recycle] [--no-interrupt]
-//   ShortcutLatch adopt   <benchRoot>                      adopt <benchRoot>\tree (store + junction)
+//   ShortcutLatch recycle <benchRoot> <items> <results.csv> [--verbs]   Recycle Bin checks on a throw-away tree (see RecycleCheck.cs)
+//   ShortcutLatch multi   <hRoot> <eRoot> <items> <results.csv>   several folders on 2 volumes locked together (see MultiLock.cs)
+//   ShortcutLatch adopt  <benchRoot>                      adopt <benchRoot>\tree (store + junction)
 //   ShortcutLatch lock    <benchRoot> <source>...          scan the given shortcut sources (files or folders), then lock
 //   ShortcutLatch unlock  <benchRoot>
 //   ShortcutLatch state   <benchRoot>
@@ -24,6 +26,7 @@ using System.Globalization;
 using ShortcutLatch;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 var rc = 0;
 var thread = new Thread(() => rc = Cli.Run(args));
 thread.SetApartmentState(ApartmentState.STA);
@@ -51,6 +54,17 @@ internal static class Cli
                     return Feasibility.Run(SafeRoot(args[1], create: true));
                 case "bench":
                     return Bench.Run(SafeRoot(args[1], create: true), int.Parse(args[2]), Path.GetFullPath(args[3]), args[4..]);
+                case "recycle":
+                    return RecycleCheck.Run(SafeRoot(args[1], create: true), int.Parse(args[2]), Path.GetFullPath(args[3]), args.Contains("--verbs"));
+                case "multi":
+                {
+                    var h = SafeRoot(args[1], create: true);
+                    var e = SafeRoot(args[2], create: true);
+                    return MultiBench.Run(h, e, int.Parse(args[3]), Path.GetFullPath(args[4]), args.Contains("--keep"));
+                }
+                case "multi-cleanup":
+                    MultiBench.Cleanup(SafeRoot(args[1], create: false), SafeRoot(args[2], create: false));
+                    return 0;
                 case "adopt":
                 {
                     var root = SafeRoot(args[1], create: false);

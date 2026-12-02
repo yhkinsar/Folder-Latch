@@ -73,7 +73,7 @@ internal static class Bench
         return 0;
     }
 
-    private static void BuildTree(string tree, int l1)
+    internal static void BuildTree(string tree, int l1)
     {
         Directory.CreateDirectory(tree);
         Parallel.For(0, l1, i =>

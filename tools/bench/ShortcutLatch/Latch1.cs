@@ -148,148 +148,203 @@ internal static class Latch1
     // ---------------- Scan ----------------
 
     /// <summary>Shortcut targets inside the real folder, from explicit source files/directories.</summary>
-    public static List<Target> Scan(Latched l, IEnumerable<string> sources, string scratch, ScanStats stats, bool recursive = false)
-    {
-        using var hint = Native.Open(l.Real, Native.FILE_READ_ATTRIBUTES);
-        var realFinal = Native.FinalPath(hint).TrimEnd('\\');
-        var serial = Native.GetFileId(hint).Serial;
-        var realRoot = Path.GetPathRoot(realFinal)!;
-        var found = new Dictionary<FileId, Target>();
+    public static List<Target> Scan(Latched l, IEnumerable<string> sources, string scratch, ScanStats stats, bool recursive = false) =>
+        ScanMulti([l], sources, scratch, stats, recursive)[l];
 
-        foreach (var src in sources)
+    /// <summary>
+    /// One scan for several latched folders (maybe on different volumes). Each source file is read once. A tracker object ID is
+    /// looked up on EACH involved volume (object IDs are per volume, and the link only knows the target's volume by its
+    /// droid volume ID, not by drive letter), using a hint handle on that volume; a hit is assigned to the latched folder
+    /// whose real path contains it (singleVolumeLookup = the old single-volume behaviour, kept as a bench control). Volumes are identified by their volume GUID path (the serial of H: is 0).
+    /// </summary>
+    public static Dictionary<Latched, List<Target>> ScanMulti(IReadOnlyList<Latched> ls, IEnumerable<string> sources, string scratch,
+        ScanStats stats, bool recursive = false, bool singleVolumeLookup = false)
+    {
+        var ctx = new List<(Latched l, Microsoft.Win32.SafeHandles.SafeFileHandle hint, string realFinal, ulong serial, string root, string volume)>();
+        var found = new Dictionary<Latched, Dictionary<FileId, Target>>();
+        try
         {
-            if (Guard.IsForbidden(src))
+            foreach (var l in ls)
             {
-                stats.SkippedForbidden++;
-                continue;
+                var hint = Native.Open(l.Real, Native.FILE_READ_ATTRIBUTES);
+                var realFinal = Native.FinalPath(hint).TrimEnd('\\');
+                ctx.Add((l, hint, realFinal, Native.GetFileId(hint).Serial, Path.GetPathRoot(realFinal)!, Volumes.GuidPath(realFinal)));
+                found[l] = [];
             }
 
-            IEnumerable<string> files = Directory.Exists(src)
-                ? Directory.EnumerateFiles(src, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-                : File.Exists(src) ? [src] : [];
-            foreach (var f in files)
+            // One hint per distinct volume (by volume GUID path), for object-ID lookups.
+            var volumeHints = ctx.GroupBy(c => c.volume, StringComparer.OrdinalIgnoreCase).Select(g => g.First().hint).ToList();
+            if (singleVolumeLookup)
             {
-                List<LinkData> links;
-                try
+                volumeHints = volumeHints.Take(1).ToList(); // negative control: the old behaviour, object IDs looked up on one volume only
+            }
+
+            foreach (var src in sources)
+            {
+                if (Guard.IsForbidden(src))
                 {
-                    if (f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
-                    {
-                        using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        var b = new byte[fs.Length];
-                        fs.ReadExactly(b);
-                        links = LinkParser.Parse(b) is { } one ? [one] : [];
-                    }
-                    else if (f.EndsWith(".automaticDestinations-ms", StringComparison.OrdinalIgnoreCase))
-                    {
-                        links = JumpLists.ReadAutomatic(f, scratch, out _).Select(b => LinkParser.Parse(b)).OfType<LinkData>().ToList();
-                    }
-                    else if (f.EndsWith(".customDestinations-ms", StringComparison.OrdinalIgnoreCase))
-                    {
-                        links = JumpLists.ReadCustom(f);
-                    }
-                    else
-                    {
-                        continue;
-                    }
-                }
-                catch (Exception e)
-                {
-                    stats.Err("read:" + e.GetType().Name);
+                    stats.SkippedForbidden++;
                     continue;
                 }
 
-                stats.SourceFiles++;
-                foreach (var link in links)
+                IEnumerable<string> files = Directory.Exists(src)
+                    ? Directory.EnumerateFiles(src, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
+                    : File.Exists(src) ? [src] : [];
+                foreach (var f in files)
                 {
-                    stats.Links++;
-                    var any = false;
-
-                    // (a) Link tracking: the target's NTFS object ID (current droid, then birth droid). Opened on OUR volume only.
-                    foreach (var oid in new[] { link.DroidObject, link.BirthObject }.Distinct())
+                    List<LinkData> links;
+                    try
                     {
-                        if (oid is not { } g || g == Guid.Empty)
+                        if (f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                        {
+                            using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            var b = new byte[fs.Length];
+                            fs.ReadExactly(b);
+                            links = LinkParser.Parse(b) is { } one ? [one] : [];
+                        }
+                        else if (f.EndsWith(".automaticDestinations-ms", StringComparison.OrdinalIgnoreCase))
+                        {
+                            links = JumpLists.ReadAutomatic(f, scratch, out _).Select(b => LinkParser.Parse(b)).OfType<LinkData>().ToList();
+                        }
+                        else if (f.EndsWith(".customDestinations-ms", StringComparison.OrdinalIgnoreCase))
+                        {
+                            links = JumpLists.ReadCustom(f);
+                        }
+                        else
                         {
                             continue;
-                        }
-
-                        any = true;
-                        try
-                        {
-                            using var h = Native.OpenByObjectId(hint, g, Native.FILE_READ_ATTRIBUTES);
-                            if (Add(h, "objid", f))
-                            {
-                                stats.ObjIdHits++;
-                            }
-                        }
-                        catch (Win32Exception e)
-                        {
-                            stats.Err("objid:" + e.NativeErrorCode);
                         }
                     }
-
-                    // (b) Paths: the old junction path maps to the real folder; other paths on our volume are opened to normalise.
-                    foreach (var p in link.Paths().Distinct(StringComparer.OrdinalIgnoreCase))
+                    catch (Exception e)
                     {
-                        any = true;
-                        var mapped = MapOldPath(l, p);
-                        if (Guard.IsForbidden(mapped) || link.IsNetwork)
-                        {
-                            stats.SkippedForbidden++;
-                            continue;
-                        }
-
-                        if (!string.Equals(Path.GetPathRoot(mapped), realRoot, StringComparison.OrdinalIgnoreCase))
-                        {
-                            stats.Outside++; // another volume: cannot be inside our folder (except via junctions; not followed)
-                            continue;
-                        }
-
-                        try
-                        {
-                            using var h = Native.Open(mapped, Native.FILE_READ_ATTRIBUTES);
-                            if (Add(h, "path", f))
-                            {
-                                stats.PathHits++;
-                            }
-                        }
-                        catch (Win32Exception e)
-                        {
-                            stats.Err("path:" + e.NativeErrorCode);
-                        }
+                        stats.Err("read:" + e.GetType().Name);
+                        continue;
                     }
 
-                    if (!any)
+                    stats.SourceFiles++;
+                    foreach (var link in links)
                     {
-                        stats.NoCandidates++;
+                        stats.Links++;
+                        var any = false;
+
+                        // (a) Link tracking: the target's NTFS object ID (current droid, then birth droid), tried on every involved volume.
+                        foreach (var oid in new[] { link.DroidObject, link.BirthObject }.Distinct())
+                        {
+                            if (oid is not { } g || g == Guid.Empty)
+                            {
+                                continue;
+                            }
+
+                            any = true;
+                            var lastErr = 0;
+                            var hit = false;
+                            foreach (var vh in volumeHints)
+                            {
+                                try
+                                {
+                                    using var h = Native.OpenByObjectId(vh, g, Native.FILE_READ_ATTRIBUTES);
+                                    hit = true;
+                                    if (Add(h, "objid", f))
+                                    {
+                                        stats.ObjIdHits++;
+                                    }
+
+                                    break; // an object ID exists once; no need to ask the other volumes
+                                }
+                                catch (Win32Exception e)
+                                {
+                                    lastErr = e.NativeErrorCode;
+                                }
+                            }
+
+                            if (!hit)
+                            {
+                                stats.Err("objid:" + lastErr); // not found on any involved volume
+                            }
+                        }
+
+                        // (b) Paths: an old junction path maps to its real folder; other paths on a volume we hold are opened to normalise.
+                        foreach (var p in link.Paths().Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            any = true;
+                            var mapped = p;
+                            foreach (var c in ctx)
+                            {
+                                if (MapOldPath(c.l, p) is var m && !string.Equals(m, p, StringComparison.Ordinal))
+                                {
+                                    mapped = m;
+                                    break;
+                                }
+                            }
+
+                            if (Guard.IsForbidden(mapped) || link.IsNetwork)
+                            {
+                                stats.SkippedForbidden++;
+                                continue;
+                            }
+
+                            var root = Path.GetPathRoot(mapped);
+                            if (!ctx.Any(c => string.Equals(c.root, root, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                stats.Outside++; // a volume none of our folders is on (junctions are not followed)
+                                continue;
+                            }
+
+                            try
+                            {
+                                using var h = Native.Open(mapped, Native.FILE_READ_ATTRIBUTES);
+                                if (Add(h, "path", f))
+                                {
+                                    stats.PathHits++;
+                                }
+                            }
+                            catch (Win32Exception e)
+                            {
+                                stats.Err("path:" + e.NativeErrorCode);
+                            }
+                        }
+
+                        if (!any)
+                        {
+                            stats.NoCandidates++;
+                        }
                     }
                 }
             }
         }
+        finally
+        {
+            foreach (var c in ctx)
+            {
+                c.hint.Dispose();
+            }
+        }
 
-        return [.. found.Values];
+        return found.ToDictionary(kv => kv.Key, kv => kv.Value.Values.ToList());
 
         bool Add(Microsoft.Win32.SafeHandles.SafeFileHandle h, string via, string source)
         {
             var fp = Native.FinalPath(h);
-            if (!fp.StartsWith(realFinal + "\\", StringComparison.OrdinalIgnoreCase))
+            var owner = ctx.FirstOrDefault(c => fp.StartsWith(c.realFinal + "\\", StringComparison.OrdinalIgnoreCase));
+            if (owner.l is null)
             {
-                stats.Outside++; // includes the real folder itself (covered by the id-folder deny)
+                stats.Outside++; // includes a real folder itself (covered by its id-folder deny)
                 return false;
             }
 
             var id = Native.GetFileId(h);
-            if (id.Serial != serial)
+            if (id.Serial != owner.serial)
             {
                 stats.Outside++;
                 return false;
             }
 
-            if (found.ContainsKey(id))
+            if (found[owner.l].ContainsKey(id))
             {
                 return false;
             }
 
-            found[id] = new Target(id, Native.IsDirectory(h), fp, via, source);
+            found[owner.l][id] = new Target(id, Native.IsDirectory(h), fp, via, source);
             return true;
         }
     }
@@ -358,6 +413,14 @@ internal static class Latch1
         step("scan", () => targets = Scan(l, sources, scratch, r.Scan));
         r.Targets = targets.Count;
         ExitAt("lock:scan");
+        LockTargets(l, targets, r, step);
+        return r;
+    }
+
+    /// <summary>Lock steps after the scan (record, per-target denies, junction, id-folder deny); also used per folder by a multi-folder lock.</summary>
+    public static void LockTargets(Latched l, List<Target> targets, Report r, StepRunner step)
+    {
+        r.Targets = targets.Count;
 
         step("record", () =>
         {
@@ -421,7 +484,6 @@ internal static class Latch1
         ExitAt("lock:junction");
 
         step("iddeny", () => r.IdDenyWritten = Native.SetDeny(l.Real, DirMask, add: true) ? 1 : 0);
-        return r;
     }
 
     public static Report Unlock(Latched l, StepRunner? step = null)
