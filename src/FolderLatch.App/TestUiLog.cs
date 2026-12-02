@@ -12,6 +12,7 @@ internal static class TestUiLog
     [Conditional("DEBUG")]
     public static void Write(string kind, string text)
     {
+#if DEBUG // the body too, so the Release exe has no trace of the seam
         if (Environment.GetEnvironmentVariable("FOLDERLATCH_TEST_UI_LOG") is not { Length: > 0 } file)
         {
             return;
@@ -25,5 +26,6 @@ internal static class TestUiLog
         {
             // Test aid only.
         }
+#endif
     }
 }
