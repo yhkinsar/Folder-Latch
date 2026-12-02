@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PROTOTYPE: junction swap + targeted shortcut deny ("option 1"). Feasibility checks, lock/unlock prototype,
+       shortcut scanner and a bench on throw-away trees. Self-contained; not part of FolderLatch.slnx, build.ps1 or CI.
+       See Program.cs header. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ShortcutLatch</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+</Project>
