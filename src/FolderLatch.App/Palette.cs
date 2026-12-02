@@ -1,0 +1,66 @@
+namespace FolderLatch.App;
+
+/// <summary>Colours for one theme (light or dark), close to the Windows 11 defaults.</summary>
+internal sealed record Palette(
+    bool IsDark,
+    Color Window,
+    Color Card,
+    Color Border,
+    Color Text,
+    Color TextSecondary,
+    Color TextMuted,
+    Color Accent,
+    Color AccentHover,
+    Color AccentPressed,
+    Color OnAccent,
+    Color Control,
+    Color ControlHover,
+    Color ControlPressed,
+    Color Danger,
+    Color Warning,
+    Color LockedTint,
+    Color UnlockedTint,
+    Color MissingTint)
+{
+    public static readonly Palette Light = new(
+        IsDark: false,
+        Window: Color.FromArgb(0xF3, 0xF3, 0xF3),
+        Card: Color.FromArgb(0xFF, 0xFF, 0xFF),
+        Border: Color.FromArgb(0xE0, 0xE0, 0xE0),
+        Text: Color.FromArgb(0x1A, 0x1A, 0x1A),
+        TextSecondary: Color.FromArgb(0x5D, 0x5D, 0x5D),
+        TextMuted: Color.FromArgb(0x8A, 0x8A, 0x8A),
+        Accent: Color.FromArgb(0x00, 0x5F, 0xB8),
+        AccentHover: Color.FromArgb(0x19, 0x6E, 0xBF),
+        AccentPressed: Color.FromArgb(0x31, 0x7E, 0xC5),
+        OnAccent: Color.White,
+        Control: Color.FromArgb(0xFB, 0xFB, 0xFB),
+        ControlHover: Color.FromArgb(0xF2, 0xF2, 0xF2),
+        ControlPressed: Color.FromArgb(0xEA, 0xEA, 0xEA),
+        Danger: Color.FromArgb(0xC4, 0x2B, 0x1C),
+        Warning: Color.FromArgb(0x9D, 0x5D, 0x00),
+        LockedTint: Color.FromArgb(0xE3, 0xEE, 0xF9),
+        UnlockedTint: Color.FromArgb(0xFF, 0xF1, 0xD6),
+        MissingTint: Color.FromArgb(0xEE, 0xEE, 0xEE));
+
+    public static readonly Palette Dark = new(
+        IsDark: true,
+        Window: Color.FromArgb(0x20, 0x20, 0x20),
+        Card: Color.FromArgb(0x2B, 0x2B, 0x2B),
+        Border: Color.FromArgb(0x3C, 0x3C, 0x3C),
+        Text: Color.FromArgb(0xFF, 0xFF, 0xFF),
+        TextSecondary: Color.FromArgb(0xC8, 0xC8, 0xC8),
+        TextMuted: Color.FromArgb(0x9A, 0x9A, 0x9A),
+        Accent: Color.FromArgb(0x4C, 0xC2, 0xFF),
+        AccentHover: Color.FromArgb(0x47, 0xB1, 0xE8),
+        AccentPressed: Color.FromArgb(0x42, 0xA1, 0xD2),
+        OnAccent: Color.Black,
+        Control: Color.FromArgb(0x37, 0x37, 0x37),
+        ControlHover: Color.FromArgb(0x3D, 0x3D, 0x3D),
+        ControlPressed: Color.FromArgb(0x32, 0x32, 0x32),
+        Danger: Color.FromArgb(0xFF, 0x99, 0xA4),
+        Warning: Color.FromArgb(0xFC, 0xC4, 0x5C),
+        LockedTint: Color.FromArgb(0x1E, 0x3A, 0x50),
+        UnlockedTint: Color.FromArgb(0x4A, 0x3A, 0x16),
+        MissingTint: Color.FromArgb(0x3A, 0x3A, 0x3A));
+}

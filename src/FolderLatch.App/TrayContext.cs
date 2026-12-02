@@ -28,6 +28,7 @@ internal sealed class TrayContext : ApplicationContext
     private LatchState _overall = LatchState.Missing;
     private bool _revealed;
     private bool _dialogOpen;
+    private readonly System.Windows.Forms.Timer _trimTimer;
     private bool _exiting;
     private Hotkey? _hotkeyTaken;
     private Hotkey? _hotkeyWarnedFor;
@@ -50,6 +51,18 @@ internal sealed class TrayContext : ApplicationContext
             if (!_main.Visible)
             {
                 HideList();
+                ScheduleTrim();
+            }
+        };
+
+        // One-shot: give memory back to Windows a few seconds after the app becomes tray-only.
+        _trimTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        _trimTimer.Tick += (_, _) =>
+        {
+            _trimTimer.Stop();
+            if (!_main.Visible && !_dialogOpen && !_exiting)
+            {
+                MemoryTrim.Now();
             }
         };
         _ = _main.Handle; // create the handle now so other threads can marshal to the UI thread
@@ -57,12 +70,15 @@ internal sealed class TrayContext : ApplicationContext
         // No folder names or paths in the tray menu, by design.
         _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true));
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow()) { Font = new Font(menu.Font, FontStyle.Bold) });
+        var openItem = new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow());
+        menu.Items.Add(openItem);
         menu.Items.Add(new ToolStripMenuItem("&Unlock…", null, (_, _) => UnlockInteractive()));
         menu.Items.Add(_lockAllItem);
         menu.Items.Add(new ToolStripMenuItem("&Settings…", null, (_, _) => OpenSettings()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("E&xit", null, (_, _) => ExitApp()));
+        ThemedMenuRenderer.Apply(menu);
+        openItem.Font = Theme.BodyStrong; // default action (double-click) in bold
 
         _tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
         _tray.MouseDoubleClick += (_, e) =>
@@ -99,6 +115,16 @@ internal sealed class TrayContext : ApplicationContext
         {
             ShowMainWindow();
         }
+        else
+        {
+            ScheduleTrim();
+        }
+    }
+
+    private void ScheduleTrim()
+    {
+        _trimTimer.Stop();
+        _trimTimer.Start();
     }
 
     /// <summary>Called by <see cref="SingleInstance"/> from a thread-pool thread.</summary>
@@ -163,7 +189,15 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _states = states;
+        var previous = _overall;
         _overall = Combine(states.Values);
+
+        // The last unlocked folder was just locked (its Lock button, auto-lock, or outside the app):
+        // close the list and go back to the start screen. Not when the list opens with everything locked.
+        if (_revealed && previous == LatchState.Unlocked && _overall != LatchState.Unlocked)
+        {
+            _revealed = false;
+        }
 
         if (autoLocked && !_exiting)
         {
@@ -222,7 +256,7 @@ internal sealed class TrayContext : ApplicationContext
                 $"Unlocked folders lock automatically after {_settings.AutoLockMinutes} min.",
             LatchState.Unlocked => "Auto-lock is off.",
             LatchState.Missing => "Check that the drive is connected.",
-            _ => _revealed ? string.Empty : "Use Unlock… and your code to see and open your folders.",
+            _ => _revealed ? string.Empty : "Enter your code to see your folders.",
         };
 
         IReadOnlyList<FolderRow>? rows = null;
@@ -329,7 +363,7 @@ internal sealed class TrayContext : ApplicationContext
         try
         {
             using var prompt = new CodePromptForm(
-                $"Unlock {_settings.DisplayName}", "Enter your unlock code:", _settings.VerifyCode, _limiter);
+                $"Unlock {_settings.DisplayName}", "Enter your unlock code", _settings.VerifyCode, _limiter);
             if (prompt.ShowDialog() != DialogResult.OK)
             {
                 return;
@@ -352,7 +386,10 @@ internal sealed class TrayContext : ApplicationContext
         _main.ShowAndActivate();
     }
 
-    /// <summary>Only reachable from the revealed list (the code was already entered).</summary>
+    /// <summary>
+    /// Only reachable from the revealed list (the code was already entered). Unlocks only: it never opens
+    /// File Explorer by itself (use the row's Open button).
+    /// </summary>
     private void UnlockFolder(string path)
     {
         if (!_revealed)
@@ -369,14 +406,11 @@ internal sealed class TrayContext : ApplicationContext
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Ui.ShowError(_main, $"Could not unlock the folder.\n\n{ex.Message}");
-            return;
         }
         finally
         {
             Refresh();
         }
-
-        OpenFolder(path);
     }
 
     private void LockFolder(string path)
@@ -419,8 +453,8 @@ internal sealed class TrayContext : ApplicationContext
             if (_settings.HasCode)
             {
                 using var prompt = new CodePromptForm(
-                    $"{_settings.DisplayName} settings", "Enter your unlock code to change settings:",
-                    _settings.VerifyCode, _limiter);
+                    $"{_settings.DisplayName} settings", "Enter your code to open Settings",
+                    _settings.VerifyCode, _limiter, acceptText: "Continue");
                 if (prompt.ShowDialog() != DialogResult.OK)
                 {
                     return;
@@ -614,6 +648,7 @@ internal sealed class TrayContext : ApplicationContext
             Application.ApplicationExit -= OnApplicationExit;
 
             _timer.Dispose();
+            _trimTimer.Dispose();
             _hotkey.Dispose();
             _tray.Visible = false;
             _tray.Dispose();

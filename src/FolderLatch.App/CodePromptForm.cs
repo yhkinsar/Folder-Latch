@@ -12,35 +12,41 @@ internal sealed class CodePromptForm : Form
     private readonly Button _okButton;
     private readonly System.Windows.Forms.Timer _countdown;
 
-    public CodePromptForm(string title, string prompt, Func<string, bool> verify, AttemptLimiter limiter)
+    public CodePromptForm(string title, string prompt, Func<string, bool> verify, AttemptLimiter limiter,
+        string acceptText = "Unlock")
     {
+        const int width = 300; // 96-DPI units
         _verify = verify;
         _limiter = limiter;
 
-        Ui.ApplyDialogDefaults(this);
+        Ui.ApplyWindow(this);
         Text = title;
         Icon = LatchIcons.For(LatchState.Locked);
         ShowInTaskbar = true;
         TopMost = true;
 
-        _codeBox = new TextBox
-        {
-            UseSystemPasswordChar = true,
-            Width = 280,
-            Margin = new Padding(3, 3, 3, 6),
-        };
+        _codeBox = Ui.TextBox(width, password: true);
+        _codeBox.Margin = new Padding(0, 10, 0, 6);
+        _codeBox.AccessibleName = "Unlock code";
 
-        _message = Ui.Label(string.Empty, color: Color.Firebrick);
-        _okButton = Ui.Button("OK", (_, _) => TryAccept());
-        var cancel = Ui.Button("Cancel");
-        cancel.DialogResult = DialogResult.Cancel;
+        _message = Ui.Caption(string.Empty, width);
+        _message.ForeColor = Theme.Current.Danger;
+        _message.MinimumSize = new Size(width, 0);
+
+        _okButton = new ModernButton(acceptText, ButtonKind.Primary) { MinimumSize = new Size(96, 0), Margin = new Padding(0) };
+        _okButton.Click += (_, _) => TryAccept();
+        var cancel = new ModernButton("Cancel") { MinimumSize = new Size(96, 0), DialogResult = DialogResult.Cancel };
+
+        var buttons = Ui.Row(cancel, _okButton);
+        buttons.Margin = new Padding(width - 96 - 96 - 8, 10, 0, 0);
 
         var layout = Ui.Column();
-        layout.Controls.Add(Ui.Label(prompt));
+        layout.Controls.Add(Ui.Heading(prompt, width));
+        layout.Controls.Add(Ui.Caption("This is your FolderLatch code, not your Windows PIN.", width));
         layout.Controls.Add(_codeBox);
         layout.Controls.Add(_message);
-        layout.Controls.Add(Ui.RightAlignedButtonRow(_okButton, cancel));
-        Controls.Add(layout);
+        layout.Controls.Add(buttons);
+        Ui.SetContent(this, layout);
 
         AcceptButton = _okButton;
         CancelButton = cancel;

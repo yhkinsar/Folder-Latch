@@ -6,9 +6,15 @@
     <AssemblyName>FolderLatch</AssemblyName>
     <RootNamespace>FolderLatch.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Exe icon. Generated from PadlockArt.cs by tools/New-AppIcon.ps1; regenerate it when the artwork changes. -->
+    <ApplicationIcon>FolderLatch.ico</ApplicationIcon>
+    <!-- System DPI (the WinForms default): moving between monitors with different scaling is instant. PerMonitorV2
+         was sharper on a second monitor but froze Settings ~0.4 s per switch (see docs/DESIGN.md). -->
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
+    <!-- A tray app needs no background GC thread; saves a thread and some memory. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- Needed by the LibraryImport source generator (HotkeyWindow, ShellNotify, LatchIcons). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

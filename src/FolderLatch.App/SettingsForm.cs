@@ -3,32 +3,39 @@ using FolderLatch.Core;
 namespace FolderLatch.App;
 
 /// <summary>
-/// Setup (first run) and Settings. Edits the folder list (Add… / Remove), the code and the options.
+/// Setup (first run) and Settings. Edits the folder list (Add / Remove), the code and the options.
 /// Every added folder is checked with <see cref="PathGuard"/> and <see cref="FolderList"/>, and a folder that is
-/// already latched is never adopted. Removed folders are only unlocked by the caller after OK.
+/// already latched is never adopted. Removed folders are only unlocked by the caller after Save.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
+    private const int ContentWidth = 460; // 96-DPI units
+    private const int CardInner = ContentWidth - 32;
+
     private readonly LatchSettings? _current;
     private readonly PathGuard _guard;
     private readonly bool _isSetup;
     private readonly List<string> _folders;
     private readonly List<string> _removed = [];
-    private readonly ListView _folderList;
-    private readonly Button _removeButton;
+    private readonly FlowLayoutPanel _folderRows;
+    private readonly Label _noFolders;
+    private readonly Panel _scroll;
+    private readonly FlowLayoutPanel _content;
+    private readonly FlowLayoutPanel _footer;
     private readonly TextBox _codeBox;
     private readonly TextBox _confirmBox;
     private readonly TextBox _nameBox;
     private readonly NumericUpDown _autoLock;
-    private readonly CheckBox _lockOnWindowsLock;
-    private readonly CheckBox _lockOnStart;
-    private readonly CheckBox _hotkey;
+    private readonly ToggleSwitch _lockOnWindowsLock;
+    private readonly ToggleSwitch _lockOnStart;
+    private readonly ToggleSwitch _hotkey;
     private readonly HotkeyBox _hotkeyBox;
     private readonly Hotkey? _activeHotkey;
-    private readonly CheckBox _startWithWindows;
+    private readonly ToggleSwitch _startWithWindows;
+    private bool _scaled;
 
     /// <param name="current">Current settings, or null on first run / when the settings file was lost.</param>
-    /// <param name="startWithWindows">Initial state of the Start with Windows box.</param>
+    /// <param name="startWithWindows">Initial state of the Start with Windows switch.</param>
     /// <param name="activeHotkey">The shortcut this running app already holds (so it isn't reported as taken).</param>
     public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows, Hotkey? activeHotkey = null)
     {
@@ -40,119 +47,143 @@ internal sealed class SettingsForm : Form
         var defaults = current ?? new LatchSettings();
         _folders = defaults.FolderPaths.ToList();
 
-        Ui.ApplyDialogDefaults(this);
-        Text = _isSetup ? "FolderLatch setup" : $"{defaults.DisplayName} settings";
+        Ui.ApplyWindow(this);
+        AutoSize = false;
+        Padding = new Padding(0);
+        Text = _isSetup ? "Set up FolderLatch" : $"{defaults.DisplayName} settings";
         Icon = LatchIcons.For(LatchState.Locked);
         ShowInTaskbar = true;
 
-        _folderList = new ListView
-        {
-            View = View.Details,
-            FullRowSelect = true,
-            MultiSelect = false,
-            HideSelection = false,
-            HeaderStyle = ColumnHeaderStyle.Nonclickable,
-            Size = new Size(380, 130),
-        };
-        _folderList.Columns.Add("Folder", 290);
-        _folderList.Columns.Add("State", 80);
-        _folderList.SelectedIndexChanged += (_, _) => _removeButton!.Enabled = _folderList.SelectedItems.Count > 0;
+        // --- Folders ---------------------------------------------------------------------------------
+        _folderRows = Ui.Column();
+        _noFolders = Ui.Caption("No folders yet. Add the folder you want to latch.", CardInner);
+        var addFolder = new ModernButton("&Add folder", ButtonKind.Secondary, Glyphs.Add) { Margin = new Padding(0, 8, 0, 6) };
+        addFolder.Click += (_, _) => AddFolder();
+        var foldersCard = new CardPanel();
+        foldersCard.Controls.AddRange([
+            _noFolders, _folderRows, addFolder,
+            Ui.Caption($"Up to {FolderList.MaxFolders} folders. Removing a locked folder unlocks it first.", CardInner),
+        ]);
 
-        var add = Ui.Button("&Add…", (_, _) => AddFolder());
-        _removeButton = Ui.Button("&Remove", (_, _) => RemoveSelected());
-        _removeButton.Enabled = false;
-        var folderButtons = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Margin = new Padding(0),
-        };
-        folderButtons.Controls.AddRange([add, _removeButton]);
+        // --- Unlock code -----------------------------------------------------------------------------
+        _codeBox = Ui.TextBox(CardInner, password: true);
+        _codeBox.AccessibleName = hasCode ? "New code" : "Unlock code";
+        _confirmBox = Ui.TextBox(CardInner, password: true);
+        _confirmBox.AccessibleName = "Confirm code";
+        var codeCard = new CardPanel();
+        codeCard.Controls.AddRange([
+            Ui.Strong(hasCode ? "New code" : "Unlock code"), _codeBox,
+            Ui.Strong("Confirm code"), _confirmBox,
+            Ui.Caption(
+                (hasCode ? "Leave both empty to keep your current code. " : string.Empty) +
+                $"One code for all folders, at least {UnlockCode.MinimumLength} characters. Don't reuse your Windows PIN.",
+                CardInner),
+        ]);
 
-        var folderRow = Ui.ButtonRow(_folderList, folderButtons);
-        folderRow.Margin = new Padding(0);
-
-        _codeBox = new TextBox { Width = 200, UseSystemPasswordChar = true };
-        _confirmBox = new TextBox { Width = 200, UseSystemPasswordChar = true };
-        _nameBox = new TextBox { Width = 200, Text = defaults.DisplayName, MaxLength = 60 };
+        // --- Locking ---------------------------------------------------------------------------------
         _autoLock = new NumericUpDown
         {
             Minimum = 0,
             Maximum = LatchSettings.MaxAutoLockMinutes,
             Value = Math.Clamp(defaults.AutoLockMinutes, 0, LatchSettings.MaxAutoLockMinutes),
-            Width = 80,
+            Width = 64,
+            Margin = new Padding(8, 0, 8, 0),
+            AccessibleName = "Auto-lock minutes",
         };
-        _lockOnWindowsLock = Check("Lock all folders when Windows is locked (Win+L)", defaults.LockOnWindowsLock);
-        _lockOnStart = Check("Lock all folders when FolderLatch starts", defaults.LockOnStart);
-        _hotkey = Check("Lock-all shortcut (works in any app):", defaults.HotkeyEnabled);
-        _hotkeyBox = new HotkeyBox { Value = defaults.GetLockHotkey(), Enabled = defaults.HotkeyEnabled };
+        Ui.Style(_autoLock);
+        var autoLabel = Ui.Text("Lock after");
+        var autoUnit = Ui.Text("minutes unlocked (0 = off)");
+        autoLabel.Margin = autoUnit.Margin = new Padding(0, 4, 0, 0);
+        var autoRow = Ui.Row(autoLabel, _autoLock, autoUnit);
+        autoRow.Margin = new Padding(0, 0, 0, 8);
+
+        _lockOnWindowsLock = new ToggleSwitch("Lock all when Windows is locked (Win+L)", defaults.LockOnWindowsLock);
+        _lockOnStart = new ToggleSwitch("Lock all when FolderLatch starts", defaults.LockOnStart);
+        _hotkey = new ToggleSwitch("Lock-all shortcut", defaults.HotkeyEnabled);
+        _hotkeyBox = new HotkeyBox { Value = defaults.GetLockHotkey(), Enabled = defaults.HotkeyEnabled, Margin = new Padding(12, 6, 0, 0) };
+        Ui.Style(_hotkeyBox);
         _hotkey.CheckedChanged += (_, _) => _hotkeyBox.Enabled = _hotkey.Checked;
-        _startWithWindows = Check("Start with Windows (in the tray)", startWithWindows);
 
-        var grid = new TableLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            Dock = DockStyle.Fill,
-        };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var lockingCard = new CardPanel();
+        lockingCard.Controls.AddRange([
+            autoRow, _lockOnWindowsLock, _lockOnStart, Ui.Row(_hotkey, _hotkeyBox),
+            Ui.Caption("Click the shortcut box and press the keys: Ctrl, Alt or Shift with a letter, digit or F1–F24.", CardInner),
+        ]);
 
-        AddRow(grid, "&Folders:", folderRow);
-        AddHint(grid, $"Up to {FolderList.MaxFolders} folders. Removing a locked folder unlocks it first.");
-        AddRow(grid, hasCode ? "&New code:" : "Unlock &code:", _codeBox);
-        AddRow(grid, "Con&firm code:", _confirmBox);
-        AddHint(grid,
-            (hasCode ? "Leave both empty to keep the current code. " : string.Empty) +
-            $"One code for all folders, at least {UnlockCode.MinimumLength} characters. Don't reuse your Windows PIN.");
-        AddRow(grid, "Tray &name:", _nameBox);
-        AddRow(grid, "Auto-loc&k after:", Ui.ButtonRow(_autoLock, new Label
-        {
-            Text = "minutes unlocked (0 = off)",
-            AutoSize = true,
-            Anchor = AnchorStyles.Left,
-            Margin = new Padding(3, 6, 3, 3),
-        }));
+        // --- General ---------------------------------------------------------------------------------
+        _nameBox = Ui.TextBox(240);
+        _nameBox.Text = defaults.DisplayName;
+        _nameBox.MaxLength = 60;
+        _nameBox.AccessibleName = "Tray name";
+        _startWithWindows = new ToggleSwitch("Start with Windows (in the tray)", startWithWindows);
+        var generalCard = new CardPanel();
+        generalCard.Controls.AddRange([Ui.Strong("Tray name"), _nameBox, _startWithWindows]);
 
-        var options = Ui.Column();
-        options.Controls.Add(_lockOnWindowsLock);
-        options.Controls.Add(_lockOnStart);
-        var hotkeyRow = Ui.ButtonRow(_hotkey, _hotkeyBox);
-        hotkeyRow.Margin = new Padding(0);
-        _hotkey.Anchor = AnchorStyles.Left;
-        options.Controls.Add(hotkeyRow);
-        options.Controls.Add(Ui.Label(
-            "Click the box and press the keys you want: Ctrl, Alt and/or Shift with a letter, digit or F1–F24.",
-            color: SystemColors.GrayText));
-        options.Controls.Add(_startWithWindows);
-
-        var ok = Ui.Button("OK", (_, _) => TryAccept());
-        var cancel = Ui.Button("Cancel");
-        cancel.DialogResult = DialogResult.Cancel;
-
-        var layout = Ui.Column();
+        // --- Page ------------------------------------------------------------------------------------
+        _content = Ui.Column();
+        _content.Padding = new Padding(20, 16, 20, 4);
         if (_isSetup)
         {
-            layout.Controls.Add(Ui.Label(
-                "Add the folder to latch and choose an unlock code (you can add more folders later in Settings). " +
-                "Locked, a folder is hidden and blocked for casual browsing. FolderLatch does not encrypt " +
-                "anything; see docs/RECOVERY.md to undo a lock without the app."));
+            _content.Controls.Add(Ui.Heading("Choose a folder and a code", ContentWidth));
+            _content.Controls.Add(Ui.Caption(
+                "Locked folders are hidden and blocked for casual browsing. FolderLatch doesn't encrypt anything; " +
+                "docs/RECOVERY.md shows how to undo a lock without the app. You can add more folders later.",
+                ContentWidth));
+            _content.Controls[^1].Margin = new Padding(0, 0, 0, 12);
         }
 
-        layout.Controls.Add(grid);
-        layout.Controls.Add(options);
-        layout.Controls.Add(Ui.RightAlignedButtonRow(ok, cancel));
-        Controls.Add(layout);
+        _content.Controls.AddRange([
+            Ui.Section("Folders"), foldersCard,
+            Ui.Section("Unlock code"), codeCard,
+            Ui.Section("Locking"), lockingCard,
+            Ui.Section("General"), generalCard,
+        ]);
+        foreach (var card in new[] { foldersCard, codeCard, lockingCard, generalCard })
+        {
+            card.MinimumSize = new Size(ContentWidth, 0);
+        }
 
-        AcceptButton = ok;
+        _scroll = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Current.Window };
+        _scroll.Controls.Add(_content);
+
+        // Vertical scrolling only: the page is never wider than the window.
+        _scroll.AutoScroll = false;
+        _scroll.HorizontalScroll.Enabled = false;
+        _scroll.HorizontalScroll.Visible = false;
+        _scroll.HorizontalScroll.Maximum = 0;
+        _scroll.AutoScroll = true;
+        _scroll.Layout += (_, _) => CenterPage();
+        _scroll.ClientSizeChanged += (_, _) => CenterPage();
+
+        var save = new ModernButton(_isSetup ? "Start" : "Save", ButtonKind.Primary)
+        {
+            MinimumSize = new Size(110, 0),
+            Margin = new Padding(0),
+        };
+        save.Click += (_, _) => TryAccept();
+        var cancel = new ModernButton("Cancel") { MinimumSize = new Size(110, 0), DialogResult = DialogResult.Cancel };
+
+        _footer = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            FlowDirection = FlowDirection.RightToLeft,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Padding = new Padding(20, 12, 20, 16),
+            BackColor = Theme.Current.Window,
+        };
+        _footer.Controls.AddRange([save, cancel]);
+        cancel.Margin = new Padding(0, 0, 8, 0);
+
+        Controls.Add(_scroll);
+        Controls.Add(_footer);
+
+        AcceptButton = save;
         CancelButton = cancel;
-        RefreshList();
+        UpdateFolderRows();
     }
 
-    /// <summary>The new settings after OK (code already hashed). May have no folders: see <see cref="RemovesEverything"/>.</summary>
+    /// <summary>The new settings after Save (code already hashed). May have no folders: see <see cref="RemovesEverything"/>.</summary>
     public LatchSettings? Result { get; private set; }
 
     /// <summary>Folders from the old list that were removed; the caller unlocks them.</summary>
@@ -163,48 +194,90 @@ internal sealed class SettingsForm : Form
 
     public bool StartWithWindows => _startWithWindows.Checked;
 
-    private static CheckBox Check(string text, bool value) =>
-        new() { Text = text, Checked = value, AutoSize = true, Margin = new Padding(3, 2, 3, 2) };
-
-    private static void AddRow(TableLayoutPanel grid, string label, Control control)
+    protected override void OnLoad(EventArgs e)
     {
-        grid.Controls.Add(new Label
-        {
-            Text = label,
-            AutoSize = true,
-            Anchor = AnchorStyles.Left | AnchorStyles.Top,
-            Margin = new Padding(3, 6, 6, 3),
-        });
-        control.Anchor = AnchorStyles.Left;
-        grid.Controls.Add(control);
+        base.OnLoad(e);
+        _scaled = true;
+        UpdateFolderRows();
+        FitToContent();
     }
 
-    private static void AddHint(TableLayoutPanel grid, string text)
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
-        grid.Controls.Add(new Label { AutoSize = true });
-        grid.Controls.Add(Ui.Label(text, color: SystemColors.GrayText));
+        base.OnDpiChanged(e);
+        BeginInvoke(FitToContent); // after WinForms has rescaled the controls
+    }
+
+    /// <summary>
+    /// As tall as the content, but at most 85 % of the screen (then the page scrolls). The window is always wide
+    /// enough for the page plus a vertical scrollbar, and <see cref="CenterPage"/> keeps the page centred in
+    /// whatever width the scrollbar leaves, so nothing is ever hidden behind it and the margins stay equal.
+    /// </summary>
+    private void FitToContent()
+    {
+        var area = Screen.FromControl(this).WorkingArea;
+        var content = _content.GetPreferredSize(Size.Empty);
+        var fullHeight = content.Height + _footer.GetPreferredSize(Size.Empty).Height;
+        var scrollbar = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
+        ClientSize = new Size(content.Width + scrollbar, Math.Min(fullHeight, (int)(area.Height * 0.85)));
+        if (Top + Height > area.Bottom)
+        {
+            Top = Math.Max(area.Top, area.Bottom - Height);
+        }
+
+        CenterPage();
+    }
+
+    /// <summary>Centres the page horizontally in the scroll area (runs on every layout of the scroll area).</summary>
+    private void CenterPage()
+    {
+        var left = Math.Max(0, (_scroll.ClientSize.Width - _content.Width) / 2);
+        if (_content.Left != left)
+        {
+            _content.Left = left;
+        }
     }
 
     private bool WasInOriginalList(string path) =>
         _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
 
-    private void RefreshList()
+    /// <summary>Rebuilds the folder rows. Before DPI scaling (constructor) only the empty-state text is updated.</summary>
+    private void UpdateFolderRows()
     {
-        _folderList.BeginUpdate();
-        _folderList.Items.Clear();
+        _noFolders.Visible = _folders.Count == 0;
+        if (!_scaled)
+        {
+            return;
+        }
+
+        _folderRows.SuspendLayout();
+        foreach (Control c in _folderRows.Controls.Cast<Control>().ToList())
+        {
+            c.Dispose();
+        }
+
+        var width = _codeBox.Width; // same width as the other cards' contents, whatever DPI scaling was applied
         foreach (var path in _folders)
         {
-            var state = SafeState(path, missingIsLocked: false) switch
+            var state = SafeState(path, missingIsLocked: false);
+            var stateText = state switch
             {
                 LatchState.Locked => "Locked",
                 LatchState.Unlocked => "Unlocked",
                 _ => "Not found",
             };
-            _folderList.Items.Add(new ListViewItem([path, state]) { Tag = path });
+            var location = Path.GetDirectoryName(path) ?? path;
+            var row = new FolderRowView(path) { ShowSeparator = _folderRows.Controls.Count > 0 };
+            var folderPath = path;
+            var remove = new ModernButton(string.Empty, ButtonKind.Subtle, Glyphs.Delete, "Remove from FolderLatch");
+            remove.Click += (_, _) => RemoveFolder(folderPath);
+            row.AddAction(remove);
+            row.SetRowWidth(width);
+            row.SetContent(new FolderEntry(path).Name, $"{stateText} · {location}", state);
+            _folderRows.Controls.Add(row);
         }
 
-        _folderList.EndUpdate();
-        _removeButton.Enabled = false;
+        _folderRows.ResumeLayout(true);
     }
 
     private void AddFolder()
@@ -230,7 +303,8 @@ internal sealed class SettingsForm : Form
 
         _folders.Add(folder);
         _removed.RemoveAll(p => FolderList.IsSamePath(p, folder));
-        RefreshList();
+        UpdateFolderRows();
+        FitToContent();
     }
 
     private string? CheckNewFolder(string input, out string folder)
@@ -267,13 +341,8 @@ internal sealed class SettingsForm : Form
         return null;
     }
 
-    private void RemoveSelected()
+    private void RemoveFolder(string path)
     {
-        if (_folderList.SelectedItems.Count == 0 || _folderList.SelectedItems[0].Tag is not string path)
-        {
-            return;
-        }
-
         var name = new FolderEntry(path).Name;
         var state = SafeState(path, missingIsLocked: false);
         var message = !WasInOriginalList(path)
@@ -281,8 +350,8 @@ internal sealed class SettingsForm : Form
             : state switch
             {
                 LatchState.Locked =>
-                    $"“{name}” is locked. When you click OK in Settings, it will be unlocked and removed from " +
-                    "FolderLatch, so it becomes a normal folder again.\n\nRemove it?",
+                    $"“{name}” is locked. When you save, it will be unlocked and removed from FolderLatch, " +
+                    "so it becomes a normal folder again.\n\nRemove it?",
                 LatchState.Missing =>
                     $"“{name}” wasn't found (is the drive connected?). It will be removed from FolderLatch without " +
                     "being unlocked. If it comes back still locked, unlock it manually (see docs/RECOVERY.md)." +
@@ -302,7 +371,8 @@ internal sealed class SettingsForm : Form
             _removed.Add(path);
         }
 
-        RefreshList();
+        UpdateFolderRows();
+        FitToContent();
     }
 
     private void TryAccept()

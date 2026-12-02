@@ -31,7 +31,7 @@ when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+A
 2. Put `FolderLatch.exe` somewhere **outside** the folder you want to latch — ideally on a non-system drive
    (e.g. `D:\Tools\FolderLatch\`) so the settings survive a Windows reinstall.
 3. Run it. First run opens **Setup**: add a folder and choose an unlock code (one code for all folders). Add more folders later in **Settings**.
-4. Use the tray icon or window: **Unlock…** → enter code → pick the folder (with one folder it opens directly). **Lock all** or the shortcut key (default Ctrl+Alt+L) locks every folder.
+4. Use the tray icon or window: **Unlock…** → enter code → unlock the folder you want (with one folder it unlocks directly), then **Open** it. **Lock all** or the shortcut key (default Ctrl+Alt+L) locks every folder.
 5. To stop latching a folder, remove it in **Settings** — a locked folder is unlocked first. Removing the last folder makes FolderLatch forget its settings.
 
 Without your code, the tray icon and window show only *locked* / *unlocked* — never which folders are latched.
