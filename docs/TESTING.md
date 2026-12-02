@@ -24,7 +24,9 @@ Automated tests (`./build.ps1`) cover Core. Check these by hand for UI changes. 
 - [ ] Tray tooltip shows only the tray name and locked / unlocked / not found — no names or counts
 - [ ] Status window shows only Locked / Unlocked and buttons — no names, paths or counts
 - [ ] Balloons ("All folders locked.", "A folder was locked automatically.", lock errors) never name a folder
-- [ ] After Unlock… and the code, the window lists the folders; closing the window, Lock all, the shortcut or Win+L hides the list again
+- [ ] After Unlock… and the code, the window lists the folders; closing or minimizing the window, Lock all, the shortcut or Win+L hides the list again
+- [ ] Remove `CodeHash` from the settings file (app not running), start → Setup opens with an empty folder list; adding a latched folder is refused
+- [ ] Damage `CodeSalt` in the settings file (e.g. `"!!"`), start → "settings file can't be read" message, then Setup
 
 ## Lock / unlock
 - [ ] Lock: folder disappears from Explorer; typing the path gives Access denied; a file inside can't be opened
@@ -47,6 +49,8 @@ Automated tests (`./build.ps1`) cover Core. Check these by hand for UI changes. 
 - [ ] Exit from tray locks all folders
 - [ ] "Lock all folders when FolderLatch starts" locks unlocked folders on start
 - [ ] Sign out / restart → all folders are locked afterwards
+- [ ] Cancelled restart: open Notepad with unsaved text, unlock a folder, Restart → Cancel on the "apps are preventing restart" screen → folders are locked, and FolderLatch keeps working (unlock again; the tray icon changes; auto-lock still fires)
+- [ ] A plain WM_CLOSE to the open status window (e.g. `taskkill /im FolderLatch.exe` without `/f`) → the window hides, FolderLatch keeps running; double-click the tray icon brings it back
 - [ ] With one folder's drive unplugged, Lock all still locks the others; that folder shows "Not found" in the list
 
 ## App behaviour

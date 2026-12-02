@@ -61,7 +61,12 @@ Applied to the chosen folder by `Latch.Lock`:
   it unlocks that folder directly. Unlocking never opens File Explorer by itself (v1.0); the row's Open button does. When the last unlocked folder is locked again, the list closes and the window returns to the start screen.
 - **Lock all** on Win+L, the lock shortcut, sign-out/shutdown, exit, start and `--lock`.
   The status window can also lock one folder.
-- **Auto-lock** uses one setting, counted per folder from when that folder was unlocked.
+- **Auto-lock** uses one setting, counted per folder from when that folder was unlocked, on a monotonic clock
+  (`Environment.TickCount64`): changing the Windows clock doesn't move it, and time asleep counts.
+- **Refresh**: every 5 s the app reads each folder's state (one ACL read per folder), runs auto-lock and updates the
+  tray. The status window is only updated while it is visible, and brought up to date just before it shows.
+- **Sign-out/shutdown**: `SessionEnding` locks every folder but the app keeps running, because Windows can still
+  cancel; `SessionEnded` and exit lock again and stop.
 - **Removing a folder** (Settings): a locked folder is unlocked first, so nothing stays latched without the
   app tracking it. A missing folder is removed without unlocking (with a pointer to `RECOVERY.md`).
   Removing the **last** folder deletes the settings file, turns off Start with Windows and exits without
@@ -74,8 +79,8 @@ People who don't know the code must not learn which folders are latched:
 - The **tray** menu (Open · Unlock… · Lock all · Settings… · Exit), tooltip and balloons never show folder
   names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found*.
 - The **status window** shows only the overall state until Unlock… and the code. Then it lists the folders
-  (folder name, state, location). The list hides again when the window is closed, on Lock all and on Windows
-  lock. Settings also asks for the code first.
+  (folder name, state, location). The list hides again when the window is closed or minimized, on Lock all and on
+  Windows lock. Settings also asks for the code first.
 - Error messages reachable without the code (Lock all, `--lock`) give counts of failures, not names.
 
 ## Settings
@@ -89,7 +94,9 @@ v0.1 can't read a v2 file: it sees no folder, starts Setup and refuses folders t
 
 If the settings file is missing, setup **refuses to adopt a folder that is already latched**, otherwise
 anyone could delete the settings file and set a new code. The owner recovers with `RECOVERY.md`.
-The same rule applies to every folder added later in Settings.
+The same rule applies to every folder added later in Settings. Setup also starts with an empty folder list when an
+unfinished settings file exists (for example one whose code was deleted), so its folders must pass the same check.
+A settings file with a damaged code is treated like a damaged file.
 
 First-run Setup ticks **Start with Windows** by default: the tray icon reminds the owner that folders are
 latched, and auto-lock and the shortcut only work while the app runs.

@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Fixed
+- After Windows cancelled a sign-out or shutdown (an app with unsaved work blocked it), the tray icon and status window stopped updating until FolderLatch was restarted.
+- A close request from another program (a plain WM_CLOSE, as sent by close tools and older Task Managers) closed the status window for good while FolderLatch kept running in the tray; it now only hides the window, like the close button.
+- An empty (`null`) folder entry in the settings file no longer crashes FolderLatch at start (it is ignored), and a damaged code is reported like a damaged settings file (Setup starts) instead of failing at the first Unlock….
+- Setup no longer keeps the folders of a settings file whose code was removed: every folder is added again, and latched folders are refused.
+- Setting the Windows clock back no longer postpones auto-lock.
+
+### Changed
+- Minimizing the status window hides the folder list, like closing it.
+- Less work in the tray: the hidden status window is no longer refreshed every 5 seconds.
+
 ## [1.0.0] - 2026-12-02
 
 First stable release: the v0.2 features with a new Windows 11 style interface.
