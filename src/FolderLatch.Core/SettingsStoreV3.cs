@@ -1,0 +1,146 @@
+using System.Text;
+using System.Text.Json;
+
+namespace FolderLatch.Core;
+
+/// <summary>
+/// The lock v2 settings file <c>folderlatch2.settings.json</c> (schema 3; docs/LOCK-V2-DESIGN.md sections 4 and 7):
+/// the options and code hash as before, plus per folder the DPAPI-protected store id and the adoption status.
+/// <para>
+/// Same two locations as <see cref="SettingsStore"/> (next to the exe when writable, else %LOCALAPPDATA%\FolderLatch).
+/// On the first <see cref="Load"/> without a v3 file, the v0.1–v1.0 file <c>folderlatch.settings.json</c> in the same
+/// folder is read, written as v3 (every folder <see cref="FolderStatus.NotAdopted"/>) and then deleted. A new file name,
+/// because v1.0 would drop the unknown fields (store ids) if it ever saved this file; v1.0 finds no settings and fails
+/// safe (Setup; <c>--lock</c> exits with 2).
+/// </para>
+/// Saves are atomic (temp file flushed to disk, then moved over the old file), so a status written before a disk step
+/// survives a crash.
+/// </summary>
+public sealed class SettingsStoreV3
+{
+    public const string FileName = "folderlatch2.settings.json";
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
+    public SettingsStoreV3(string settingsPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
+        SettingsPath = Path.GetFullPath(settingsPath);
+    }
+
+    public string SettingsPath { get; }
+
+    public string SettingsDirectory => Path.GetDirectoryName(SettingsPath)!;
+
+    /// <summary>The v0.1–v1.0 file in the same folder (read once for migration, then deleted).</summary>
+    public string LegacySettingsPath => Path.Combine(SettingsDirectory, SettingsStore.FileName);
+
+    /// <summary>
+    /// Picks the settings folder like <see cref="SettingsStore.CreateDefault"/>: next to the exe if a v3 or a v1 file is
+    /// already there or that folder is writable, else <paramref name="localAppData"/>\FolderLatch.
+    /// </summary>
+    public static SettingsStoreV3 CreateDefault(string exeDirectory, string? localAppData = null)
+    {
+        var portable = Path.Combine(exeDirectory, FileName);
+        if (File.Exists(portable) || File.Exists(Path.Combine(exeDirectory, SettingsStore.FileName)) || SettingsStore.IsWritable(exeDirectory))
+        {
+            return new SettingsStoreV3(portable);
+        }
+
+        localAppData ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return new SettingsStoreV3(Path.Combine(localAppData, SettingsStore.AppDataFolderName, FileName));
+    }
+
+    /// <summary>
+    /// Returns the v3 settings; migrates the v0.1–v1.0 file if there is no v3 file yet; null if neither exists.
+    /// A v1 file left next to an existing v3 file (crash between writing v3 and deleting v1) is deleted, unless it is
+    /// newer than the v3 file (an older FolderLatch wrote it after a downgrade): then it is left alone and ignored.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A file exists but cannot be parsed, or it was written by a newer version.</exception>
+    public LatchSettings? Load()
+    {
+        if (File.Exists(SettingsPath))
+        {
+            var settings = Parse(SettingsPath);
+            if (settings.SchemaVersion > LatchSettings.V3SchemaVersion)
+            {
+                throw new InvalidDataException($"Settings file was written by a newer FolderLatch: {SettingsPath}");
+            }
+
+            settings.MigrateLegacy(LatchSettings.V3SchemaVersion);
+            DeleteLegacyIfNotNewer();
+            return settings;
+        }
+
+        if (!File.Exists(LegacySettingsPath))
+        {
+            return null;
+        }
+
+        // v0.1 / v0.2 / v1.0 file: read with the old rules (v0.1 FolderPath → Folders), then convert.
+        var legacy = new SettingsStore(LegacySettingsPath).Load() ?? throw new InvalidDataException("Settings file is empty.");
+        legacy.MigrateLegacy(LatchSettings.V3SchemaVersion);
+        foreach (var entry in legacy.Folders)
+        {
+            entry.Id = null;
+            entry.Status = FolderStatus.NotAdopted;
+        }
+
+        Save(legacy);
+        DeleteLegacy();
+        return legacy;
+    }
+
+    /// <summary>Writes the settings atomically as schema 3.</summary>
+    public void Save(LatchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        settings.SchemaVersion = LatchSettings.V3SchemaVersion;
+        Directory.CreateDirectory(SettingsDirectory);
+
+        var temp = SettingsPath + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(Utf8.GetBytes(JsonSerializer.Serialize(settings, JsonOptions)));
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(temp, SettingsPath, overwrite: true);
+    }
+
+    /// <summary>Deletes the settings (used when the last folder is removed), and a leftover v1 file. No error if missing.</summary>
+    public void Delete()
+    {
+        File.Delete(SettingsPath);
+        File.Delete(SettingsPath + ".tmp");
+        DeleteLegacy();
+    }
+
+    private static LatchSettings Parse(string path)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<LatchSettings>(File.ReadAllText(path), JsonOptions)
+                   ?? throw new InvalidDataException("Settings file is empty.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"Settings file is damaged: {path}", ex);
+        }
+    }
+
+    private void DeleteLegacyIfNotNewer()
+    {
+        if (File.Exists(LegacySettingsPath) && File.GetLastWriteTimeUtc(LegacySettingsPath) <= File.GetLastWriteTimeUtc(SettingsPath))
+        {
+            DeleteLegacy();
+        }
+    }
+
+    private void DeleteLegacy()
+    {
+        File.Delete(LegacySettingsPath);
+        File.Delete(LegacySettingsPath + ".tmp");
+    }
+}

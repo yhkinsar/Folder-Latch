@@ -9,8 +9,17 @@ public sealed class LatchSettings
     public const int DefaultAutoLockMinutes = 15;
     public const int MaxAutoLockMinutes = 24 * 60;
 
-    /// <summary>Settings file format. 1 = v0.1 (single <see cref="FolderPath"/>), 2 = v0.2+ (<see cref="Folders"/>).</summary>
+    /// <summary>
+    /// Format of <see cref="SettingsStore"/>'s file. 1 = v0.1 (single <see cref="FolderPath"/>), 2 = v0.2–v1.0
+    /// (<see cref="Folders"/>).
+    /// </summary>
     public const int CurrentSchemaVersion = 2;
+
+    /// <summary>
+    /// Format of <see cref="SettingsStoreV3"/>'s file (lock v2): entries also carry <see cref="FolderEntry.Id"/> (DPAPI) and
+    /// <see cref="FolderEntry.Status"/>.
+    /// </summary>
+    public const int V3SchemaVersion = 3;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -87,7 +96,10 @@ public sealed class LatchSettings
     /// Upgrades a v0.1 settings object in place: moves <see cref="FolderPath"/> into <see cref="Folders"/>.
     /// Returns true if anything changed.
     /// </summary>
-    public bool MigrateLegacy()
+    public bool MigrateLegacy() => MigrateLegacy(CurrentSchemaVersion);
+
+    /// <summary>As <see cref="MigrateLegacy()"/>, then sets <see cref="SchemaVersion"/> to <paramref name="targetSchemaVersion"/>.</summary>
+    internal bool MigrateLegacy(int targetSchemaVersion)
     {
         var changed = false;
         Folders ??= [];
@@ -109,9 +121,9 @@ public sealed class LatchSettings
             changed = true;
         }
 
-        if (SchemaVersion != CurrentSchemaVersion)
+        if (SchemaVersion != targetSchemaVersion)
         {
-            SchemaVersion = CurrentSchemaVersion;
+            SchemaVersion = targetSchemaVersion;
             changed = true;
         }
 
