@@ -28,16 +28,40 @@ internal sealed class TempFolder : IDisposable
     {
         try
         {
-            if (Directory.Exists(Private))
+            if (Directory.Exists(Private) && !File.GetAttributes(Private).HasFlag(FileAttributes.ReparsePoint))
             {
                 Latch.Unlock(Private);
             }
 
-            Directory.Delete(Root, recursive: true);
+            RemoveV2Denies(Root);
+            Directory.Delete(Root, recursive: true); // removes junctions as links, never through them
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             // Leave it for manual cleanup (see docs/RECOVERY.md) rather than hide the real test failure.
+        }
+    }
+
+    /// <summary>Removes every v2 deny (store, id folders, targets) below <paramref name="folder"/>, top-down.</summary>
+    internal static void RemoveV2Denies(string folder)
+    {
+        DenyAce.Set(folder, DenyAce.FolderMask, add: false);
+        foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*",
+                     new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true }))
+        {
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                continue;
+            }
+
+            if (entry.Attributes.HasFlag(FileAttributes.Directory))
+            {
+                RemoveV2Denies(entry.FullName);
+            }
+            else
+            {
+                DenyAce.Set(entry.FullName, DenyAce.FileMask, add: false);
+            }
         }
     }
 }
