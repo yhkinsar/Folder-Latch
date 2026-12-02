@@ -55,6 +55,14 @@ internal sealed class TrayContext : ApplicationContext
             }
         };
 
+        // A minimized window can be restored from the taskbar by anyone: hide the list like closing does.
+        _main.Resize += (_, _) =>
+        {
+            if (_main.WindowState == FormWindowState.Minimized)
+            {
+                HideList();
+            }
+        };
 
         // One-shot: give memory back to Windows a few seconds after the app becomes tray-only.
         _trimTimer = new System.Windows.Forms.Timer { Interval = 5000 };
