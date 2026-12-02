@@ -152,6 +152,8 @@ internal sealed class SettingsForm : Form
         _scroll.HorizontalScroll.Visible = false;
         _scroll.HorizontalScroll.Maximum = 0;
         _scroll.AutoScroll = true;
+        _scroll.Layout += (_, _) => CenterPage();
+        _scroll.ClientSizeChanged += (_, _) => CenterPage();
 
         var save = new ModernButton(_isSetup ? "Start" : "Save", ButtonKind.Primary)
         {
@@ -200,24 +202,39 @@ internal sealed class SettingsForm : Form
         FitToContent();
     }
 
-    /// <summary>As tall as the content, but at most 85 % of the screen (then the page scrolls).</summary>
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        BeginInvoke(FitToContent); // after WinForms has rescaled the controls
+    }
+
+    /// <summary>
+    /// As tall as the content, but at most 85 % of the screen (then the page scrolls). The window is always wide
+    /// enough for the page plus a vertical scrollbar, and <see cref="CenterPage"/> keeps the page centred in
+    /// whatever width the scrollbar leaves, so nothing is ever hidden behind it and the margins stay equal.
+    /// </summary>
     private void FitToContent()
     {
         var area = Screen.FromControl(this).WorkingArea;
         var content = _content.GetPreferredSize(Size.Empty);
         var fullHeight = content.Height + _footer.GetPreferredSize(Size.Empty).Height;
-        ClientSize = new Size(content.Width, Math.Min(fullHeight, (int)(area.Height * 0.85)));
-        PerformLayout();
-
-        // Widen by exactly the scrollbar only if the laid-out page is taller than the visible area, so the margin
-        // left of the cards always equals the margin right of them (sideways scrolling is switched off).
-        if (_content.Height > _scroll.ClientSize.Height)
-        {
-            ClientSize = new Size(content.Width + SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi), ClientSize.Height);
-        }
+        var scrollbar = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
+        ClientSize = new Size(content.Width + scrollbar, Math.Min(fullHeight, (int)(area.Height * 0.85)));
         if (Top + Height > area.Bottom)
         {
             Top = Math.Max(area.Top, area.Bottom - Height);
+        }
+
+        CenterPage();
+    }
+
+    /// <summary>Centres the page horizontally in the scroll area (runs on every layout of the scroll area).</summary>
+    private void CenterPage()
+    {
+        var left = Math.Max(0, (_scroll.ClientSize.Width - _content.Width) / 2);
+        if (_content.Left != left)
+        {
+            _content.Left = left;
         }
     }
 
