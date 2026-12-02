@@ -3,14 +3,19 @@ using FolderLatch.Core;
 namespace FolderLatch.App;
 
 /// <summary>
-/// Setup (first run) and Settings. Validates the folder with <see cref="PathGuard"/> and refuses to adopt a
-/// folder that is already latched, or to switch away from a folder that is still locked.
+/// Setup (first run) and Settings. Edits the folder list (Add… / Remove), the code and the options.
+/// Every added folder is checked with <see cref="PathGuard"/> and <see cref="FolderList"/>, and a folder that is
+/// already latched is never adopted. Removed folders are only unlocked by the caller after OK.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
     private readonly LatchSettings? _current;
     private readonly PathGuard _guard;
-    private readonly TextBox _folderBox;
+    private readonly bool _isSetup;
+    private readonly List<string> _folders;
+    private readonly List<string> _removed = [];
+    private readonly ListView _folderList;
+    private readonly Button _removeButton;
     private readonly TextBox _codeBox;
     private readonly TextBox _confirmBox;
     private readonly TextBox _nameBox;
@@ -23,24 +28,51 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _startWithWindows;
 
     /// <param name="current">Current settings, or null on first run / when the settings file was lost.</param>
+    /// <param name="startWithWindows">Initial state of the Start with Windows box.</param>
     /// <param name="activeHotkey">The shortcut this running app already holds (so it isn't reported as taken).</param>
     public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows, Hotkey? activeHotkey = null)
     {
         _current = current;
         _guard = guard;
         _activeHotkey = activeHotkey;
-        var isSetup = current is null || !current.IsConfigured;
+        _isSetup = current is null || !current.IsConfigured;
         var hasCode = current?.HasCode == true;
+        var defaults = current ?? new LatchSettings();
+        _folders = defaults.FolderPaths.ToList();
 
         Ui.ApplyDialogDefaults(this);
-        Text = isSetup ? "FolderLatch setup" : $"{current!.DisplayName} settings";
+        Text = _isSetup ? "FolderLatch setup" : $"{defaults.DisplayName} settings";
         Icon = LatchIcons.For(LatchState.Locked);
         ShowInTaskbar = true;
 
-        var defaults = current ?? new LatchSettings();
+        _folderList = new ListView
+        {
+            View = View.Details,
+            FullRowSelect = true,
+            MultiSelect = false,
+            HideSelection = false,
+            HeaderStyle = ColumnHeaderStyle.Nonclickable,
+            Size = new Size(380, 130),
+        };
+        _folderList.Columns.Add("Folder", 290);
+        _folderList.Columns.Add("State", 80);
+        _folderList.SelectedIndexChanged += (_, _) => _removeButton!.Enabled = _folderList.SelectedItems.Count > 0;
 
-        _folderBox = new TextBox { Width = 320, Text = defaults.FolderPath ?? string.Empty };
-        var browse = Ui.Button("&Browse…", (_, _) => BrowseFolder());
+        var add = Ui.Button("&Add…", (_, _) => AddFolder());
+        _removeButton = Ui.Button("&Remove", (_, _) => RemoveSelected());
+        _removeButton.Enabled = false;
+        var folderButtons = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            Margin = new Padding(0),
+        };
+        folderButtons.Controls.AddRange([add, _removeButton]);
+
+        var folderRow = Ui.ButtonRow(_folderList, folderButtons);
+        folderRow.Margin = new Padding(0);
 
         _codeBox = new TextBox { Width = 200, UseSystemPasswordChar = true };
         _confirmBox = new TextBox { Width = 200, UseSystemPasswordChar = true };
@@ -52,9 +84,9 @@ internal sealed class SettingsForm : Form
             Value = Math.Clamp(defaults.AutoLockMinutes, 0, LatchSettings.MaxAutoLockMinutes),
             Width = 80,
         };
-        _lockOnWindowsLock = Check("Lock when Windows is locked (Win+L)", defaults.LockOnWindowsLock);
-        _lockOnStart = Check("Lock when FolderLatch starts", defaults.LockOnStart);
-        _hotkey = Check("Lock shortcut (works in any app):", defaults.HotkeyEnabled);
+        _lockOnWindowsLock = Check("Lock all folders when Windows is locked (Win+L)", defaults.LockOnWindowsLock);
+        _lockOnStart = Check("Lock all folders when FolderLatch starts", defaults.LockOnStart);
+        _hotkey = Check("Lock-all shortcut (works in any app):", defaults.HotkeyEnabled);
         _hotkeyBox = new HotkeyBox { Value = defaults.GetLockHotkey(), Enabled = defaults.HotkeyEnabled };
         _hotkey.CheckedChanged += (_, _) => _hotkeyBox.Enabled = _hotkey.Checked;
         _startWithWindows = Check("Start with Windows (in the tray)", startWithWindows);
@@ -69,17 +101,15 @@ internal sealed class SettingsForm : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-        AddRow(grid, "&Folder:", Ui.ButtonRow(_folderBox, browse));
+        AddRow(grid, "&Folders:", folderRow);
+        AddHint(grid, $"Up to {FolderList.MaxFolders} folders. Removing a locked folder unlocks it first.");
         AddRow(grid, hasCode ? "&New code:" : "Unlock &code:", _codeBox);
         AddRow(grid, "Con&firm code:", _confirmBox);
-        var codeHint = Ui.Label(
+        AddHint(grid,
             (hasCode ? "Leave both empty to keep the current code. " : string.Empty) +
-            $"At least {UnlockCode.MinimumLength} characters. Don't reuse your Windows PIN.",
-            color: SystemColors.GrayText);
-        grid.Controls.Add(new Label { AutoSize = true });
-        grid.Controls.Add(codeHint);
+            $"One code for all folders, at least {UnlockCode.MinimumLength} characters. Don't reuse your Windows PIN.");
         AddRow(grid, "Tray &name:", _nameBox);
-        AddRow(grid, "&Auto-lock after:", Ui.ButtonRow(_autoLock, new Label
+        AddRow(grid, "Auto-loc&k after:", Ui.ButtonRow(_autoLock, new Label
         {
             Text = "minutes unlocked (0 = off)",
             AutoSize = true,
@@ -104,12 +134,12 @@ internal sealed class SettingsForm : Form
         cancel.DialogResult = DialogResult.Cancel;
 
         var layout = Ui.Column();
-        if (isSetup)
+        if (_isSetup)
         {
             layout.Controls.Add(Ui.Label(
-                "Choose the folder to latch and an unlock code. Locked, the folder is hidden and blocked " +
-                "for casual browsing. FolderLatch does not encrypt anything; see docs/RECOVERY.md to undo a " +
-                "lock without the app."));
+                "Add the folder to latch and choose an unlock code (you can add more folders later in Settings). " +
+                "Locked, a folder is hidden and blocked for casual browsing. FolderLatch does not encrypt " +
+                "anything; see docs/RECOVERY.md to undo a lock without the app."));
         }
 
         layout.Controls.Add(grid);
@@ -119,10 +149,17 @@ internal sealed class SettingsForm : Form
 
         AcceptButton = ok;
         CancelButton = cancel;
+        RefreshList();
     }
 
-    /// <summary>The new settings after OK (code already hashed).</summary>
+    /// <summary>The new settings after OK (code already hashed). May have no folders: see <see cref="RemovesEverything"/>.</summary>
     public LatchSettings? Result { get; private set; }
+
+    /// <summary>Folders from the old list that were removed; the caller unlocks them.</summary>
+    public IReadOnlyList<string> RemovedFolders => _removed;
+
+    /// <summary>True when the user removed every folder: the caller unlocks them and forgets all settings.</summary>
+    public bool RemovesEverything => Result is not null && Result.Folders.Count == 0;
 
     public bool StartWithWindows => _startWithWindows.Checked;
 
@@ -135,43 +172,164 @@ internal sealed class SettingsForm : Form
         {
             Text = label,
             AutoSize = true,
-            Anchor = AnchorStyles.Left,
+            Anchor = AnchorStyles.Left | AnchorStyles.Top,
             Margin = new Padding(3, 6, 6, 3),
         });
         control.Anchor = AnchorStyles.Left;
         grid.Controls.Add(control);
     }
 
-    private void BrowseFolder()
+    private static void AddHint(TableLayoutPanel grid, string text)
+    {
+        grid.Controls.Add(new Label { AutoSize = true });
+        grid.Controls.Add(Ui.Label(text, color: SystemColors.GrayText));
+    }
+
+    private bool WasInOriginalList(string path) =>
+        _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
+
+    private void RefreshList()
+    {
+        _folderList.BeginUpdate();
+        _folderList.Items.Clear();
+        foreach (var path in _folders)
+        {
+            var state = SafeState(path, missingIsLocked: false) switch
+            {
+                LatchState.Locked => "Locked",
+                LatchState.Unlocked => "Unlocked",
+                _ => "Not found",
+            };
+            _folderList.Items.Add(new ListViewItem([path, state]) { Tag = path });
+        }
+
+        _folderList.EndUpdate();
+        _removeButton.Enabled = false;
+    }
+
+    private void AddFolder()
     {
         using var dialog = new FolderBrowserDialog
         {
-            Description = "Choose the folder to latch",
+            Description = "Choose a folder to latch",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = true,
         };
-        if (Directory.Exists(_folderBox.Text))
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
         {
-            dialog.InitialDirectory = _folderBox.Text;
+            return;
         }
 
-        if (dialog.ShowDialog(this) == DialogResult.OK)
-        {
-            _folderBox.Text = dialog.SelectedPath;
-        }
-    }
-
-    private void TryAccept()
-    {
-        var error = Validate(out var folder);
+        var error = CheckNewFolder(dialog.SelectedPath, out var folder);
         if (error is not null)
         {
             Ui.ShowError(this, error);
             return;
         }
 
+        _folders.Add(folder);
+        _removed.RemoveAll(p => FolderList.IsSamePath(p, folder));
+        RefreshList();
+    }
+
+    private string? CheckNewFolder(string input, out string folder)
+    {
+        folder = string.Empty;
+        input = input.Trim().Trim('"');
+
+        var guardError = _guard.Check(input);
+        if (guardError is not null)
+        {
+            return guardError;
+        }
+
+        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input));
+        if (!Directory.Exists(folder))
+        {
+            return "That folder doesn't exist. Create it first, or choose another one.";
+        }
+
+        var listError = FolderList.CheckCanAdd(folder, _folders);
+        if (listError is not null)
+        {
+            return listError;
+        }
+
+        // A folder this app already managed (removed and re-added in this dialog) is fine; any other latched
+        // folder is refused, so deleting the settings file can't be used to set a new code.
+        if (!WasInOriginalList(folder) && SafeState(folder, missingIsLocked: true) == LatchState.Locked)
+        {
+            return "This folder is already latched, and FolderLatch can't take over a latched folder " +
+                   "without its settings. Unlock it manually first (see docs/RECOVERY.md).";
+        }
+
+        return null;
+    }
+
+    private void RemoveSelected()
+    {
+        if (_folderList.SelectedItems.Count == 0 || _folderList.SelectedItems[0].Tag is not string path)
+        {
+            return;
+        }
+
+        var name = new FolderEntry(path).Name;
+        var state = SafeState(path, missingIsLocked: false);
+        var message = !WasInOriginalList(path)
+            ? $"Remove “{name}” from the list?"
+            : state switch
+            {
+                LatchState.Locked =>
+                    $"“{name}” is locked. When you click OK in Settings, it will be unlocked and removed from " +
+                    "FolderLatch, so it becomes a normal folder again.\n\nRemove it?",
+                LatchState.Missing =>
+                    $"“{name}” wasn't found (is the drive connected?). It will be removed from FolderLatch without " +
+                    "being unlocked. If it comes back still locked, unlock it manually (see docs/RECOVERY.md)." +
+                    "\n\nRemove it?",
+                _ => $"Remove “{name}” from FolderLatch? The folder itself isn't changed.",
+            };
+
+        if (MessageBox.Show(this, message, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _folders.RemoveAll(p => FolderList.IsSamePath(p, path));
+        if (WasInOriginalList(path))
+        {
+            _removed.Add(path);
+        }
+
+        RefreshList();
+    }
+
+    private void TryAccept()
+    {
+        var error = ValidateInput();
+        if (error is not null)
+        {
+            Ui.ShowError(this, error);
+            return;
+        }
+
+        if (!_isSetup && _folders.Count == 0)
+        {
+            var confirm = MessageBox.Show(this,
+                "You removed every folder. When you continue, FolderLatch unlocks them, forgets all its " +
+                "settings (including your code), turns off Start with Windows and closes.\n\nContinue?",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (confirm != DialogResult.Yes)
+            {
+                return;
+            }
+        }
+
         var result = _current?.Clone() ?? new LatchSettings();
-        result.FolderPath = folder;
+        result.Folders = _folders.Select(p => new FolderEntry(p)).ToList();
+        result.FolderPath = null;
+        result.SchemaVersion = LatchSettings.CurrentSchemaVersion;
         result.TrayName = string.IsNullOrWhiteSpace(_nameBox.Text) ? LatchSettings.DefaultTrayName : _nameBox.Text.Trim();
         result.AutoLockMinutes = (int)_autoLock.Value;
         result.LockOnWindowsLock = _lockOnWindowsLock.Checked;
@@ -197,40 +355,16 @@ internal sealed class SettingsForm : Form
         Close();
     }
 
-    private string? Validate(out string folder)
+    private string? ValidateInput()
     {
-        folder = string.Empty;
-        var input = _folderBox.Text.Trim().Trim('"');
-
-        var guardError = _guard.Check(input);
-        if (guardError is not null)
+        if (_isSetup && _folders.Count == 0)
         {
-            return guardError;
+            return "Add the folder you want to latch.";
         }
 
-        folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(input));
-        if (!Directory.Exists(folder))
+        if (_folders.Count == 0)
         {
-            return "That folder doesn't exist. Create it first, or choose another one.";
-        }
-
-        var currentFolder = _current?.IsConfigured == true ? _current.FolderPath : null;
-        var switching = currentFolder is null
-            || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentFolder)), folder,
-                StringComparison.OrdinalIgnoreCase);
-
-        if (switching)
-        {
-            if (currentFolder is not null && SafeState(currentFolder) == LatchState.Locked)
-            {
-                return "The current folder is locked. Unlock it before switching to another folder.";
-            }
-
-            if (SafeState(folder) == LatchState.Locked)
-            {
-                return "This folder is already latched, and FolderLatch can't take over a latched folder " +
-                       "without its settings. Unlock it manually first (see docs/RECOVERY.md).";
-            }
+            return null; // removing everything: no code or shortcut checks needed
         }
 
         var needsCode = _current?.HasCode != true;
@@ -256,7 +390,10 @@ internal sealed class SettingsForm : Form
         return null;
     }
 
-    private static LatchState SafeState(string path)
+    /// <param name="missingIsLocked">
+    /// True when adopting a folder: an unreadable ACL counts as latched so it is never adopted by accident.
+    /// </param>
+    private static LatchState SafeState(string path, bool missingIsLocked)
     {
         try
         {
@@ -264,8 +401,7 @@ internal sealed class SettingsForm : Form
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            // Can't read the ACL: treat as latched so it is never adopted by accident.
-            return LatchState.Locked;
+            return missingIsLocked ? LatchState.Locked : LatchState.Missing;
         }
     }
 }

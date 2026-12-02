@@ -5,8 +5,8 @@ namespace FolderLatch.App;
 internal static class Program
 {
     /// <summary>
-    /// Arguments: (none) tray + window · --tray tray only · --lock lock the configured folder and exit.
-    /// Exit codes for --lock: 0 locked, 1 error, 2 not configured.
+    /// Arguments: (none) tray + window · --tray tray only · --lock lock all configured folders and exit.
+    /// Exit codes for --lock: 0 all locked (missing folders skipped), 1 error, 2 not configured.
     /// </summary>
     [STAThread]
     private static int Main(string[] args)
@@ -64,14 +64,26 @@ internal static class Program
                 return 2;
             }
 
-            Latch.Lock(settings.FolderPath!);
-            ShellNotify.FolderChanged(settings.FolderPath!);
-            return 0;
+            var results = FolderList.LockAll(settings.FolderPaths);
+            foreach (var r in results.Where(r => r.Succeeded))
+            {
+                ShellNotify.FolderChanged(r.Path);
+            }
+
+            var failed = results.Count(r => r.Error is not null);
+            if (failed == 0)
+            {
+                return 0;
+            }
+
+            // No folder names: anyone can run --lock.
+            MessageBox.Show($"Could not lock {failed} folder(s). Close programs using them or check the drive.",
+                "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
-                                       or InvalidOperationException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            MessageBox.Show($"Could not lock the folder.\n\n{ex.Message}", "FolderLatch",
+            MessageBox.Show($"Could not read the settings.\n\n{ex.Message}", "FolderLatch",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
@@ -98,7 +110,9 @@ internal static class Program
 
     private static LatchSettings? RunSetup(SettingsStore store, LatchSettings? existing)
     {
-        using var form = new SettingsForm(existing, AppPaths.CreatePathGuard(store), startWithWindows: StartupRegistration.IsEnabled());
+        // Start with Windows is ticked by default in first-run Setup: the tray icon is a reminder that
+        // folders are latched, and auto-lock and the shortcut only work while the app runs.
+        using var form = new SettingsForm(existing, AppPaths.CreatePathGuard(store), startWithWindows: true);
         if (form.ShowDialog() != DialogResult.OK || form.Result is null)
         {
             return null;
