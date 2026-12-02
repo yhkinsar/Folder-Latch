@@ -49,7 +49,7 @@ internal static partial class Scenarios
         // The Windows 11 tray's UI Automation name keeps the previous tooltip as a first line ("FolderLatch (unlocked)" +
         // newline + "FolderLatch (locked)"); the current tooltip is the last line. The hover tooltip is checked by hand.
         Check(sc, "tray tooltip after locking (current = last line of the UIA name)", "'FolderLatch (locked)', no names",
-            LastLine(lockedName) == "FolderLatch (locked)" && Leaks([lockedName]).Count == 0, lockedName.ReplaceLineEndings(" / "), detail);
+            LastLine(lockedName) == "FolderLatch (locked)" && Leaks([lockedName]).Count == 0, lockedName.ReplaceLineEndings(" / "), detail + "; chars between: " + string.Join(" ", lockedName.Where(c => c < 32 || c > 126).Select(c => ((int)c).ToString("X4"))));
         CloseOverflow();
 
         // Tray menu: right-click the icon, read the items, Exit
@@ -165,7 +165,9 @@ internal static partial class Scenarios
         return null;
     }
 
-    private static string LastLine(string s) => s.ReplaceLineEndings("\n").Split('\n').Last().Trim();
+    /// <summary>The current tooltip: the text from the last "FolderLatch (" on (the shell joins the previous one in front).</summary>
+    private static string LastLine(string s) =>
+        s.LastIndexOf("FolderLatch (", StringComparison.Ordinal) is var i and >= 0 ? s[i..].Trim() : s.Trim();
 
     private static void CloseOverflow() => SendChord([0x1B]); // Esc
 

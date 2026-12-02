@@ -61,7 +61,9 @@ internal static partial class Scenarios
         }
 
         WriteSamples(Path.Combine(OutDir, "functest-idle-locked.csv"), samples, $"FolderLatch v2 Debug test copy, all 3 folders locked, window closed, {idleMinutes} min");
-        var f0 = samples[0];
+        // Steady state: from the 60 s sample (the first seconds after closing the window are the memory trim and thread-pool
+        // threads retiring; run 'final' showed 47 ms CPU there and 15 ms in the 9.5 min after).
+        var f0 = samples.Count > 3 ? samples[2] : samples[0];
         var fl = samples[^1];
         var cpu = fl.CpuMs - f0.CpuMs;
         var cs = Switches(f0, fl);
