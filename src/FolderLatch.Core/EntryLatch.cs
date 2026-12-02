@@ -93,10 +93,16 @@ public static class EntryLatch
             }
 
             // Not moved into the store yet (v1 entry, or an adoption cut off before the rename): the old lock. An adopted
-            // entry whose storage is not there (drive missing, or the id can't be read while hidden) is left alone.
-            results.Add(entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending
-                ? LockOld(entry.Path)
-                : new LockResult(entry.Path, GetState(entry), null));
+            // entry whose storage is not there (drive missing, or the id can't be read while hidden) is left alone; one put
+            // back by hand (NotAdopted) is reported as not locked: only the app can set it up again (it writes settings).
+            if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending)
+            {
+                results.Add(LockOld(entry.Path));
+                continue;
+            }
+
+            var state = GetState(entry);
+            results.Add(new LockResult(entry.Path, state, state == LatchState.NotAdopted ? JunctionLatch.NotAdoptedMessage : null));
         }
 
         if (v2.Count > 0)
@@ -134,9 +140,14 @@ public static class EntryLatch
 
     /// <summary>
     /// Removes the folder from FolderLatch on disk: an adopted folder is released (moved back, <see cref="JunctionLatch.Release(AdoptedFolder)"/>);
-    /// a folder still at its path loses a v0.1–v1.0 lock (<see cref="Latch.Unlock"/>). Missing folders are left alone.
+    /// an adopted folder put back by hand (<see cref="LatchState.NotAdopted"/>) only loses FolderLatch's own leftovers
+    /// (record, origin file, empty id folder, store if empty, any FolderLatch deny on it or on files in it); a folder still
+    /// at its path loses a v0.1–v1.0 lock (<see cref="Latch.Unlock"/>). Missing folders are left alone.
     /// </summary>
-    /// <exception cref="IOException">Busy, something inside is open (nothing changed), or a conflict at the path.</exception>
+    /// <exception cref="IOException">
+    /// Busy, something inside is open (nothing changed), or a conflict at the path (also a folder put back while its storage
+    /// still holds files: nothing is deleted).
+    /// </exception>
     /// <exception cref="InvalidOperationException">Migrating, or the storage id can't be read while the folder is hidden.</exception>
     public static void Release(FolderEntry entry)
     {
@@ -155,10 +166,10 @@ public static class EntryLatch
 
         if (state == LatchState.Conflict)
         {
-            throw new IOException("Something else is now at this path. Move or rename it, then try again.");
+            throw new IOException(ConflictReleaseMessage);
         }
 
-        if (FolderMigration.ResolveFolder(entry) is { } folder && Directory.Exists(folder.IdFolder))
+        if (FolderMigration.ResolveFolder(entry) is { } folder && (state == LatchState.NotAdopted || Directory.Exists(folder.IdFolder)))
         {
             JunctionLatch.Release(folder);
             return;
@@ -175,6 +186,11 @@ public static class EntryLatch
             Latch.Unlock(entry.Path);
         }
     }
+
+    /// <summary>Remove refused for a <see cref="LatchState.Conflict"/> (also a partly put back folder).</summary>
+    public const string ConflictReleaseMessage =
+        "Something else is now at this path while FolderLatch's storage still holds this folder. Move or rename it, then try " +
+        "again. If you were putting the folder back by hand, finish that first (docs/RECOVERY.md).";
 
     private static LockResult LockOld(string path)
     {

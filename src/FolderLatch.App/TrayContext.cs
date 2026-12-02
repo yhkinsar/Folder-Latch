@@ -364,7 +364,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _tray.Text = tooltip;
         _tray.Icon = LatchIcons.ForTray(_overall);
-        _lockAllItem.Enabled = _overall == LatchState.Unlocked;
+        _lockAllItem.Enabled = _overall is not (LatchState.Locked or LatchState.Missing);
 
         if (window || _main.Visible)
         {
@@ -450,6 +450,7 @@ internal sealed class TrayContext : ApplicationContext
                     : "Unlocked",
                 LatchState.Missing => "Not found. Is the drive connected?",
                 LatchState.Conflict => "Something else is now at this path. Move or rename it, then lock again.",
+                LatchState.NotAdopted => "A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.",
                 _ => "Needs attention. Lock all to repair it.",
             };
             warning = EntryLatch.NeedsAttention(state);
@@ -467,7 +468,7 @@ internal sealed class TrayContext : ApplicationContext
             status,
             warning,
             CanOpen: state == LatchState.Unlocked && !updating,
-            CanLock: state == LatchState.Unlocked && !updating,
+            CanLock: state is LatchState.Unlocked or LatchState.NotAdopted && !updating,
             CanUnlock: state == LatchState.Locked,
             Enabled: busy is null && !waiting);
     }

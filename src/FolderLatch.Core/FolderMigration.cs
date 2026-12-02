@@ -200,10 +200,37 @@ public static class FolderMigration
         var state = JunctionLatch.GetState(folder);
         return state switch
         {
+            // An adopted folder put back by hand (docs/RECOVERY.md 2.3 A) is not locked and not set up: "needs attention".
+            LatchState.NotAdopted when entry.EffectiveStatus == FolderStatus.Adopted => LatchState.NotAdopted,
             LatchState.NotAdopted => OldState(entry.Path),
             LatchState.NeedsRepair when entry.EffectiveStatus == FolderStatus.Migrating && !Path.Exists(entry.Path) => LatchState.Locked,
             _ => state,
         };
+    }
+
+    /// <summary>
+    /// For an <see cref="FolderStatus.Adopted"/> entry whose folder was put back by hand (state <see cref="LatchState.NotAdopted"/>):
+    /// cleans up FolderLatch's own leftovers (<see cref="JunctionLatch.Release(AdoptedFolder)"/>, which never moves or deletes
+    /// the user's files) and saves the entry as <see cref="FolderStatus.NotAdopted"/>, so <see cref="Convert(LatchSettings, FolderEntry, SettingsStoreV3)"/>
+    /// adopts it again. The app does this when the owner locks or unlocks such a folder. False (nothing changed) for any
+    /// other entry. Idempotent: a crash before the save only repeats the clean-up.
+    /// </summary>
+    /// <exception cref="IOException">A deny could not be lifted, or the storage still holds files (nothing deleted).</exception>
+    public static bool ResetPutBack(LatchSettings settings, FolderEntry entry, SettingsStoreV3 store)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(store);
+        if (entry.EffectiveStatus != FolderStatus.Adopted || GetState(entry) != LatchState.NotAdopted
+            || ResolveFolder(entry) is not { } folder)
+        {
+            return false;
+        }
+
+        JunctionLatch.Release(folder);
+        entry.Status = FolderStatus.NotAdopted;
+        store.Save(settings);
+        return true;
     }
 
     /// <summary>True if any entry still needs <see cref="Convert(LatchSettings, FolderEntry, SettingsStoreV3)"/> or <see cref="CompleteMigration"/>.</summary>

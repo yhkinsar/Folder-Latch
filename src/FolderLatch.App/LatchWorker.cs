@@ -282,6 +282,11 @@ internal sealed class LatchWorker : IDisposable
         var failures = 0;
         foreach (var entry in _settings.Folders.ToList())
         {
+            if (lockOnStart)
+            {
+                ResetIfPutBack(entry); // "lock on start" is the owner's request to lock: set up again, like Lock all
+            }
+
             if (entry.EffectiveStatus == FolderStatus.Adopted
                 || (entry.EffectiveStatus == FolderStatus.Migrating && IdFolderExists(entry)))
             {
@@ -310,11 +315,17 @@ internal sealed class LatchWorker : IDisposable
     }
 
     /// <summary>
-    /// Locks entries. A folder that is still at its path and unlocked (conversion failed earlier) is converted first, so it
-    /// gets the fast v2 lock; if that fails it gets the old lock (fails closed).
+    /// Locks entries. A folder that is still at its path and unlocked (conversion failed earlier, or an adopted folder put
+    /// back by hand, reset first) is converted first, so it gets the fast v2 lock; if that fails it gets the old lock
+    /// (fails closed).
     /// </summary>
     private IReadOnlyList<LockResult> LockConverting(IReadOnlyList<FolderEntry> entries)
     {
+        foreach (var entry in entries)
+        {
+            ResetIfPutBack(entry);
+        }
+
         var convert = entries.Where(e => e.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending
                                          && !IdFolderExists(e) && OldStateIsUnlocked(e.Path)).ToList();
         var results = LockEntries(entries.Except(convert), _scanner, _stop.Token).ToList();
@@ -325,6 +336,36 @@ internal sealed class LatchWorker : IDisposable
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// An adopted folder put back by hand (docs/RECOVERY.md 2.3 A; state NotAdopted): cleans up FolderLatch's leftovers and
+    /// marks the entry NotAdopted, so the caller adopts it again (<see cref="TryConvert"/>). Only when the owner locks or
+    /// unlocks; a failure is noted and the folder keeps showing "needs attention".
+    /// </summary>
+    private void ResetIfPutBack(FolderEntry entry)
+    {
+        if (entry.EffectiveStatus != FolderStatus.Adopted || EntryLatch.GetState(entry) != LatchState.NotAdopted)
+        {
+            return;
+        }
+
+        using var gate = StoreGate.TryEnter([entry.Path], EntryLatch.UnlockWait);
+        if (gate is null)
+        {
+            _notes[entry.Path] = EntryLatch.BusyMessage;
+            return;
+        }
+
+        try
+        {
+            FolderMigration.ResetPutBack(_settings, entry, _store);
+            _notes.Remove(entry.Path);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            _notes[entry.Path] = ex.Message;
+        }
     }
 
     /// <summary>Adopts an entry that is not adopted yet (saves its status and id first). False if that failed (noted).</summary>
@@ -371,6 +412,7 @@ internal sealed class LatchWorker : IDisposable
             return;
         }
 
+        ResetIfPutBack(entry);
         if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending && !IdFolderExists(entry) && !TryConvert(entry))
         {
             // Not converted (e.g. something inside is open): unlock it the old way, as v1.0 did, rather than not at all.

@@ -24,6 +24,10 @@ public enum LatchState
     /// <summary>v2: something that is not our junction (a real folder, a file, a junction elsewhere) is at the old path.</summary>
     Conflict,
 
-    /// <summary>v2: the old path is a real folder and no id folder exists (a v1 entry, or an adoption that never ran).</summary>
+    /// <summary>
+    /// v2: the old path is a real folder and the id folder is absent or empty (a v1 entry, an adoption that never ran, or
+    /// an adopted folder put back by hand, docs/RECOVERY.md 2.3 A). <see cref="FolderMigration.GetState"/> reports it only
+    /// for an Adopted entry put back by hand ("needs attention"); other entries read with the old rules.
+    /// </summary>
     NotAdopted,
 }

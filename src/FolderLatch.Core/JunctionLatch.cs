@@ -327,9 +327,7 @@ public static class JunctionLatch
         var state = GetState(folder);
         if (state == LatchState.NotAdopted)
         {
-            TryDelete(folder.RecordPath); // an adoption that stopped before the rename, or a release after its move
-            TryDelete(folder.OriginPath);
-            TryRemoveStoreIfEmpty(folder.Store);
+            ForgetPutBack(folder); // put back by hand, an adoption that stopped before the rename, or a release after its move
             return;
         }
 
@@ -362,6 +360,55 @@ public static class JunctionLatch
         TryRemoveStoreIfEmpty(folder.Store);
     }
 
+    /// <summary>
+    /// Release of a <see cref="LatchState.NotAdopted"/> folder: the real folder is at its path and the id folder is absent
+    /// or empty (put back by hand, docs/RECOVERY.md 2.3 A; or an adoption cut off before the rename). Cleans up only what is
+    /// FolderLatch's own and never moves or deletes the user's files: lifts each recorded target deny that still applies to
+    /// a file now under the folder (opened by file ID, final path checked to be inside the folder), removes the id-folder
+    /// deny if it came back with the folder, deletes an EMPTY leftover id folder (non-recursive), then the record, the
+    /// origin file and the store if it is empty. Idempotent.
+    /// </summary>
+    /// <exception cref="IOException">A target deny could not be lifted, or the id folder is not empty (nothing deleted).</exception>
+    private static void ForgetPutBack(AdoptedFolder folder)
+    {
+        if (DenyRecord.Read(folder.RecordPath) is { Targets.Count: > 0 } record)
+        {
+            var report = new LatchReport();
+            using (var hint = FileIds.OpenForMetadata(folder.Path))
+            {
+                var root = FileIds.GetFinalPath(hint);
+                foreach (var target in record.Targets)
+                {
+                    ApplyDeny(hint, root, target, add: false, report, step: null, stepPrefix: string.Empty);
+                }
+            }
+
+            if (report.Errors > 0)
+            {
+                throw new IOException($"{report.Errors} file(s) in this folder could not be unblocked. Try again.");
+            }
+        }
+
+        DenyAce.Set(folder.Path, DenyAce.FolderMask, add: false); // the id-folder deny, if it was moved back with the folder
+        if (Directory.Exists(folder.IdFolder))
+        {
+            DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: false);
+            try
+            {
+                Directory.Delete(folder.IdFolder); // non-recursive: only an empty folder goes
+            }
+            catch (IOException ex)
+            {
+                DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
+                throw new IOException(PartlyPutBackMessage, ex);
+            }
+        }
+
+        TryDelete(folder.RecordPath);
+        TryDelete(folder.OriginPath);
+        TryRemoveStoreIfEmpty(folder.Store);
+    }
+
     // ---------------------------------------------------------------- state
 
     /// <summary>The only place that decides a v2 folder's state. Reads disk only (docs/LOCK-V2-DESIGN.md section 3).</summary>
@@ -382,7 +429,9 @@ public static class JunctionLatch
 
         if (at is AtOldPath.RealFolder or AtOldPath.Other)
         {
-            return LatchState.Conflict;
+            // A real folder at the path and an EMPTY id folder: put back by hand by moving the contents (RECOVERY 2.3 A).
+            // Any content left in the id folder (or an unlistable one) is a conflict: never decided for the owner.
+            return at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder) ? LatchState.NotAdopted : LatchState.Conflict;
         }
 
         var idDeny = DenyAce.Has(folder.IdFolder, DenyAce.FolderMask);
@@ -777,7 +826,15 @@ public static class JunctionLatch
     // ---------------------------------------------------------------- helpers
 
     private const string ConflictMessage = "Something else is now at this path. Move or rename it, then try again.";
-    private const string NotAdoptedMessage = "This folder is not set up for this version of FolderLatch.";
+    /// <summary>Lock of a <see cref="LatchState.NotAdopted"/> folder (e.g. put back by hand, docs/RECOVERY.md 2.3 A).</summary>
+    public const string NotAdoptedMessage =
+        "This folder is a normal folder again (not in FolderLatch's storage), so it is not locked. Lock all in FolderLatch " +
+        "sets it up again, or remove it in Settings.";
+
+    /// <summary>Release refused: the folder is back at its path but its storage folder still holds something.</summary>
+    public const string PartlyPutBackMessage =
+        "FolderLatch's storage still holds files of this folder, so nothing was changed. Finish putting them back by hand " +
+        "(docs/RECOVERY.md), then try again.";
     private const string OpenInsideMessage = "Close programs and File Explorer windows using this folder, then try again.";
     private const string ScanFailedMessage = "The folder is hidden, but looking for shortcuts to it failed; locking again retries.";
     private const string ScanIncompleteMessage =
@@ -865,6 +922,19 @@ public static class JunctionLatch
         catch (Exception ex) when (IsFileSystemError(ex))
         {
             // An empty store left behind is harmless.
+        }
+    }
+
+    /// <summary>True if the folder exists and can be listed and holds nothing. Unreadable counts as not empty.</summary>
+    private static bool IsEmptyFolder(string path)
+    {
+        try
+        {
+            return !Directory.EnumerateFileSystemEntries(path).Any();
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
         }
     }
 

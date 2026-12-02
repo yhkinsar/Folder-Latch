@@ -383,7 +383,9 @@ internal sealed class SettingsForm : Form
 
         if (known && state == LatchState.Conflict)
         {
-            Ui.ShowError(this, $"Something else is now at the path of “{name}”. Move or rename it, then try again.");
+            Ui.ShowError(this, $"Something else is now at the path of “{name}” while FolderLatch's storage still holds this " +
+                               "folder. Move or rename it, then try again. If you were putting the folder back by hand, " +
+                               "finish that first (docs/RECOVERY.md).");
             return;
         }
 
@@ -398,6 +400,9 @@ internal sealed class SettingsForm : Form
                 LatchState.Locked =>
                     $"“{name}” is locked. When you save, it will be unlocked and put back as a normal folder." +
                     "\n\nRemove it?",
+                LatchState.NotAdopted =>
+                    $"“{name}” is already a normal folder again. When you save, FolderLatch forgets it and removes only its " +
+                    "own leftovers; your files are not changed.\n\nRemove it?",
                 _ => $"When you save, “{name}” will be put back as a normal folder. Close programs and File Explorer " +
                      "windows using it first.\n\nRemove it?",
             };

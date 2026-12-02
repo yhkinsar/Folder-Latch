@@ -117,7 +117,7 @@ internal sealed class MainForm : Form
         _header.Visible = !revealed;
         _unlockButton.Visible = !revealed;
         _listCard.Visible = revealed;
-        _lockAllButton.Enabled = overall == LatchState.Unlocked;
+        _lockAllButton.Enabled = overall is not (LatchState.Locked or LatchState.Missing); // also "needs attention": Lock all repairs or reports
 
         if (revealed)
         {
