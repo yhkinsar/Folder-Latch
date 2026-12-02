@@ -238,6 +238,7 @@ Start: `Reset-TestEnv.ps1`, Setup with the 3 folders, app running, all unlocked.
 | F24 | Remove **every** folder. Continue. | Message: "You removed every folder. ... forgets all settings ... turns off Start with Windows and closes." After OK all folders are normal and visible. The settings file is deleted. The app closes. The Run entry is gone. | Partly | |
 | F25 | Start the exe again. | Setup runs. | Yes | |
 | F26 | Settings window: tab through all fields; the page only scrolls up and down, not sideways. Margins left and right look equal. | OK | No | |
+| F27 | Note the time of `E:\FolderLatch-Test\app-v2\folderlatch2.settings.json` (`(Get-Item ...).LastWriteTime`). Open Settings, change nothing, Save. Check the time again. | Unchanged: Save without a change writes nothing (fixed after the functional test). | Yes | |
 
 ---
 
