@@ -152,7 +152,14 @@ public static class FolderMigration
         JunctionLatch.Lock(folder, scanner, step, cancellationToken); // targets get explicit denies before the old ones go
         step?.Invoke("M2:targets");
         cancellationToken.ThrowIfCancellationRequested();
-        var (objects, errors) = JunctionLatch.RemoveOldLock(folder, keepHidden: true, onProgress, step, cancellationToken);
+
+        // Folder targets deny List, and the walk must list them: lift their deny for the walk (file targets keep theirs) and
+        // put it back afterwards. A cut in between is repaired by the next run's lock, which re-applies every recorded deny.
+        var errors = (long)JunctionLatch.SetFolderTargetDenies(folder, add: false);
+        step?.Invoke("M2:open");
+        var (objects, walkErrors) = JunctionLatch.RemoveOldLock(folder, keepHidden: true, onProgress, step, cancellationToken);
+        errors += walkErrors + JunctionLatch.SetFolderTargetDenies(folder, add: true);
+        step?.Invoke("M2:folders");
         if (errors > 0)
         {
             throw new IOException($"{errors} item(s) inside could not be updated; FolderLatch tries again at the next start.");

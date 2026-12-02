@@ -215,6 +215,27 @@ public sealed class FolderMigrationTests : IDisposable
         AssertUnlocksCleanly(folder);
     }
 
+    [Fact]
+    public void V1LockedFolder_WithAFolderShortcutTarget_MigrationCompletes()
+    {
+        // Regression (functional test 2026-12-02): a shortcut to a SUBFOLDER (Recent, Quick Access) gets the v2 folder deny
+        // (ReadData = List) before the walk; the forced-propagation walk must list that subfolder to reach the files below.
+        var (settings, entry) = V1Settings();
+        TestShellLinks.Create(Path.Combine(_links, "sub.lnk"), Path.Combine(Private, "sub")); // made while unlocked
+        TestShellLinks.Create(Path.Combine(_links, "b.lnk"), Path.Combine(Private, "sub", "b.txt"));
+        Latch.Lock(Private);
+        Assert.Equal(FolderStatus.Migrating, FolderMigration.Convert(settings, entry, _store));
+
+        FolderMigration.CompleteMigration(settings, entry, _store, Scanner());
+
+        Assert.Equal(FolderStatus.Adopted, Reload().Entry.Status);
+        var folder = entry.ToAdoptedFolder()!;
+        Assert.Equal(LatchState.Locked, JunctionLatch.GetState(folder));
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(Path.Combine(folder.IdFolder, "sub"))); // still denied
+        Assert.Equal("d", File.ReadAllText(Path.Combine(folder.IdFolder, "sub", "deep", "d.txt"))); // old inherited deny gone below it
+        AssertUnlocksCleanly(folder);
+    }
+
     [Theory]
     [InlineData("C:saved")]
     [InlineData("M1:origin")]
@@ -251,12 +272,15 @@ public sealed class FolderMigrationTests : IDisposable
     [InlineData("L4")]
     [InlineData("L6")]
     [InlineData("M2:targets")]
+    [InlineData("M2:open")]
     [InlineData("M2:reset")]
     [InlineData("M2:deny")]
+    [InlineData("M2:folders")]
     public void V1LockedMigration_CutInM2_Resumes(string cut)
     {
         var (settings, entry) = V1Settings();
         TestShellLinks.Create(Path.Combine(_links, "b.lnk"), Path.Combine(Private, "sub", "b.txt"));
+        TestShellLinks.Create(Path.Combine(_links, "dir.lnk"), Path.Combine(Private, "dir")); // a folder target too
         Latch.Lock(Private);
         if (cut == "M1:deny")
         {
@@ -285,6 +309,7 @@ public sealed class FolderMigrationTests : IDisposable
         var folder = saved.ToAdoptedFolder()!;
         Assert.Equal(LatchState.Locked, JunctionLatch.GetState(folder));
         Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(Path.Combine(folder.IdFolder, "sub", "b.txt")));
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(Path.Combine(folder.IdFolder, "dir"))); // folder target denied again
         AssertUnlocksCleanly(folder);
     }
 

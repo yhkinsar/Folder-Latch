@@ -201,6 +201,32 @@ public static class JunctionLatch
     }
 
     /// <summary>
+    /// Adds or removes the deny of the recorded FOLDER targets only (shortcuts to subfolders), opened by file ID with the
+    /// usual inside-the-id-folder check; file targets are left as they are. Migration M2 lifts them for the walk: a folder
+    /// target denies List, and the forced-propagation walk must list it to reach the objects below (they would keep the
+    /// stale v1 deny and M2 would fail on every run).
+    /// </summary>
+    /// <returns>Targets that could not be changed.</returns>
+    internal static int SetFolderTargetDenies(AdoptedFolder folder, bool add)
+    {
+        var folders = (DenyRecord.Read(folder.RecordPath)?.Targets ?? []).Where(t => t.IsDirectory).ToList();
+        if (folders.Count == 0)
+        {
+            return 0;
+        }
+
+        var report = new LatchReport();
+        using var hint = FileIds.OpenForMetadata(folder.IdFolder);
+        var root = FileIds.GetFinalPath(hint);
+        foreach (var target in folders)
+        {
+            ApplyDeny(hint, root, target, add, report, step: null, stepPrefix: string.Empty);
+        }
+
+        return report.Errors;
+    }
+
+    /// <summary>
     /// Migration step M2 core: removes a v0.1–v1.0 lock from the id folder with forced propagation (the only tree walk;
     /// minutes for very big folders), then puts the v2 id-folder deny back if <paramref name="keepHidden"/>. While it runs
     /// the id folder has no deny (the walk must list it); the old path is absent and the store unlistable, so only someone

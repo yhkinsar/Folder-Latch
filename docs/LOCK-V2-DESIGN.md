@@ -646,6 +646,19 @@ duplicate `CreateFile`, `OpenFileById`, `GetFinalPathNameByHandle`, volume or dr
   must not auto-repair a folder whose record says `scan incomplete` in a loop (repair only on the next lock event);
   `LatchedElsewhere.Check` + `JunctionLatch.CheckAdoptable` in Setup/Settings; `JunctionLatch.Release` on Remove.
 
+## Implementation notes (automated functional test, 2026-12-02)
+
+Fixes from the automated functional test of the real exe (`tools/functest`, results in
+`docs/benchmarks/2026-12-02/functional-test.md`):
+
+- **M2 with a folder shortcut target:** M2 denies the shortcut targets before the walk; a target that is a FOLDER (a
+  Recent or Quick Access entry for a subfolder) denies List, so `TreeResetNamedSecurityInfo` could not list it and M2 failed
+  on every run ("n item(s) inside could not be updated"); the folder could then never be unlocked from the app. M2 now
+  lifts the deny of recorded folder targets for the walk (`JunctionLatch.SetFolderTargetDenies`) and puts it back after
+  (new cut points `M2:open`, `M2:folders`); file targets keep their deny throughout. During the walk a folder target can be
+  listed by its exact store path, the same exposure as the id folder itself (note above). A cut in between is repaired by
+  the next run's lock, which re-applies every recorded deny.
+
 ---
 
 ## Appendix A — changes DESIGN.md will need
