@@ -51,13 +51,24 @@ public sealed class SettingsStore
         try
         {
             var json = File.ReadAllText(SettingsPath);
-            return JsonSerializer.Deserialize<LatchSettings>(json, JsonOptions)
+            var settings = JsonSerializer.Deserialize<LatchSettings>(json, JsonOptions)
                 ?? throw new InvalidDataException("Settings file is empty.");
+
+            // v0.1 files have a single FolderPath; it becomes the first entry of Folders (written on next save).
+            settings.MigrateLegacy();
+            return settings;
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException($"Settings file is damaged: {SettingsPath}", ex);
         }
+    }
+
+    /// <summary>Deletes the settings file (used when the last folder is removed). No error if it doesn't exist.</summary>
+    public void Delete()
+    {
+        File.Delete(SettingsPath);
+        File.Delete(SettingsPath + ".tmp");
     }
 
     /// <summary>Writes the settings atomically: temp file, then move over the old file.</summary>

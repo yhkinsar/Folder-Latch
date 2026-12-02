@@ -30,7 +30,7 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(Path.Combine(_dir, "sub", SettingsStore.FileName));
         var settings = new LatchSettings
         {
-            FolderPath = @"D:\Private",
+            Folders = [new FolderEntry(@"D:\Private"), new FolderEntry(@"E:\Games")],
             TrayName = "Notes",
             AutoLockMinutes = 5,
             LockOnWindowsLock = false,
@@ -44,7 +44,9 @@ public sealed class SettingsStoreTests : IDisposable
 
         var loaded = store.Load();
         Assert.NotNull(loaded);
-        Assert.Equal(@"D:\Private", loaded.FolderPath);
+        Assert.Equal([@"D:\Private", @"E:\Games"], loaded.FolderPaths);
+        Assert.Null(loaded.FolderPath);
+        Assert.Equal(LatchSettings.CurrentSchemaVersion, loaded.SchemaVersion);
         Assert.Equal("Notes", loaded.TrayName);
         Assert.Equal(5, loaded.AutoLockMinutes);
         Assert.False(loaded.LockOnWindowsLock);
