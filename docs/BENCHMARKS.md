@@ -123,13 +123,53 @@ Stopped when the owner paused the review. Raw data:
 At the same points v1.0.0 had 33 GDI, ~60 MB private and 28–33 MB working set. Too short to judge CPU or the creep;
 the full run is still needed.
 
+### 7. Lock at scale: per-file ACL lock vs junction-swap prototype: **complete**
+
+Tool: [`../tools/bench/LockScale/`](../tools/bench/LockScale/) (prototype in `JunctionLatch.cs`). Raw data:
+[`benchmarks/2026-12-02/lock-scale.csv`](benchmarks/2026-12-02/lock-scale.csv).
+Synthetic trees `tree\Lxxx\Myy\fzz.txt` (50 folders per L, 21 empty files per folder; same files-per-folder ratio as
+the owner's big folder), built fresh for each size and deleted afterwards. **H:** local SSD. **E:** Synology iSCSI LUN
+on HDDs, the same kind of storage as G: (G: itself was not touched). Non-elevated, medium integrity, like the app.
+Disk numbers are the volume's IOCTL_DISK_PERFORMANCE counters (other activity on the volume is included).
+
+| Items | Drive | Per-file lock | Per-file unlock | Written per lock | Junction lock | Junction unlock | Junction adopt (once) |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 49,545 | H: SSD | 4.8–5.0 s | 4.9–5.4 s | ~230 MB | < 1 ms | < 1 ms | 17 ms |
+| 149,736 | H: SSD | 24.7–25.7 s | 22.5–23.9 s | ~840 MB | < 1 ms | < 1 ms | 20 ms |
+| 499,854 | H: SSD | 77 s | 82 s | 2.9 GB | 1 ms | < 1 ms | 49 ms |
+| 49,545 | E: iSCSI HDD | 5.4–5.7 s | 5.7–6.7 s | ~180 MB | < 1 ms | < 1 ms | 10 ms |
+| 149,736 | E: iSCSI HDD | 28–33 s | 25–27 s | ~770 MB | 1 ms | < 1 ms | 23 ms |
+| 499,854 | E: iSCSI HDD | **193 s** | **159 s** | 2.9 GB | 1 ms | < 1 ms | 5.0 s |
+| ~552,000 (G:\1, extrapolated) | iSCSI HDD | **~3.5 min** | **~3 min** | ~3.2 GB | ~1 ms | ~1 ms | seconds |
+
+- Locking an already-locked folder takes 0.1–0.3 ms at every size (reads only the folder's own ACL).
+- CPU is ~40 s per 500k lock on both drives; the rest of the E: time is waiting on the NAS.
+- **Any** DACL write through .NET's `SetAccessControl` (SetNamedSecurityInfo) walks the whole tree, even for an ACE
+  that is not inherited (500k: 78 s on H:, 193 s on E:). Only `SetFileSecurity` writes one folder.
+- **Interrupted lock** (lock process killed at 10 % / 50 % of its run, as a shutdown would): the top folder's ACE is
+  written **last**, so the folder reads **Unlocked**, is not Hidden, lists normally, and 34–80 % of the files have no
+  deny while the rest do. Locking again fixes it completely. Inferred from the code (not run): `Latch.Unlock` on such a
+  folder finds no ACE and writes nothing, so the files that did get the deny stay unreadable while the app shows
+  Unlocked. This corrects REVIEW-PLAN E, which assumed a cut-off lock leaves the folder hidden and unlistable.
+
+Junction swap, protection checks (all sizes): while locked the old path is gone (file and listing "not found"), the
+store and the id folder can't be listed, **a file opens by its exact real path**, and subfolders of the real path list
+if their path is known. Extra checks on a small tree:
+
+- **Old shortcuts and Recent files are not blocked.** A shortcut made through the junction resolved, after the lock,
+  to the real path in the store (NTFS object-ID link tracking) and the file opened. Recent-files entries are shortcuts.
+- Apps that normalise paths learn the real path: `GetFinalPathNameByHandle` on a file opened through the junction
+  returns the store path.
+- Removing the junction while a file is open or an exe runs from inside works; both keep running.
+- Renaming the real folder (adopting it, or giving it a new random id on each lock) fails if any file inside is open.
+
 ### Not started
 
 - Soak test of the review build.
 - Idle and start-up of the uncompressed exe; start-up timing (launch → window, launch → tray) of compressed vs
   uncompressed vs ReadyToRun.
 - Context switches / wake-ups per minute while idle.
-- Lock/unlock time on large synthetic trees (50k / 150k / 500k items).
+
 - Open latency of the status window and Settings, hidden-and-reused vs created on demand.
 
 ## Other findings from the harness

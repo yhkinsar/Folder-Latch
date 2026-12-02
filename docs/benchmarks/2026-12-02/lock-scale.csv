@@ -1,0 +1,115 @@
+utc,drive,items,approach,step,run,wall_ms,cpu_ms,disk_read_mb,disk_write_mb,disk_reads,disk_writes,note
+2026-12-02T10:06:07,H,49545,setup,create-tree,1,3304.4,10000,150.1,206.9,38243,11480,
+2026-12-02T10:06:12,H,49545,per-file,lock,1,4831.8,3688,0.8,233.2,148,22971,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:06:12,H,49545,per-file,lock-again (no-op),1,0.2,0,0.0,0.0,0,0,
+2026-12-02T10:06:17,H,49545,per-file,unlock,1,4913.4,3812,0.4,255.1,86,22790,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:06:22,H,49545,per-file,lock,2,5015.3,3625,0.8,218.3,171,19484,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:06:22,H,49545,per-file,lock-again (no-op),2,0.1,0,0.0,0.0,0,0,
+2026-12-02T10:06:27,H,49545,per-file,unlock,2,5362.4,3531,1.1,242.7,275,21808,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:06:39,H,49545,per-file,killed at 10 %,1,523.3,0,,,,,state=Unlocked unprotected files=41478 dirs=2016 of 49545
+2026-12-02T10:06:44,H,49545,per-file,lock after kill,1,5094.5,3891,0.9,178.4,224,19199,still unprotected files=0 dirs=0
+2026-12-02T10:06:50,H,49545,per-file,unlock after kill,1,5515.1,3812,6.0,252.7,1525,28463,state=Unlocked
+2026-12-02T10:06:52,H,49545,per-file,killed at 50 %,1,2554.2,0,,,,,state=Unlocked unprotected files=19497 dirs=948 of 49545
+2026-12-02T10:06:55,H,49545,per-file,lock after kill,1,2449.1,1453,0.3,98.3,74,11184,still unprotected files=0 dirs=0
+2026-12-02T10:07:00,H,49545,per-file,unlock after kill,1,4913.3,3578,0.4,238.8,101,23734,state=Unlocked
+2026-12-02T10:07:00,H,49545,junction,adopt (move+link),1,17.3,16,0.0,3.8,0,4,real=0626ab4e4a834ed99ef96cad53684db1
+2026-12-02T10:07:00,H,49545,junction,lock,1,0.7,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:07:00,H,49545,junction,lock-again,1,0.2,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:07:00,H,49545,junction,unlock,1,0.5,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:07:00,H,49545,junction,lock,2,0.2,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:07:00,H,49545,junction,lock-again,2,0.1,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:07:00,H,49545,junction,unlock,2,0.3,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:07:04,H,49545,junction,deny via SetNamedSecInfo,1,4125.8,3453,1.5,186.7,365,17781,comparison: non-inherited ACE via .NET API
+2026-12-02T10:07:09,H,49545,junction,undo via SetNamedSecInfo,1,5135.7,3578,0.8,254.7,203,26397,
+2026-12-02T10:07:09,H,49545,junction,release (move back),1,11.0,16,0.0,0.9,0,195,deep-file=OPENS
+2026-12-02T10:07:14,H,49545,setup,delete-tree,1,4970.7,4078,8.6,194.1,2204,24726,
+2026-12-02T10:08:04,H,149736,setup,create-tree,1,8298.0,25469,57.7,659.7,14464,22800,
+2026-12-02T10:08:29,H,149736,per-file,lock,1,24726.2,13016,9.1,835.2,909,107267,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:08:29,H,149736,per-file,lock-again (no-op),1,0.2,0,0.0,0.0,0,0,
+2026-12-02T10:08:51,H,149736,per-file,unlock,1,22503.0,12828,21.2,789.7,1429,102635,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:09:17,H,149736,per-file,lock,2,25729.8,12219,9.4,841.0,866,110041,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:09:17,H,149736,per-file,lock-again (no-op),2,0.1,0,0.0,0.0,0,0,
+2026-12-02T10:09:41,H,149736,per-file,unlock,2,23941.8,11719,9.1,855.3,753,115907,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:10:31,H,149736,per-file,killed at 10 %,1,4328.9,0,,,,,state=Unlocked unprotected files=119678 dirs=5813 of 149736
+2026-12-02T10:10:49,H,149736,per-file,lock after kill,1,16375.6,9234,13.2,642.6,1044,85021,still unprotected files=0 dirs=0
+2026-12-02T10:11:13,H,149736,per-file,unlock after kill,1,24869.2,11938,1.5,838.2,356,113740,state=Unlocked
+2026-12-02T10:11:25,H,149736,per-file,killed at 50 %,1,10315.5,0,,,,,state=Unlocked unprotected files=75150 dirs=3651 of 149736
+2026-12-02T10:11:37,H,149736,per-file,lock after kill,1,10192.0,5609,1.0,379.2,240,49747,still unprotected files=0 dirs=0
+2026-12-02T10:12:01,H,149736,per-file,unlock after kill,1,24092.3,12297,5.5,801.5,495,108572,state=Unlocked
+2026-12-02T10:12:01,H,149736,junction,adopt (move+link),1,19.7,16,0.0,0.8,0,160,real=6a4b0dfc21ee4631b8a111618b6ed04f
+2026-12-02T10:12:01,H,149736,junction,lock,1,0.7,0,0.0,0.1,0,15,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:12:01,H,149736,junction,lock-again,1,0.2,0,0.0,0.0,0,4,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:12:01,H,149736,junction,unlock,1,0.5,0,0.0,0.0,0,7,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:12:01,H,149736,junction,lock,2,0.4,0,0.0,0.0,0,5,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:12:01,H,149736,junction,lock-again,2,0.2,0,0.0,0.0,0,3,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:12:01,H,149736,junction,unlock,2,0.4,0,0.0,0.0,0,7,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:12:27,H,149736,junction,deny via SetNamedSecInfo,1,25971.8,12312,4.4,872.3,942,109163,comparison: non-inherited ACE via .NET API
+2026-12-02T10:12:48,H,149736,junction,undo via SetNamedSecInfo,1,21177.6,11781,2.2,776.7,488,104055,
+2026-12-02T10:12:48,H,149736,junction,release (move back),1,21.4,16,0.0,0.0,0,0,deep-file=OPENS
+2026-12-02T10:13:05,H,149736,setup,delete-tree,1,16985.0,12312,1.4,708.9,333,101719,
+2026-12-02T10:13:35,H,499854,setup,create-tree,1,29952.3,78750,129.1,2208.3,3137,63844,
+2026-12-02T10:14:52,H,499854,per-file,lock,1,77392.7,40688,24.6,2866.3,2567,439325,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:14:52,H,499854,per-file,lock-again (no-op),1,0.2,0,0.0,0.0,0,0,
+2026-12-02T10:16:14,H,499854,per-file,unlock,1,81648.7,39109,159.3,2951.2,6526,458803,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:16:14,H,499854,junction,adopt (move+link),1,48.5,47,0.0,0.0,0,0,real=624a514403844cb2a4eebb16a377cc8d
+2026-12-02T10:16:14,H,499854,junction,lock,1,1.0,16,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:16:14,H,499854,junction,lock-again,1,0.2,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:16:14,H,499854,junction,unlock,1,0.6,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:17:33,H,499854,junction,deny via SetNamedSecInfo,1,78543.2,39547,6.5,2855.5,1640,451542,comparison: non-inherited ACE via .NET API
+2026-12-02T10:18:50,H,499854,junction,undo via SetNamedSecInfo,1,77122.9,40203,12.3,2888.4,1972,453434,
+2026-12-02T10:18:50,H,499854,junction,release (move back),1,52.4,62,0.0,0.0,0,0,deep-file=OPENS
+2026-12-02T10:19:55,H,499854,setup,delete-tree,1,65045.5,47016,125.4,2459.1,26979,430298,
+2026-12-02T10:20:00,E,49545,setup,create-tree,1,4717.2,10250,186.4,193.6,47727,5114,
+2026-12-02T10:20:05,E,49545,per-file,lock,1,5662.0,3797,0.0,189.6,2,9591,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:20:05,E,49545,per-file,lock-again (no-op),1,0.3,0,0.0,0.0,0,1,
+2026-12-02T10:20:11,E,49545,per-file,unlock,1,5665.6,3828,0.0,219.7,2,12540,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:20:16,E,49545,per-file,lock,2,5410.3,3641,0.0,171.0,0,11625,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:20:16,E,49545,per-file,lock-again (no-op),2,0.1,0,0.0,0.0,0,0,
+2026-12-02T10:20:23,E,49545,per-file,unlock,2,6735.3,4188,0.0,223.3,1,16360,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:20:23,E,49545,junction,adopt (move+link),1,10.0,16,0.0,0.0,0,0,real=79cfe260d8504461ba3f3c5450a6dab3
+2026-12-02T10:20:23,E,49545,junction,lock,1,0.6,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:20:23,E,49545,junction,lock-again,1,0.3,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:20:23,E,49545,junction,unlock,1,0.5,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:20:23,E,49545,junction,lock,2,0.3,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:20:23,E,49545,junction,lock-again,2,0.2,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:20:23,E,49545,junction,unlock,2,0.2,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:20:28,E,49545,junction,deny via SetNamedSecInfo,1,4968.5,3703,0.0,182.6,0,8770,comparison: non-inherited ACE via .NET API
+2026-12-02T10:20:34,E,49545,junction,undo via SetNamedSecInfo,1,6317.1,3594,0.0,198.1,0,18683,
+2026-12-02T10:20:34,E,49545,junction,release (move back),1,9.2,16,0.0,0.0,0,0,deep-file=OPENS
+2026-12-02T10:20:41,E,49545,setup,delete-tree,1,6169.2,4094,0.0,188.5,0,10700,
+2026-12-02T10:20:53,E,149736,setup,create-tree,1,12030.4,31047,388.7,638.1,99496,16569,
+2026-12-02T10:21:21,E,149736,per-file,lock,1,28320.6,11531,0.0,735.6,2,78834,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:21:21,E,149736,per-file,lock-again (no-op),1,0.2,0,0.0,0.0,0,0,
+2026-12-02T10:21:46,E,149736,per-file,unlock,1,24918.9,11828,0.0,761.3,0,75846,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:22:19,E,149736,per-file,lock,2,32806.5,11391,0.0,798.9,0,85137,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:22:19,E,149736,per-file,lock-again (no-op),2,0.1,0,0.0,0.0,0,0,
+2026-12-02T10:22:46,E,149736,per-file,unlock,2,27436.6,12531,0.0,741.9,0,79288,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:23:54,E,149736,per-file,killed at 10 %,1,5018.9,0,,,,,state=Unlocked unprotected files=111593 dirs=5421 of 149736
+2026-12-02T10:24:18,E,149736,per-file,lock after kill,1,22792.4,8406,0.0,538.0,1,55961,still unprotected files=0 dirs=0
+2026-12-02T10:24:51,E,149736,per-file,unlock after kill,1,33183.3,11750,0.0,804.0,0,82907,state=Unlocked
+2026-12-02T10:25:09,E,149736,per-file,killed at 50 %,1,17358.4,0,,,,,state=Unlocked unprotected files=50462 dirs=2452 of 149736
+2026-12-02T10:25:18,E,149736,per-file,lock after kill,1,7750.4,3703,0.0,180.7,0,19754,still unprotected files=0 dirs=0
+2026-12-02T10:25:51,E,149736,per-file,unlock after kill,1,32809.5,12875,0.0,816.1,0,92333,state=Unlocked
+2026-12-02T10:25:51,E,149736,junction,adopt (move+link),1,23.1,16,0.0,0.0,3,0,real=401312689882462f8bd532c0361ec2f9
+2026-12-02T10:25:51,E,149736,junction,lock,1,1.0,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:25:51,E,149736,junction,lock-again,1,0.2,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:25:51,E,149736,junction,unlock,1,0.5,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:25:51,E,149736,junction,lock,2,0.3,0,0.0,0.0,0,0,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:25:51,E,149736,junction,lock-again,2,0.1,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:25:51,E,149736,junction,unlock,2,0.3,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:26:16,E,149736,junction,deny via SetNamedSecInfo,1,24757.5,11438,0.0,726.5,3,75085,comparison: non-inherited ACE via .NET API
+2026-12-02T10:26:45,E,149736,junction,undo via SetNamedSecInfo,1,29726.7,11688,0.0,809.8,1,97083,
+2026-12-02T10:26:45,E,149736,junction,release (move back),1,15.8,16,0.0,0.0,0,0,deep-file=OPENS
+2026-12-02T10:27:18,E,149736,setup,delete-tree,1,32478.7,12875,0.0,702.7,0,80122,
+2026-12-02T10:27:53,E,499854,setup,create-tree,1,34685.2,94328,916.8,2159.2,145095,54823,
+2026-12-02T10:31:06,E,499854,per-file,lock,1,193479.3,41094,0.0,2873.6,10,423762,state=Locked deep-file-by-path=denied list=denied
+2026-12-02T10:31:06,E,499854,per-file,lock-again (no-op),1,0.2,0,0.0,0.0,0,1,
+2026-12-02T10:33:45,E,499854,per-file,unlock,1,158527.4,40062,0.0,2888.9,1,429134,state=Unlocked deep-file-by-path=OPENS list=LISTS
+2026-12-02T10:33:50,E,499854,junction,adopt (move+link),1,4976.1,62,0.0,80.5,0,14834,real=aabf0feaf615446ead655849ec87ba4c
+2026-12-02T10:33:50,E,499854,junction,lock,1,0.8,0,0.0,0.0,0,1,old-path-file=not-found old-path-list=not-found store-list=denied real-list=denied real-subdir-list=LISTS real-file-by-path=OPENS
+2026-12-02T10:33:50,E,499854,junction,lock-again,1,0.3,0,0.0,0.0,0,0,adds a 2nd ACE in the prototype; product code would check first
+2026-12-02T10:33:50,E,499854,junction,unlock,1,0.5,0,0.0,0.0,0,0,old-path-file=OPENS old-path-list=LISTS junction=True
+2026-12-02T10:37:03,E,499854,junction,deny via SetNamedSecInfo,1,192939.7,38547,0.1,2762.7,12,421779,comparison: non-inherited ACE via .NET API
+2026-12-02T10:40:46,E,499854,junction,undo via SetNamedSecInfo,1,223257.0,38406,0.0,2962.3,0,464442,
+2026-12-02T10:40:46,E,499854,junction,release (move back),1,43.3,31,0.0,0.0,0,0,deep-file=OPENS
+2026-12-02T10:44:18,E,499854,setup,delete-tree,1,211842.1,41688,0.0,2561.3,2,420990,
