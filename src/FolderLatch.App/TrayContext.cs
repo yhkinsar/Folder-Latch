@@ -458,7 +458,8 @@ internal sealed class TrayContext : ApplicationContext
 
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            // Dispose at once: the returned Process holds a handle to explorer.exe until it is collected.
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true })?.Dispose();
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
