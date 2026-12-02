@@ -590,6 +590,62 @@ the scanner seam is `IShortcutScanner` / `ShortcutTarget` (phase 3). Where the c
 - **Pitfall found:** .NET `Directory.Delete(path, recursive: true)` on a tree that **contains** a junction fails with access
   denied (it calls `DeleteVolumeMountPoint` on it). Remove junctions with `Junction.Remove` / `RemoveDirectory` first.
 
+## Implementation notes (scanner merge and phase 4, 2026-12-02)
+
+Phase 3 (`claude/lockv2-scanner`) is merged. `ScannerNative` now only wraps `FileIds` / `VolumeInfo` P/Invokes (no
+duplicate `CreateFile`, `OpenFileById`, `GetFinalPathNameByHandle`, volume or drive-type imports); it keeps only
+`SHGetPathFromIDListEx`. Phase 4 is in `SettingsStoreV3`, `FolderEntry` (`Id`, `Status`), `FolderStatus`,
+`FolderMigration`, `TreeSecurity`, `LatchedElsewhere` and `JunctionLatch.AdoptLocked`. The app still uses
+`SettingsStore` and `Latch` (unchanged behaviour) until phase 5.
+
+- **Scan integration:** `JunctionLatch` calls `ShortcutScanner.Scan(roots, oldPathsByRoot)` when the scanner is the real
+  one (fakes keep `IShortcutScanner.FindTargets`). Skipped sources → the record gets `scan incomplete <n>` instead of
+  `state locked` (`DenyRecord.ScanIncomplete` reads it until the next `state` line); `GetState` is NeedsRepair, so the
+  next lock rescans. `Lock` returns normally (`LatchReport.SkippedSources`); `LockAll` gives the folder an error text
+  without names. A scan that **throws** still behaves as in note 8 above.
+- **Settings:** `SettingsStoreV3` is a separate class, so the app's v1 store is untouched. `Id`/`Status` are omitted
+  when null, so the v1 file stays byte-for-byte as before. Location rule as v1, plus "a v1 file is already here".
+  A v1 file next to an existing v3 file is deleted only if it is not newer (a crash between "write v3" and "delete v1");
+  a newer one was written by v1.0 after a downgrade and is left alone and ignored. A v3 file with schema > 3 is refused.
+  Saves flush the temp file to disk before the move (the `Migrating` status must survive a power cut).
+- **Status values:** `NotAdopted` (v1 entries after migration, or an adoption that failed before the rename), `Pending`,
+  `Adopted`, `Migrating`. A missing `Status` reads as `NotAdopted`. A failed rename (something open) puts the entry back
+  to `NotAdopted` and saves it.
+- **M1 order:** store, origin, rename, then the v2 id deny, then clear Hidden + System on the id folder (deny first so a
+  cut leaves the folder v2 Locked). Renaming a v1-locked folder works (temp-tree tests; same as BENCHMARKS 8c): the old
+  ACE does not deny `DELETE`. `CheckAdoptable` skips only the old-lock check on this path (`allowOldLock`); note 9's
+  refusal stays for `Adopt`.
+- **M2 differs from §7 in one point:** `TreeResetNamedSecurityInfo` must list the id folder, and the owner has no List
+  right while **either** deny (old inherited or the v2 id deny) is on it; without elevation there is no way around that.
+  So the walk writes the id folder's DACL **without** the v2 deny and puts it back at the end. During the walk (≈ the v1
+  unlock time, minutes for `G:\1`) the id folder can be listed **by its exact store path**; the old path does not exist
+  and the store stays unlistable, and the id of a folder migrated while locked has never been shown anywhere (no
+  junction ever existed). `FolderMigration.GetState` reads such a `Migrating` folder as Locked.
+- **M2 steps:** finish M1 if cut, append `state locking`, `JunctionLatch.Lock` (scan + explicit target denies, which
+  `KeepExplicit` preserves), forced reset (root DACL = its explicit ACEs minus old-style and v2 folder denies; children
+  keep explicit ACEs, inherited ones recomputed), v2 id deny back, then `Status = Adopted` (M3). Every step is idempotent;
+  a cut (crash, `CancellationToken`) restarts from the beginning. Progress: an object count only (no names, no total).
+  Per-object failures → `IOException`, entry stays `Migrating`, retried at the next start.
+- **Interop pitfalls:** the progress callback's `pSecuritySet` is NULL (pointer parameters, not `ref`/`out`); after
+  `ProgressCancelOperation` the call returns ERROR_ACCESS_DENIED, not ERROR_CANCELLED.
+- **Unlock safety net:** `JunctionLatch.Unlock` removes an old-style lock on the id folder (forced propagation) before
+  the junction comes back, so it never shows a folder that still carries the v1 deny. It does **not** cover a v2
+  folder that reads Unlocked while v1.0 (after a downgrade) locked its target through the junction: Unlock is a no-op
+  then. Gap, accepted with the "downgrade not supported" rule.
+- **Already-latched rule (`LatchedElsewhere.Check`):** v1 ACE (unreadable ACL counts), a junction whose target is inside a
+  `.folderlatch-store`, or a `.folderlatch-store` in the parent that no folder of the current settings shares (a locked
+  v2 folder has no old path to pick, so a foreign store is the sign; a new sibling of a folder with lost settings is
+  therefore refused too — fail safe).
+- **Downgrade, checked against `v1.0.0` code:** v1.0's `SettingsStore` only reads `folderlatch.settings.json` (same
+  folder rule), so after migration it finds nothing: the tray app runs Setup, `--lock` exits with 2, and it never
+  touches the v3 file. In Setup, a locked v2 folder can't be chosen (old path absent: "doesn't exist"); an unlocked one is
+  a junction that v1.0's `GetState` follows (reads the id folder's ACL) — as §7 says.
+- **Left for phase 5 (app):** switch to `SettingsStoreV3` (tray, Setup, `--lock`, SessionEnding); run
+  `FolderMigration.Convert` for non-Adopted entries and `CompleteMigration` on the latch worker ("Updating…", no names;
+  unlock of that folder waits for it); state from `FolderMigration.GetState`; Lock all must skip `Migrating` folders and
+  must not auto-repair a folder whose record says `scan incomplete` in a loop (repair only on the next lock event);
+  `LatchedElsewhere.Check` + `JunctionLatch.CheckAdoptable` in Setup/Settings; `JunctionLatch.Release` on Remove.
+
 ---
 
 ## Appendix A — changes DESIGN.md will need
