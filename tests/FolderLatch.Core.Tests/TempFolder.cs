@@ -34,7 +34,18 @@ internal sealed class TempFolder : IDisposable
             }
 
             RemoveV2Denies(Root);
-            Directory.Delete(Root, recursive: true); // removes junctions as links, never through them
+
+            // Remove junctions as links first: .NET's recursive delete treats a junction like a volume mount point
+            // (DeleteVolumeMountPoint), which fails with access denied.
+            foreach (var link in Directory.EnumerateDirectories(Root, "*", new EnumerationOptions { AttributesToSkip = 0 }))
+            {
+                if (File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    Directory.Delete(link);
+                }
+            }
+
+            Directory.Delete(Root, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {

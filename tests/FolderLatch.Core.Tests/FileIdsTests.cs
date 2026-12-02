@@ -92,8 +92,8 @@ public sealed class FileIdsTests : IDisposable
 
         Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFiles(_temp.Private));
         Assert.Equal("a", File.ReadAllText(file)); // nothing propagated to children
-        Assert.Empty(new FileInfo(file).GetAccessControl().GetAccessRules(false, true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>().Where(r => r.AccessControlType == AccessControlType.Deny));
+        Assert.DoesNotContain(new FileInfo(file).GetAccessControl().GetAccessRules(false, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>(), r => r.AccessControlType == AccessControlType.Deny);
         Assert.True(DenyAce.Has(_temp.Private, DenyAce.FolderMask));
         Assert.False(DenyAce.HasOldStyle(FileIds.GetSecurity(_temp.Private)));
         Assert.Equal(LatchState.Unlocked, Latch.GetState(_temp.Private));

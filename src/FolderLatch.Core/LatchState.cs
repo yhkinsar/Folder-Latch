@@ -1,14 +1,29 @@
 namespace FolderLatch.Core;
 
-/// <summary>State of the latched folder as reported by <see cref="Latch.GetState"/>.</summary>
+/// <summary>
+/// State of a latched folder as reported by <see cref="Latch.GetState"/> (v0.1–v1.0 lock: Unlocked, Locked, Missing only)
+/// or <see cref="JunctionLatch.GetState"/> (lock v2: every value; docs/LOCK-V2-DESIGN.md section 3).
+/// </summary>
 public enum LatchState
 {
-    /// <summary>The folder exists and has no FolderLatch Deny rule.</summary>
+    /// <summary>The folder exists and is not latched (v2: our junction at the old path, no id-folder deny, no record).</summary>
     Unlocked,
 
-    /// <summary>The folder exists and has the FolderLatch Deny rule.</summary>
+    /// <summary>The folder is latched (v2: old path gone, id folder denied, record finished or absent).</summary>
     Locked,
 
-    /// <summary>The folder does not exist (or the path is empty).</summary>
+    /// <summary>The folder does not exist (or the path is empty, or its drive is not there).</summary>
     Missing,
+
+    /// <summary>
+    /// v2: a lock or unlock was cut off, or something outside changed the folder (junction deleted to the Recycle Bin,
+    /// id-folder deny removed, an extra junction to the folder). Repairs go toward Locked only.
+    /// </summary>
+    NeedsRepair,
+
+    /// <summary>v2: something that is not our junction (a real folder, a file, a junction elsewhere) is at the old path.</summary>
+    Conflict,
+
+    /// <summary>v2: the old path is a real folder and no id folder exists (a v1 entry, or an adoption that never ran).</summary>
+    NotAdopted,
 }
