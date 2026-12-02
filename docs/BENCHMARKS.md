@@ -371,7 +371,7 @@ Inno Setup silent, tasks `!runcode !associatewithfiles !addcontextmenufiles !add
 | Run / RegisteredApplications / environment `Path` | nothing written |
 | `GetFinalPathNameByHandle` of the running `Code.exe` (launched via the junction path) | the real store path `...\.latch-store\<id>\VSCode\Code.exe`; but the process image path (`QueryFullProcessImageName`) shows the junction path |
 
-The installer puts most of the program in one versioned subfolder (`VSCoded90a6deb0...`; about 3,800 items in all, 7 entries at the top of `VSCode`) and `Code.exe`, `unins000.exe` and `bin` at the top.
+The installer puts most of the program in one versioned subfolder (`VSCode\fd90a6deb0\...`; about 3,800 items in all, 7 entries at the top of `VSCode`) and `Code.exe`, `unins000.exe` and `bin\` at the top.
 Both shortcuts point to the same file, so the scan found **1 target** (`Code.exe`, via object ID; 2 links, 0.1 s for lock incl. process start).
 
 Case A results (identical expectations written first; "locked" = state Locked: junction gone, id folder denied, `Code.exe` denied by file ID):
