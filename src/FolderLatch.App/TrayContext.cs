@@ -137,7 +137,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             if (!_exiting)
             {
-                _tray.ShowBalloonTip(6000, _settings.DisplayName, message, ToolTipIcon.Warning);
+                ShowBalloon(6000, message, ToolTipIcon.Warning);
             }
         };
 
@@ -165,6 +165,13 @@ internal sealed class TrayContext : ApplicationContext
         {
             ScheduleTrim();
         }
+    }
+
+    /// <summary>A tray balloon. Its text never names a folder.</summary>
+    private void ShowBalloon(int milliseconds, string text, ToolTipIcon icon)
+    {
+        TestUiLog.Write("balloon", text);
+        _tray.ShowBalloonTip(milliseconds, _settings.DisplayName, text, icon);
     }
 
     private void ScheduleTrim()
@@ -316,7 +323,7 @@ internal sealed class TrayContext : ApplicationContext
             {
                 if (!_exiting && results.Any(x => x.Succeeded && FolderList.IsSamePath(x.Path, path)))
                 {
-                    _tray.ShowBalloonTip(2000, _settings.DisplayName, "A folder was locked automatically.", ToolTipIcon.Info);
+                    ShowBalloon(2000, "A folder was locked automatically.", ToolTipIcon.Info);
                 }
             });
         }
@@ -349,7 +356,13 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         var tooltip = $"{name} ({stateText})";
-        _tray.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
+        tooltip = tooltip.Length > 63 ? tooltip[..63] : tooltip;
+        if (_tray.Text != tooltip)
+        {
+            TestUiLog.Write("tooltip", tooltip);
+        }
+
+        _tray.Text = tooltip;
         _tray.Icon = LatchIcons.ForTray(_overall);
         _lockAllItem.Enabled = _overall == LatchState.Unlocked;
 
@@ -483,12 +496,12 @@ internal sealed class TrayContext : ApplicationContext
                 }
                 else
                 {
-                    _tray.ShowBalloonTip(4000, _settings.DisplayName, message, ToolTipIcon.Warning);
+                    ShowBalloon(4000, message, ToolTipIcon.Warning);
                 }
             }
             else if (notify && wasUnlocked)
             {
-                _tray.ShowBalloonTip(2000, _settings.DisplayName, "All folders locked.", ToolTipIcon.Info);
+                ShowBalloon(2000, "All folders locked.", ToolTipIcon.Info);
             }
         });
     }
@@ -745,7 +758,7 @@ internal sealed class TrayContext : ApplicationContext
             if (_hotkeyWarnedFor != hotkey)
             {
                 _hotkeyWarnedFor = hotkey;
-                _tray.ShowBalloonTip(6000, _settings.DisplayName,
+                ShowBalloon(6000,
                     $"{hotkey} is already used by another app, so the lock shortcut doesn't work. " +
                     "Choose a different one in Settings.", ToolTipIcon.Warning);
             }
