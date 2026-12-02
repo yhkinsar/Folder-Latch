@@ -38,6 +38,8 @@ dotnet test FolderLatch.slnx # tests only
 - The exe is **self-contained** (runtime bundled, nothing to install). Publish settings live in
   `FolderLatch.App.csproj` — keep it that way so plain `dotnet publish` gives the same result.
 - CI: `.github/workflows/build.yml` runs `build.ps1` on `windows-latest` and uploads the exe.
+  Dependabot (`.github/dependabot.yml`) updates NuGet packages and Actions weekly.
+- `nuget.config` clears machine-wide feeds and uses only nuget.org, so restores are identical everywhere.
 
 ## Lock mechanism invariants — do not break
 
@@ -79,8 +81,3 @@ Rules:
 1. `./build.ps1` passes on Windows (tests green, exe published).
 2. Relevant items in `docs/TESTING.md` checked manually for UI changes.
 3. Docs and `CHANGELOG.md` updated.
-
-## Project status
-
-- v0.1.0 was written in an environment **without a .NET SDK**, so the first build on Windows may need
-  small compile fixes. Fix them, run the full test suite, then remove this note.
