@@ -11,6 +11,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
+    <!-- A tray app needs no background GC thread; saves a thread and some memory. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- Needed by the LibraryImport source generator (HotkeyWindow, ShellNotify, LatchIcons). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

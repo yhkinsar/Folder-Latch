@@ -28,6 +28,7 @@ internal sealed class TrayContext : ApplicationContext
     private LatchState _overall = LatchState.Missing;
     private bool _revealed;
     private bool _dialogOpen;
+    private readonly System.Windows.Forms.Timer _trimTimer;
     private bool _exiting;
     private Hotkey? _hotkeyTaken;
     private Hotkey? _hotkeyWarnedFor;
@@ -50,6 +51,18 @@ internal sealed class TrayContext : ApplicationContext
             if (!_main.Visible)
             {
                 HideList();
+                ScheduleTrim();
+            }
+        };
+
+        // One-shot: give memory back to Windows a few seconds after the app becomes tray-only.
+        _trimTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+        _trimTimer.Tick += (_, _) =>
+        {
+            _trimTimer.Stop();
+            if (!_main.Visible && !_dialogOpen && !_exiting)
+            {
+                MemoryTrim.Now();
             }
         };
         _ = _main.Handle; // create the handle now so other threads can marshal to the UI thread
@@ -102,6 +115,16 @@ internal sealed class TrayContext : ApplicationContext
         {
             ShowMainWindow();
         }
+        else
+        {
+            ScheduleTrim();
+        }
+    }
+
+    private void ScheduleTrim()
+    {
+        _trimTimer.Stop();
+        _trimTimer.Start();
     }
 
     /// <summary>Called by <see cref="SingleInstance"/> from a thread-pool thread.</summary>
@@ -617,6 +640,7 @@ internal sealed class TrayContext : ApplicationContext
             Application.ApplicationExit -= OnApplicationExit;
 
             _timer.Dispose();
+            _trimTimer.Dispose();
             _hotkey.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
