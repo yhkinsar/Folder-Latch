@@ -23,6 +23,8 @@ discontinued folder-lock tools, no static archives.
 | Someone who knows the real store path (`<parent>\.folderlatch-store\<id>`) and a file or subfolder name | ❌ Opens (known gap; the id is shown only by `dir` while unlocked) |
 | An app's own recent list (Office, media players, browsers) that stored the **real store path** | ❌ Opens (lists that stored the old path: not found) |
 | A Recent entry Windows writes a moment **after** the lock's shortcut scan | ❌ Race (rare; the next lock covers it) |
+| A shortcut kept outside the scanned places (e.g. in Documents or on a USB stick) to a file that is in no Recent list, jump list, Desktop or Start Menu shortcut | ❓ Its target gets no deny; it opens if Windows' link tracking finds the file in the store (not verified) |
+| During the one-time conversion of a 1.0-locked folder (M2) | ❌ Shortcuts to a subfolder can open it until the conversion ends (same window as the id folder, see Migration) |
 | Thumbnail cache, Windows Search entries made while unlocked | Not changed |
 | Someone deliberately using `icacls`, `attrib`, `takeown`, a Linux USB, or reading this repo | ❌ Out of scope — cannot be stopped without encryption or separate accounts |
 | Malware running as the user | ❌ Out of scope |
@@ -174,7 +176,7 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
 - **Latch worker** (`LatchWorker`): one background thread runs every lock, unlock, repair, conversion, settings change
   and state read, in the order of `LatchQueue`: locks first, **lock wins** (a lock drops queued unlocks of the same
   folders), no double runs, repairs never fight a user's unlock. The UI only shows copies of the worker's view and never
-  decides a state. A row shows "Locking…" / "Unlocking…" only if it takes more than a moment.
+  decides a state. A row shows "Locking…" / "Unlocking…" while its job runs (usually too short to see).
 - **StoreGate**: a named mutex per store (`Local\FolderLatch.Store.<16 hex of SHA-256 of the store path>`, nothing
   readable), so the worker, the sign-out lock and `--lock` in a second process never work on the same folder at once.
   A lock waits up to 5 s and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and

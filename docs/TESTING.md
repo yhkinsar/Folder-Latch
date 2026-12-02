@@ -24,7 +24,7 @@ Short words used here:
 | Add a folder: nothing moved | Add a folder: it is **moved** into the hidden store and a link is left | Programs with the folder open stop this. A message tells you. |
 | Remove a folder: unlocked in place | Remove a folder: it is **moved back** | Refused while something inside is open. |
 | (nothing) | **Updating…** | Shown while a folder locked by 1.0 is converted. Takes minutes for a big folder. It stays hidden meanwhile. |
-| (nothing) | **Needs attention** | Shown when something changed from outside (for example the link was deleted). Lock all repairs it. |
+| (nothing) | **Needs attention** | Shown when something else (for example a new folder) is at a latched folder's path. Rename that item and the folder reads Locked again. A deleted link is repaired by itself. |
 | Window refreshed every 5 s | Updates when something changes | Nothing runs while idle. |
 | Settings file `folderlatch.settings.json` | `folderlatch2.settings.json` | The old file is deleted after conversion. Going back to 1.0 is not supported. |
 | Shortcuts, Recent files: "Access denied" | Same files are blocked | Shortcuts and Recent entries that point into the folder are blocked one by one. |
@@ -69,7 +69,12 @@ is a deterrent against casual browsing, not security. Nothing is encrypted.
 | Restore your own "Start with Windows" entry | `./tools/testenv/Restore-RunKey.ps1` |
 
 7. Switch "Start with Windows" **off** in the test copy before you finish. Restore-RunKey is the safety net.
-8. Write Pass or Fail (and a note) in the last column. Take a screenshot of anything odd.
+8. **Ctrl+Alt+L is already taken by another app on this PC.** Setup and Settings refuse Start/Save while the lock
+   shortcut is Ctrl+Alt+L ("Ctrl+Alt+L is already used by another app (or reserved by Windows). Click the shortcut box
+   and press a different combination."). In A7 choose another shortcut (this checklist uses **Ctrl+Shift+F9**) or
+   switch "Lock-all shortcut" off. A settings file that already has Ctrl+Alt+L (the 1.0 settings in H) gets a red
+   warning in the window and a balloon instead.
+9. Write Pass or Fail (and a note) in the last column. Take a screenshot of anything odd.
 
 ---
 
@@ -80,12 +85,12 @@ Start: `Reset-TestEnv.ps1`, then start `E:\FolderLatch-Test\app-v2\FolderLatch.e
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
 | A1 | Start the exe with no settings file. | The window "Set up FolderLatch" opens. "Start with Windows" is ticked. Text says it does not encrypt and points to RECOVERY. | Partly | |
-| A2 | Press OK with no folder. | Refused: "Add the folder you want to latch." | Yes | |
-| A3 | Add `Private-Big`. Type code `abc` and `abc` (3 characters). OK. | Refused: the code must be at least 4 characters. | Yes | |
-| A4 | Type two different codes. OK. | Refused: "The two codes don't match." | Yes | |
+| A2 | Press **Start** with no folder. | Refused: "Add the folder you want to latch." | Yes | |
+| A3 | Add `Private-Big`. Type code `abc` and `abc` (3 characters). Start. | Refused: "The unlock code must be at least 4 characters." | Yes | |
+| A4 | Type two different codes. Start. | Refused: "The two codes don't match." | Yes | |
 | A5 | Try to add `C:\`, `C:\Windows`, `C:\Users`, your Desktop, the folder of the exe (`app-v2`). | Each is refused with a clear message (drive, system or app folder). | Yes | |
 | A6 | Try to add a network path if you have one *(optional)*. | Refused: network paths not supported. | Partly | |
-| A7 | Add `Private-Big`, `Private-Photos`, `H:\FolderLatch-Test\Private-Docs`. Code `test1234` twice. OK. | Setup closes. The tray icon appears. The three folders are not shown to anyone yet. | Partly | |
+| A7 | Add `Private-Big`, `Private-Photos`, `H:\FolderLatch-Test\Private-Docs`. Code `test1234` twice. Leave the shortcut at Ctrl+Alt+L. Start. Then click the shortcut box, press **Ctrl+Shift+F9**, Start. | First Start: refused, "Ctrl+Alt+L is already used by another app (or reserved by Windows). ..." (taken on this PC). Second Start: Setup closes. The tray icon appears. The three folders are not shown to anyone yet. | Partly | |
 | A8 | Check state (`Get-TestEnvState.ps1`). | Three folders are **Unlocked** and shown as junctions. `Status` is Adopted. `.folderlatch-store` exists on E: and H:. | Yes | |
 | A9 | In Explorer, open `E:\FolderLatch-Test\` and look at `Private-Big`. | It still opens and shows all files. Its icon has a **link arrow**. | Partly | |
 | A10 | Open `Readme-Private.txt` and run `Tools\timeout.exe` from `Private-Big`. | The file opens. The exe runs. | Partly | |
@@ -102,21 +107,21 @@ Start: A is done, three folders unlocked, app running. Tip: before each test, pr
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
 | B1 | Double-click the tray icon. | The window opens. It shows "Unlocked" and no folder names. | Partly | |
-| B2 | Press **Lock all**. | A balloon "All folders locked." appears. The window says "Locked". Explorer: all three folders are **gone**. Tray icon changes to locked. | Partly | |
+| B2 | Press **Lock all**. | The window says "Locked". Explorer: all three folders are **gone**. Tray icon changes to locked. No balloon (only the lock shortcut shows "All folders locked.", B16). | Partly | |
 | B3 | Check state. | Three folders `Absent+store`. | Yes | |
 | B4 | Press **Unlock…**, type a wrong code. | "Wrong code." No list. | Yes | |
 | B5 | Type 3 more wrong codes. | A wait message "Too many wrong codes". The wait grows with more failures. | Yes | |
 | B6 | Type `test1234`. | The window lists "Your folders": 3 rows, all "Locked". Explorer does **not** open. | Partly | |
-| B7 | Press **Unlock** on `Private-Photos` only. | Row shows "Unlocking…" only if slow, then "Unlocked" or "Locks in N min". Only that folder is back in Explorer. The other two stay hidden. | Partly | |
+| B7 | Press **Unlock** on `Private-Photos` only. | Row may show "Unlocking…" for a moment, then "Unlocked" or "Locks in N min". Only that folder is back in Explorer. The other two stay hidden. | Partly | |
 | B8 | Press **Open** on that row. | File Explorer opens that folder. Files are all there. | Partly | |
 | B9 | Press the row's **Lock** button. | That folder disappears. The list closes and the start screen shows (it was the last unlocked one). | Partly | |
 | B10 | Unlock all three (Unlock one by one). Press **Hide list**. | The list hides. Window shows only the overall state. | Partly | |
 | B11 | Single folder case: Settings, remove two folders (see F), leaving one. Unlock… + code. *(optional, can be done in F)* | With one folder, Unlock… unlocks it directly. The list shows. Explorer does not open. | Partly | |
-| B12 | Tray menu, right-click: **Lock all**. | Same as B2. The menu has only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. | No | |
+| B12 | Unlock a folder. Tray menu, right-click: **Lock all**. | Same as B2. (Lock all is greyed out in the menu and the window while nothing is unlocked.) The menu has only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. | No | |
 | B13 | Tray menu: **Unlock…** with code. | Same as B6. | No | |
 | B14 | Tray menu: **Settings…**. | Asks for the code first ("Continue"). Then Settings opens. Cancel it. | No | |
 | B15 | Unlock `Private-Big`. Double-click a ready-made shortcut from `Shortcuts` (any file shortcut). Lock all. Double-click it again. | First time: opens. After lock: the shortcut does not open the file (not found or blocked). | Partly | |
-| B16 | Unlock a folder. Press **Ctrl+Alt+L** while another app (Notepad) is in front. | All folders lock. | No | |
+| B16 | Unlock a folder. Press the lock shortcut from A7 (**Ctrl+Shift+F9**) while another app (Notepad) is in front. | All folders lock. Balloon "All folders locked." | No | |
 | B17 | Unlock a folder. Press **Win+L**, then sign in again. | Folders are locked when you return. | No | |
 | B18 | Settings: set Auto-lock to **1** minute. Unlock `Private-Docs`, wait 30 s, unlock `Private-Photos`. | After ~1 min Docs locks first (balloon "A folder was locked automatically."), Photos ~30 s later. The row text shows "Locks in N min". | Partly | |
 | B19 | Settings: Auto-lock 0. Unlock a folder, wait 3 min. | Stays unlocked. Window text says "Auto-lock is off." | Partly | |
@@ -131,7 +136,7 @@ Start: A is done, three folders unlocked, app running. Tip: before each test, pr
 | B28 | Close the window with the X. | Window hides. Tray icon stays. Double-click tray reopens it. | Partly | |
 | B29 | `taskkill /im FolderLatch.exe` (no `/f`) while the window is open. | Window hides. FolderLatch keeps running. | Partly | |
 | B30 | Lock a folder while an Explorer window is open on it. | The Explorer window leaves the folder (goes to a parent) or shows nothing. No crash. | No | |
-| B31 | Tray tooltip after lock and after unlock. | Only the tray name and "locked" / "unlocked". No names or counts. | No | |
+| B31 | **Hover the mouse** over the tray icon after a lock and after an unlock, and read the tooltip. | `FolderLatch (locked)` / `FolderLatch (unlocked)` (tray name first). Only the current state, no names or counts. The automated run could not read the real hover tooltip (UI Automation showed the previous and the current text joined), so check it by hand. | No | |
 
 ---
 
@@ -148,7 +153,7 @@ to confirm it is in a jump list. Then Lock all.
 | C2 | Explorer: Options, show hidden files and **un**tick "Hide protected operating system files". | You see `.folderlatch-store`. Opening it: access denied. The latched folders are still not there. | No | |
 | C3 | Type `E:\FolderLatch-Test\Private-Big` in the address bar. | "Windows can't find ...". Not "Access denied". | Partly | |
 | C4 | Command Prompt: `dir E:\FolderLatch-Test\Private-Big`. | "File Not Found" / "path not found". | Yes | |
-| C5 | Double-click `Shortcuts\*.lnk` (files and the subfolder shortcut). | Not opened. Windows says the target is unavailable or access denied. | Partly | |
+| C5 | Double-click `Shortcuts\*.lnk` (files and the subfolder shortcut). | Shortcuts to the files you opened above: not opened (target unavailable or access denied). Note: the `Shortcuts` folder itself is **not** one of the places FolderLatch scans (Recent, jump lists, Desktop, Start Menu). A shortcut there to a file you never opened gets no block; if Windows' link tracking finds the file in the store, it opens (known gap, not verified before). Write down which shortcuts opened. | Partly | |
 | C6 | Explorer: Home / Quick Access: click the pinned `Private-Big`. | Not opened. | No | |
 | C7 | Explorer: Home, Recent files: click `Readme-Private.txt` and the others. | Not opened. | No | |
 | C8 | Right-click the Explorer taskbar icon (jump list): click the recent file. | Not opened. | No | |
@@ -160,9 +165,9 @@ to confirm it is in a jump list. Then Lock all.
 | C14 | Try to delete or move `.folderlatch-store` (Explorer, with hidden files shown). | Not possible or blocked (access denied). Nothing is lost. If it somehow was moved, put it back. | No | |
 | C15 | Try to create a new folder named like a locked folder (`E:\FolderLatch-Test\Private-Big`) in Explorer. | It can be created (the name is free). Note this: the app shows "needs attention" later (see G3). Then delete the new folder. | Partly | |
 | C16 | Recycle Bin: look inside after Lock all. | Nothing from the latched folders. | No | |
-| C17 | Unlock `Private-Photos` only. In Explorer, delete the folder `Private-Photos` (the link) with Delete. Look in the Recycle Bin. | It goes to the Recycle Bin as a link. Do not empty it yet (next item). | No | |
-| C18 | Now press **Empty Recycle Bin** (it holds only test items). Then Lock all, Unlock `Private-Photos`, run `Get-TestEnvState.ps1 -Full`. | After Empty: all 300 files are still there when you unlock (`Get-TestEnvState.ps1 -Full` shows counts as expected). Deleting the link must **not** delete the files. If files are lost: stop and report. | Partly | |
-| C19 | Lock all, check the window says "Needs attention" if the link was deleted and not yet repaired (see G). | After Lock all, the folder is locked again. | Partly | |
+| C17 | Unlock `Private-Photos` only. In Explorer, delete the folder `Private-Photos` (the link) with Delete. Look in the Recycle Bin. | It goes to the Recycle Bin as a link. Within a second FolderLatch notices it and locks `Private-Photos` again by itself (window/tray: Locked; no "Needs attention"). Do not empty the bin yet (next item). | No | |
+| C18 | Now press **Empty Recycle Bin** (it holds only test items). Then unlock `Private-Photos` (it was locked again in C17), run `Get-TestEnvState.ps1 -Full`. | After Empty: all 300 files are still there when you unlock (`Get-TestEnvState.ps1 -Full` shows counts as expected). Deleting the link must **not** delete the files. If files are lost: stop and report. | Partly | |
+| C19 | After C18: Lock all, check state. | All three `Absent+store`. Nothing in the Recycle Bin from the latched folders. | Partly | |
 | C20 | Open Explorer on `E:\FolderLatch-Test\Not-Latched` the whole time. | It always opens normally. | Yes | |
 
 ---
@@ -218,7 +223,7 @@ Start: `Reset-TestEnv.ps1`, Setup with the 3 folders, app running, all unlocked.
 | F9 | Add `E:\FolderLatch-Test\Not-Latched` correctly. Save. | It is moved into the store and a link is left. Row "Unlocked". | Partly | |
 | F10 | Add a folder that something else latched (do `Lock-TestEnvV1.ps1` first on a folder not in the list; this needs a separate Reset first) *(optional)*. | Refused (already latched). | Yes | |
 | F11 | Add a folder that has **a file open** (open a file inside with Notepad). Save. | Refused with "Close programs and File Explorer windows using this folder, then try again." Nothing changed. | Partly | |
-| F12 | Remove `Not-Latched` while **unlocked**. Press OK/Save. Confirm. | Moved back. It is a normal folder again (no link arrow). The row is gone. | Partly | |
+| F12 | Remove `Not-Latched` while **unlocked**. Confirm. Save. | Moved back. It is a normal folder again (no link arrow). The row is gone. | Partly | |
 | F13 | Lock all, then remove `Private-Photos` (locked). Confirm text: "When you save, it will be unlocked and put back as a normal folder." Save. | It is a normal, visible folder again. All 300 files are present. | Partly | |
 | F14 | Remove a folder, then press **Cancel** in Settings. | Nothing changes. The folder is still latched. | Partly | |
 | F15 | Remove a folder while something inside is **open** (Notepad file). Save. | Refused (message about folders that could not be removed); the folder stays in the list. After closing Notepad, remove works. | Partly | |
@@ -226,9 +231,9 @@ Start: `Reset-TestEnv.ps1`, Setup with the 3 folders, app running, all unlocked.
 | F17 | Change the code: type a new code twice, Save. Lock all. Unlock with the old code. Then with the new code. | Old code is refused. New code unlocks. | Yes | |
 | F18 | Change only the tray name (e.g. "My Latch"). Save. | Tooltip and window title change. | Partly | |
 | F19 | Turn "Start with Windows" off and on. | `reg query` shows the Run entry removed and added. | Yes | |
-| F20 | Change the shortcut: click the shortcut box, press Ctrl+Shift+F9, Save. Lock with the new one. Press the old one. | New shortcut locks. Old one does nothing. | Partly | |
-| F21 | Choose a shortcut another app uses (for example one your system uses). | "... is already used by another app (or reserved by Windows)." | Partly | |
-| F22 | With another app holding Ctrl+Alt+L, start FolderLatch. *(optional)* | A tray message and a red warning in the window. | No | |
+| F20 | Change the shortcut: click the shortcut box, press Ctrl+Shift+F10, Save. Lock with the new one. Press the old one (Ctrl+Shift+F9). | New shortcut locks. Old one does nothing. | Partly | |
+| F21 | Choose **Ctrl+Alt+L** (taken by another app on this PC). Save. | Refused: "Ctrl+Alt+L is already used by another app (or reserved by Windows). Click the shortcut box and press a different combination." | Partly | |
+| F22 | A settings file that already has Ctrl+Alt+L: seen in H2 (the 1.0 settings). Check it there. | Balloon "Ctrl+Alt+L is already used by another app, so the lock shortcut doesn't work. Choose a different one in Settings." and a red line in the window: "The lock shortcut Ctrl+Alt+L is used by another app, so it doesn't work. ..." | No | |
 | F23 | Switch off "Lock all when Windows is locked", Win+L, return. | The unlocked folder is still unlocked. Switch it on again. | No | |
 | F24 | Remove **every** folder. Continue. | Message: "You removed every folder. ... forgets all settings ... turns off Start with Windows and closes." After OK all folders are normal and visible. The settings file is deleted. The app closes. The Run entry is gone. | Partly | |
 | F25 | Start the exe again. | Setup runs. | Yes | |
@@ -242,16 +247,22 @@ Start: `Reset-TestEnv.ps1`, set up with the 3 folders.
 
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
-| G1 | Unlock all. In Explorer, delete the `Private-Photos` link (Delete key). | Within a second the window/tray shows **Needs attention** (tray: "needs attention"). Folder is hidden (it is not in Explorer). | Partly | |
-| G2 | Press **Lock all**. | Needs attention is gone. State is Locked. Unlock now brings the folder back with all files. | Partly | |
-| G3 | Lock all. In Explorer create a normal folder named `Private-Big` at the old path. | The app shows needs attention. After the code, the row reads "Something else is now at this path. Move or rename it, then lock again." Nothing was moved or deleted. | Partly | |
-| G4 | Rename the new folder (e.g. to `Private-Big-new`). Press Lock all. | State is Locked. Delete the new folder when done. | Partly | |
-| G5 | With a folder in "needs attention", Remove it in Settings. | For Conflict: "Something else is now at the path of ... Move or rename it, then try again." | Partly | |
-| G6 | Unlock a folder. In a prompt, remove its link: `rmdir E:\FolderLatch-Test\Private-Photos` (removes only the link). | App shows needs attention. Lock all repairs. | Partly | |
-| G7 | Unlock a folder. Create a second link to the store folder (if you know the id; skip if not) *(optional)*. | Needs attention; Lock all removes the extra. | No | |
+"Needs attention" appears only when **something else** is at a latched folder's path (Conflict). Changes FolderLatch
+can repair itself (a deleted link, a removed block) are repaired at once toward **Locked**; the window shows the folder
+as Locked (hidden) or Unlocked (link still there) meanwhile. Lock all is enabled only while some folder is unlocked.
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| G1 | Unlock all. In Explorer, delete the `Private-Photos` link (Delete key). | Within a second the `Private-Photos` row reads **Locked** (FolderLatch locked it again by itself). The folder is not in Explorer. The other two stay unlocked. No "Needs attention". | Partly | |
+| G2 | Unlock `Private-Photos` again. | It comes back with all files. (The link in the Recycle Bin is only a link; delete it from the bin or leave it.) | Partly | |
+| G3 | Lock all. In Explorer create a normal folder named `Private-Big` at the old path. | Within a second the window and tray show **Needs attention** (tray: "needs attention"). After the code, the row reads "Something else is now at this path. Move or rename it, then lock again." Nothing was moved or deleted. | Partly | |
+| G4 | Rename the new folder (e.g. to `Private-Big-new`). | Within a second the state is **Locked** again by itself (Lock all is not needed and is greyed out while nothing is unlocked). Delete the new folder when done. | Partly | |
+| G5 | Repeat G3. Remove `Private-Big` in Settings while it needs attention. Then undo G3 as in G4. | Refused at once: "Something else is now at the path of “Private-Big”. Move or rename it, then try again." | Partly | |
+| G6 | Unlock a folder. In a prompt, remove its link: `rmdir E:\FolderLatch-Test\Private-Photos` (removes only the link). | Same as G1: locked again by itself within a second. | Partly | |
+| G7 | Unlock a folder. Create a second link to the store folder (if you know the id; skip if not) *(optional)*. | The extra link is removed at the next lock. | No | |
 | G8 | Locked folder, the **drive** disconnected: state "Not found" (E4). | Not "needs attention". | No | |
-| G9 | Open the window. Does it update by itself when you delete a link? (no 5 s wait, but quick) | Updates in about a second while visible. | Partly | |
-| G10 | Lock all several times when it says needs attention and cannot repair (e.g. a folder still in use). | The message stays. No endless loop. CPU stays near 0 (L). | Partly | |
+| G9 | Keep the window open (after the code) while you do G1 or G3. | It updates by itself in about a second (no 5 s wait). | Partly | |
+| G10 | Something FolderLatch can't repair: unlock `Private-Docs`, repeat G3 (a real folder at `Private-Big`). Press Lock all. Watch Task Manager for a minute. Then undo G3 as in G4. | `Private-Docs` locks. Message "Could not lock 1 folder(s). Close programs using them or check the drive, then try again." (a count, no name). Afterwards Needs attention stays, with no endless retries: CPU stays near 0 (L). | Partly | |
 
 ---
 
@@ -261,9 +272,19 @@ Start: exit FolderLatch. Run:
 
 ```powershell
 ./tools/testenv/Reset-TestEnv.ps1
+```
+
+Then, **before** the next command, open `E:\FolderLatch-Test\Private-Big\Documents` in Explorer and pin it to Quick
+Access (right-click, Pin to Quick Access), then close Explorer. This makes a subfolder a shortcut target, which made
+the conversion fail on every run before the fix (functional-test bug 1). Then:
+
+```powershell
 ./tools/testenv/Lock-TestEnvV1.ps1
 ./tools/testenv/Get-TestEnvState.ps1       # three folders: Locked-v1
 ```
+
+The 1.0 settings use Ctrl+Alt+L, which is taken on this PC: expect the red shortcut warning and a balloon in H2
+(see "Before you start", item 8).
 
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
@@ -273,9 +294,10 @@ Start: exit FolderLatch. Run:
 | H4 | Open the window (while still working). | Overall state "Locked". Tray tooltip: "locked, updating…". After the code, rows show "Updating…" (maybe "Updating… N items"). No names before the code. | Partly | |
 | H5 | During Updating…, press Unlock on a migrating folder. | Row shows "Updating… · unlocks when done". It unlocks when the update ends. | Partly | |
 | H6 | During Updating…, press Lock all. | Skips that folder. No error. | Partly | |
-| H7 | During Updating…, try Remove of that folder in Settings. | Refused: "... is being updated. Remove it again when the update has finished." | Partly | |
+| H7 | During Updating…, try Remove of that folder in Settings. | Refused at once: "“Private-Big” is being updated. Remove it again when the update has finished." (The same refusal now also comes for a folder whose update stopped with an error; before the fix Remove was accepted and Save then failed.) | Partly | |
+| H7a | During Updating… of `Private-Big`, click its `Documents` pin in Quick Access. | **Known, accepted window:** the subfolder may open until the update ends (the walk must be able to list it; same exposure as the folder itself during the update). Write down what happens. At 50,000 items the update takes only a few seconds; H14 (552,000) gives time. After H9 it must **not** open. | No | |
 | H8 | **Restart in the middle:** while a folder is Updating…, exit FolderLatch (tray Exit) or restart Windows. Start again. | Folders still hidden. The update starts again by itself and finishes. | Partly | |
-| H9 | Wait for it to finish. Check state. | `folderlatch.settings.json` gone from `app-v2`, `folderlatch2.settings.json` present. All three **Absent+store**, Status **Adopted**. | Yes | |
+| H9 | Wait for it to finish. Check state. Click the `Documents` pin in Quick Access. | `folderlatch.settings.json` gone from `app-v2`, `folderlatch2.settings.json` present. All three **Absent+store**, Status **Adopted** (also `Private-Big` with its pinned subfolder: the update finishes). The pin does not open. | Yes | |
 | H10 | Unlock all with the code. Check files with `Get-TestEnvState.ps1 -Full`. | Counts match the manifest. All files readable. No old deny entries left. | Yes | |
 | H11 | Lock all, Unlock all again. | Works, fast. | Yes | |
 | H12 | A folder that was **unlocked** (not v1-locked) when v2 started. Do: Reset, copy settings only (no Lock-TestEnvV1), start v2. | Folders are adopted when you first lock (or at start). Link arrow shows. Lock all works. | Partly | |
@@ -294,7 +316,7 @@ Start: Reset, Setup with 3 folders, Lock all. Use the app only with the mouse as
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
 | I1 | Tray menu. | Only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. No folder names. | No | |
-| I2 | Tray tooltip, in each state: all locked, one unlocked, drive missing, needs attention, updating. | Only the tray name and "locked", "unlocked", "not found", "needs attention" (plus ", updating…"). No names, paths or counts. | No | |
+| I2 | Hover over the tray icon in each state: all locked, one unlocked, drive missing, needs attention (G3), updating (H4). | Only the tray name and "locked", "unlocked", "not found", "needs attention" (plus ", updating…"). No names, paths or counts. | No | |
 | I3 | Open the window without the code. | Only "Locked" or "Unlocked" or "Needs attention" and the buttons. No names, paths, counts. The text says "Enter your code to see your folders." | Partly | |
 | I4 | Read every balloon: lock all, auto-lock, errors. | "All folders locked.", "A folder was locked automatically.", errors with counts of failures only ("Could not lock N folder(s)..."). No names. | No | |
 | I5 | Press Lock all while one folder is open (the error balloon/message). | The message says how many failed, not which. | Partly | |
@@ -313,28 +335,30 @@ Start: Reset, Setup with 3 folders, Lock all. Use the app only with the mouse as
 
 ## J. Recovery without the app
 
-This is the safety net. Do it on the test folders, as the same Windows account. Exit FolderLatch first. Use a
-Command Prompt (`cmd`), not PowerShell. The store is next to the folder: for `Private-Photos` it is
-`E:\FolderLatch-Test\.folderlatch-store`. The steps come from the design (`docs/LOCK-V2-DESIGN.md` section 11) and should match `docs/RECOVERY.md`.
-If a step does not work or does not match RECOVERY, mark Fail and write what happened.
+This is the safety net. Do it on the test folders, as the same Windows account. Exit FolderLatch first. Follow
+`docs/RECOVERY.md` exactly, in **Windows PowerShell** (not as administrator). The store for the E: folders is
+`E:\FolderLatch-Test\.folderlatch-store`. If a step does not work or does not match RECOVERY, mark Fail and write what
+happened.
 
-Start: `Reset-TestEnv.ps1`, set up with 3 folders (code test1234), Lock all, exit the app.
+Start: `Reset-TestEnv.ps1`, set up with 3 folders (code test1234), open a few files from `Private-Photos` and
+`Private-Big` in Explorer (so they get per-file blocks), Lock all, exit the app.
 
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
-| J1 | `icacls "E:\FolderLatch-Test\.folderlatch-store" /remove:d *S-1-1-0` | Success. | Partly | |
-| J2 | `dir /a "E:\FolderLatch-Test\.folderlatch-store"` | Shows an `<id>` folder, `<id>.origin`, `<id>.denies` for each latched folder on E:. | Partly | |
-| J3 | `type "E:\FolderLatch-Test\.folderlatch-store\<id>.origin"` for each id. | Shows the old folder path in plain text. | Partly | |
-| J4 | `icacls "E:\FolderLatch-Test\.folderlatch-store\<id>" /remove:d *S-1-1-0` | Success. | Partly | |
-| J5 | `chcp 65001` then `for /f "usebackq tokens=1,2,3*" %a in ("E:\FolderLatch-Test\.folderlatch-store\<id>.denies") do @if "%a"=="T" icacls "%d" /remove:d *S-1-1-0` | Each target deny is removed (success lines). | Partly | |
-| J6 | `rmdir "E:\FolderLatch-Test\Private-Photos"` (skip if it does not exist), then `move "E:\FolderLatch-Test\.folderlatch-store\<id>" "E:\FolderLatch-Test\Private-Photos"` | The folder is back, normal, all files present. | Partly | |
-| J7 | Another folder: instead of `move`, `mklink /J "E:\FolderLatch-Test\Private-Big" "E:\FolderLatch-Test\.folderlatch-store\<id>"` | The folder is reachable again with the link layout. Start FolderLatch (with the settings): it shows Unlocked. | Partly | |
-| J8 | Clean the store when no `<id>` is left: `attrib -h -s ...store`, delete `.origin` and `.denies`, `rmdir`. | Store removed. | Partly | |
-| J9 | Fallback if the record is missing: `icacls "...\<id>" /remove:d *S-1-1-0 /t /c /q` on another folder (Reset first if needed). | Works. Time for 50,000 items: write it down in Notes. | No | |
-| J10 | Old way (1.0 style) recovery: `Lock-TestEnvV1.ps1`; then `attrib -s -h` and `icacls <folder> /remove:d *S-1-1-0` on each. | Works (old RECOVERY section still valid). | Partly | |
-| J11 | Start FolderLatch with settings after J6 (folders moved back, still listed). | Shows "Folder"s as plain Unlocked or "Needs attention". It must not destroy anything. Lock all then locks them properly. | Partly | |
-| J12 | Run the whole J1-J6 as the same user without admin (normal prompt). | Works without elevation. | No | |
-| J13 | *(optional)* Other account / reinstall steps: `takeown /f ...store` as Administrator. | Only read this; no need to test. | No | |
+| J1 | RECOVERY 2.1: `$store = 'E:\FolderLatch-Test\.folderlatch-store'`, `icacls $store /remove:d '*S-1-1-0'`, then the `Get-ChildItem ... '*.origin'` line. | `Successfully processed 1 files`. One line per latched folder on E:: the id, then the old path (`E:\FolderLatch-Test\Private-Big`, `...\Private-Photos`). | Partly | |
+| J2 | `Get-ChildItem -LiteralPath $store -Force` | An `<id>` folder, `<id>.origin` and `<id>.denies` for each latched folder on E:. | Partly | |
+| J3 | RECOVERY 2.2 for `Private-Photos`: set `$id`, `$old`, `$folder`, then `icacls $folder /remove:d '*S-1-1-0'`. | Success. | Partly | |
+| J4 | The `Get-Content ... "$folder.denies" ... icacls ...` line. | One success line per listed file (the files you opened). No "cannot find" errors. | Partly | |
+| J5 | RECOVERY 2.3 **A** for `Private-Photos` (the three lines), then 2.4. | The folder is back at `E:\FolderLatch-Test\Private-Photos`, normal (no link arrow), all 300 files present, no `(DENY)` line in `icacls $old`. | Partly | |
+| J6 | RECOVERY 2.2 + 2.3 **B** for `Private-Big`. | The folder is reachable again with a link arrow. | Partly | |
+| J7 | Start FolderLatch (settings still there). Look at `Private-Big`. Lock all, then unlock it with the code. | `Private-Big` shows **Unlocked** (no "Needs attention"); Lock all locks it; unlock works, all files present. | Partly | |
+| J8 | Look at `Private-Photos` in FolderLatch (put back with option A in J5). Try Remove in Settings. | **Known gap:** it shows Unlocked, Lock all leaves it as a normal folder, and Remove fails ("FolderLatch can't find this folder's storage ..."). RECOVERY says option A means stopping FolderLatch for that folder and starting fresh (RECOVERY 5). Write down what you see. Exit FolderLatch. | No | |
+| J9 | FolderLatch locked `Private-Big` again when it exited (J8). Put it back for good: RECOVERY 2.1, 2.2 and 2.3 **A** for `Private-Big`, then 2.5 on the E: store. | `Private-Big` is a normal folder with all files. The store is gone. | Partly | |
+| J10 | Fallback (RECOVERY 2.2, the `/t` line) on `Private-Docs` (H:): `Reset-TestEnv.ps1`, set up, Lock all, exit; `$store = 'H:\FolderLatch-Test\.folderlatch-store'`, 2.1, then `$folder = "$store\<id>"` and `icacls $folder /remove:d '*S-1-1-0' /t /c /q`, then 2.3 A, 2.4 and 2.5. | Works. All files back and readable. The H: store is gone. | No | |
+| J11 | Right after J10, RECOVERY 5: exit FolderLatch, delete `E:\FolderLatch-Test\app-v2\folderlatch2.settings.json`, start FolderLatch. In Setup add `H:\FolderLatch-Test\Private-Docs`, then `E:\FolderLatch-Test\Not-Latched`. Cancel Setup. | Setup runs. `Private-Docs` (its store was removed in J10) can be added. `Not-Latched` is refused: "This folder is already latched, and FolderLatch can't take over a latched folder without its settings. ..." (the E: store is still there; intended). | Partly | |
+| J12 | Old way (1.0 style): `Reset-TestEnv.ps1`, `Lock-TestEnvV1.ps1`; then RECOVERY 4 on each folder (`$old = '...'`, `attrib -s -h $old`, `icacls $old /remove:d '*S-1-1-0'`). | Each folder visible and all files readable (`Get-TestEnvState.ps1 -Full`). | Partly | |
+| J13 | Time `icacls $folder /remove:d '*S-1-1-0'` on `Private-Big` (50,000 items) in J6 or J12. | Write the time in Notes. | No | |
+| J14 | *(optional)* Section 3 (other account / reinstall, `takeown` as administrator). | Only read this; no need to test. | No | |
 
 Finish: `Reset-TestEnv.ps1`.
 
@@ -354,7 +378,7 @@ Start: app running with 3 folders.
 | K6 | Keyboard only: Tab through the window (Unlock…, Lock all, Settings), the code prompt, and Settings. | Tab reaches every button and switch. A focus ring is visible. Enter or Space activates. Esc closes dialogs. | No | |
 | K7 | Accelerator keys: Alt+U (Unlock), Alt+A (Lock all), Alt+S (Settings), Alt+H (Hide list) in the window. | They work. | No | |
 | K8 | Screen reader (Narrator, Win+Ctrl+Enter) *(optional)*. | The status header reads "Locked/Unlocked. ...". Each row reads "<name>, <status>". Buttons have names: "Open in File Explorer", "Lock this folder", "Unlock", "Remove from FolderLatch". Fields: "Unlock code", "Confirm code", "Tray name", "Auto-lock minutes". | No | |
-| K9 | Busy texts: with `Private-Big` unlocked, Lock it; look at the row. | "Locking…" only if it takes more than a moment. "Unlocking…" similar. Buttons are disabled while busy. | Partly | |
+| K9 | Busy texts: with `Private-Big` unlocked, Lock it; look at the row. | "Locking…" while it runs (usually too short to see). "Unlocking…" similar. Buttons are disabled while busy. | Partly | |
 | K10 | Tray icon: locked vs unlocked vs needs attention. | Different icons (padlock closed/open). Visible in light and dark taskbar. | No | |
 | K11 | Exe icon in Explorer, taskbar icon, window icon. | New padlock icon in all. | No | |
 | K12 | Tray menu looks right with the theme; hover colours. | OK | No | |
@@ -387,7 +411,7 @@ Open Task Manager (Ctrl+Shift+Esc), Details tab, find `FolderLatch.exe`. Add col
 | M1 | Exit FolderLatch. In Settings, switch off "Start with Windows" first if you can. | — | No | |
 | M2 | `./tools/testenv/Reset-TestEnv.ps1`, then `Get-TestEnvState.ps1`. | All folders unlocked, no junction, no store, no Deny. | Yes | |
 | M3 | `./tools/testenv/Remove-TestEnv.ps1 -CleanRecent` | Test roots deleted. Recent `.lnk` of the test folders removed. | Yes | |
-| M4 | Unpin `Private-Big` from Quick Access if still there. Clear jump-list entries you made (right-click taskbar items, "Remove from this list"). | Clean. | No | |
+| M4 | Unpin `Private-Big` and `Private-Big\Documents` from Quick Access if still there. Clear jump-list entries you made (right-click taskbar items, "Remove from this list"). | Clean. | No | |
 | M5 | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v FolderLatch` | Same as before the test (your real entry restored, or none). If different: `./tools/testenv/Restore-RunKey.ps1`. | Yes | |
 | M6 | Start your own FolderLatch again. | Works. Your real folders (`G:\1`) were never touched. | No | |
 | M7 | Windows light/dark and scaling put back as you like them. | — | No | |
