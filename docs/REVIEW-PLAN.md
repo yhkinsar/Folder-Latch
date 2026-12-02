@@ -105,7 +105,9 @@ how often, cost (CPU, context switches, wake-ups per minute idle), fix.
   hotkey `NativeWindow`).
 - **Disk:** write settings only when they actually change (compare before saving); no logs, temp files or registry
   writes unless the user changes something. `StartupRegistration.Set` should write only when the value differs (today
-  every Save rewrites the Run value and the settings file).
+  every Save rewrites the Run value and the settings file). **Done on `claude/lock-design`:** `StartupRegistration.Set`
+  compares first, and `SettingsStoreV3.Save` skips the write when the bytes are equal (`9a90a7c`, found by the
+  functional test, `docs/benchmarks/2026-12-02/functional-test.md`).
 - **No-op lock/unlock (owner-approved item 4):** `Latch.Lock` skips the ACL write when the rule exists but always sets
   `Attributes |= Hidden | System`; `Latch.Unlock` always clears them. Write attributes only when they differ, so Win+L,
   Lock all, lock on start and `--lock` touch nothing on disk for folders already in the target state. Return a
