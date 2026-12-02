@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime;
 using System.Runtime.InteropServices;
 
@@ -16,8 +15,11 @@ internal static partial class MemoryTrim
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
-        _ = SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, -1, -1);
+        _ = SetProcessWorkingSetSize(CurrentProcess, -1, -1);
     }
+
+    /// <summary>The GetCurrentProcess() pseudo-handle: nothing to open, close or dispose.</summary>
+    private static readonly IntPtr CurrentProcess = -1;
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
