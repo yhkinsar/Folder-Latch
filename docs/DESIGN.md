@@ -58,7 +58,7 @@ Applied to the chosen folder by `Latch.Lock`:
 - No duplicates and **no nesting** (`FolderList.CheckCanAdd`): unlocking an outer folder while an inner one stays
   latched would be confusing.
 - **Unlock one folder at a time**: Unlock… asks for the code, then shows the folder list. With a single folder
-  it unlocks and opens that folder directly (v0.1 behaviour).
+  it unlocks that folder directly. Unlocking never opens File Explorer by itself (v0.3); the row's Open button does. When the last unlocked folder is locked again, the list closes and the window returns to the start screen.
 - **Lock all** on Win+L, the lock shortcut, sign-out/shutdown, exit, start and `--lock`.
   The status window can also lock one folder.
 - **Auto-lock** uses one setting, counted per folder from when that folder was unlocked.

@@ -46,7 +46,7 @@ internal sealed class CodePromptForm : Form
         layout.Controls.Add(_codeBox);
         layout.Controls.Add(_message);
         layout.Controls.Add(buttons);
-        Controls.Add(layout);
+        Ui.SetContent(this, layout);
 
         AcceptButton = _okButton;
         CancelButton = cancel;

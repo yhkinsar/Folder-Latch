@@ -143,8 +143,15 @@ internal sealed class SettingsForm : Form
             card.MinimumSize = new Size(ContentWidth, 0);
         }
 
-        _scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Current.Window };
+        _scroll = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Current.Window };
         _scroll.Controls.Add(_content);
+
+        // Vertical scrolling only: the page is never wider than the window.
+        _scroll.AutoScroll = false;
+        _scroll.HorizontalScroll.Enabled = false;
+        _scroll.HorizontalScroll.Visible = false;
+        _scroll.HorizontalScroll.Maximum = 0;
+        _scroll.AutoScroll = true;
 
         var save = new ModernButton(_isSetup ? "Start" : "Save", ButtonKind.Primary)
         {
@@ -198,7 +205,8 @@ internal sealed class SettingsForm : Form
     {
         var area = Screen.FromControl(this).WorkingArea;
         var content = _content.GetPreferredSize(Size.Empty);
-        var width = content.Width + SystemInformation.VerticalScrollBarWidth;
+        // Room for the vertical scrollbar plus a little slack, so the page never needs to scroll sideways.
+        var width = content.Width + SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi) + LogicalToDeviceUnits(4);
         var height = Math.Min(content.Height + _footer.GetPreferredSize(Size.Empty).Height, (int)(area.Height * 0.85));
         ClientSize = new Size(width, height);
         if (Top + Height > area.Bottom)

@@ -70,7 +70,7 @@ internal sealed class MainForm : Form
 
         var layout = Ui.Column();
         layout.Controls.AddRange([_header, _listCard, _unlockButton, Ui.Row(_lockAllButton, settingsButton), shortcutRow, note]);
-        Controls.Add(layout);
+        Ui.SetContent(this, layout);
     }
 
     /// <summary>"Unlock…": ask for the code (then the list is shown).</summary>

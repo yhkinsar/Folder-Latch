@@ -17,8 +17,20 @@ internal static class Ui
         form.MaximizeBox = false;
         form.MinimizeBox = false;
         form.StartPosition = FormStartPosition.CenterScreen;
-        form.Padding = new Padding(20, 16, 20, 16);
+        form.Padding = new Padding(0);
         WindowChrome.Apply(form);
+    }
+
+    /// <summary>
+    /// Puts the window's content in place with equal margins on all sides. (A Form's own Padding does not move an
+    /// undocked child, so the margin lives on the content panel instead.)
+    /// </summary>
+    public static void SetContent(Form form, Control content)
+    {
+        content.Padding = new Padding(20, 16, 20, 16);
+        content.Margin = new Padding(0);
+        content.Location = Point.Empty;
+        form.Controls.Add(content);
     }
 
     /// <summary>Vertical stack.</summary>

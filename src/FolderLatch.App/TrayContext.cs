@@ -189,7 +189,15 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _states = states;
+        var previous = _overall;
         _overall = Combine(states.Values);
+
+        // The last unlocked folder was just locked (its Lock button, auto-lock, or outside the app):
+        // close the list and go back to the start screen. Not when the list opens with everything locked.
+        if (_revealed && previous == LatchState.Unlocked && _overall != LatchState.Unlocked)
+        {
+            _revealed = false;
+        }
 
         if (autoLocked && !_exiting)
         {
@@ -378,7 +386,10 @@ internal sealed class TrayContext : ApplicationContext
         _main.ShowAndActivate();
     }
 
-    /// <summary>Only reachable from the revealed list (the code was already entered).</summary>
+    /// <summary>
+    /// Only reachable from the revealed list (the code was already entered). Unlocks only: it never opens
+    /// File Explorer by itself (use the row's Open button).
+    /// </summary>
     private void UnlockFolder(string path)
     {
         if (!_revealed)
@@ -395,14 +406,11 @@ internal sealed class TrayContext : ApplicationContext
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Ui.ShowError(_main, $"Could not unlock the folder.\n\n{ex.Message}");
-            return;
         }
         finally
         {
             Refresh();
         }
-
-        OpenFolder(path);
     }
 
     private void LockFolder(string path)

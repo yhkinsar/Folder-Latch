@@ -28,7 +28,9 @@ Automated tests (`./build.ps1`) cover Core. Check these by hand for UI changes. 
 
 ## Lock / unlock
 - [ ] Lock: folder disappears from Explorer; typing the path gives Access denied; a file inside can't be opened
-- [ ] With one folder: Unlock… + code unlocks and opens it directly
+- [ ] With one folder: Unlock… + code unlocks it directly and does **not** open File Explorer; Open does
+- [ ] Lock the last unlocked folder (its Lock button, auto-lock, or Win+L off and `icacls` from outside) → the list closes and the start screen shows
+- [ ] Every window has the same margin on the left and right; Settings only scrolls up and down, never sideways
 - [ ] With several: Unlock… + code shows the list; Unlock on one folder opens only that one, the others stay locked
 - [ ] Lock on one folder in the list locks only that one
 - [ ] An `.exe` inside an unlocked folder runs
