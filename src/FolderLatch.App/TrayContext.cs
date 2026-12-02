@@ -55,6 +55,7 @@ internal sealed class TrayContext : ApplicationContext
             }
         };
 
+
         // One-shot: give memory back to Windows a few seconds after the app becomes tray-only.
         _trimTimer = new System.Windows.Forms.Timer { Interval = 5000 };
         _trimTimer.Tick += (_, _) =>
@@ -139,6 +140,7 @@ internal sealed class TrayContext : ApplicationContext
     private void ShowMainWindow()
     {
         Refresh();
+        UpdateUi(window: true);
         _main.ShowAndActivate();
     }
 
@@ -229,7 +231,11 @@ internal sealed class TrayContext : ApplicationContext
         return since + TimeSpan.FromMinutes(_settings.AutoLockMinutes) - DateTime.UtcNow;
     }
 
-    private void UpdateUi()
+    /// <summary>
+    /// Updates the tray, and the status window while it is visible. A hidden window is brought up to date by
+    /// <see cref="ShowMainWindow"/> just before it shows, so the 5-second refresh doesn't lay it out for nothing.
+    /// </summary>
+    private void UpdateUi(bool window = false)
     {
         if (_exiting || _main.IsDisposed)
         {
@@ -248,6 +254,16 @@ internal sealed class TrayContext : ApplicationContext
         _tray.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
         _tray.Icon = LatchIcons.ForTray(_overall);
         _lockAllItem.Enabled = _overall == LatchState.Unlocked;
+
+        if (window || _main.Visible)
+        {
+            UpdateWindow();
+        }
+    }
+
+    private void UpdateWindow()
+    {
+        var name = _settings.DisplayName;
 
         // Without the code: no names, no paths, no counts.
         var detail = _overall switch
@@ -336,12 +352,13 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
+    /// <summary>Hides the folder list. The rows are removed even when the window is already hidden.</summary>
     private void HideList()
     {
         if (_revealed)
         {
             _revealed = false;
-            UpdateUi();
+            UpdateUi(window: true);
         }
     }
 
@@ -383,6 +400,7 @@ internal sealed class TrayContext : ApplicationContext
             UnlockFolder(paths[0]);
         }
 
+        UpdateUi(window: true);
         _main.ShowAndActivate();
     }
 
