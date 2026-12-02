@@ -9,4 +9,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- deletetest only: today's per-file lock (FolderLatch.Core.Latch), always fully qualified in DeleteTest.cs (type names clash). -->
+    <ProjectReference Include="..\..\..\src\FolderLatch.Core\FolderLatch.Core.csproj" />
+  </ItemGroup>
 </Project>

@@ -5,6 +5,7 @@
 //   ShortcutLatch bench   <benchRoot> <items> <results.csv> [--targets 10,100,1000] [--keep] [--no-recycle] [--no-interrupt]
 //   ShortcutLatch recycle <benchRoot> <items> <results.csv> [--verbs]   Recycle Bin checks on a throw-away tree (see RecycleCheck.cs)
 //   ShortcutLatch multi   <hRoot> <eRoot> <items> <results.csv>   several folders on 2 volumes locked together (see MultiLock.cs)
+//   ShortcutLatch deletetest <hRoot> <eRoot> <results.csv> [--only T1Store,a-api,...]   can a LOCKED folder be deleted/lost from the shell? (DeleteTest.cs)
 //   ShortcutLatch adopt  <benchRoot>                      adopt <benchRoot>\tree (store + junction)
 //   ShortcutLatch lock    <benchRoot> <source>...          scan the given shortcut sources (files or folders), then lock
 //   ShortcutLatch unlock  <benchRoot>
@@ -56,6 +57,8 @@ internal static class Cli
                     return Bench.Run(SafeRoot(args[1], create: true), int.Parse(args[2]), Path.GetFullPath(args[3]), args[4..]);
                 case "recycle":
                     return RecycleCheck.Run(SafeRoot(args[1], create: true), int.Parse(args[2]), Path.GetFullPath(args[3]), args.Contains("--verbs"));
+                case "deletetest":
+                    return DeleteTest.Run(SafeRoot(args[1], create: true), SafeRoot(args[2], create: true), Path.GetFullPath(args[3]), args[4..]);
                 case "multi":
                 {
                     var h = SafeRoot(args[1], create: true);
