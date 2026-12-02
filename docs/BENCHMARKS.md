@@ -163,6 +163,83 @@ if their path is known. Extra checks on a small tree:
 - Removing the junction while a file is open or an exe runs from inside works; both keep running.
 - Renaming the real folder (adopting it, or giving it a new random id on each lock) fails if any file inside is open.
 
+### 8. Junction swap + targeted shortcut deny ("option 1") prototype: **complete (prototype)**
+
+Tool: [`../tools/bench/ShortcutLatch/`](../tools/bench/ShortcutLatch/) (`Latch1.cs`). Raw data:
+[`benchmarks/2026-12-02/shortcut-latch.csv`](benchmarks/2026-12-02/shortcut-latch.csv) (timing rows and every
+PASS/DIFF check). 49,545-item synthetic tree (same shape as section 7) on H: (SSD) and E: (iSCSI HDD), non-elevated.
+Lock = scan shortcut sources -> append targets (file ID) to a write-ahead record in the store -> explicit non-inherited
+Deny Everyone on each target (file: ReadData|Execute, folder: ReadData; NtSetSecurityObject on a handle opened by file
+ID, i.e. what SetFileSecurity does, no tree walk) -> remove junction -> deny ReadData on the id folder. Unlock reverses it.
+Shortcut sources were synthetic files in the bench root only (the owner's Recent/jump lists/Desktop/Start Menu were
+not read).
+
+Feasibility (H: and E:, both work, non-elevated):
+
+- (a) `FSCTL_CREATE_OR_GET_OBJECT_ID` with a FILE_READ_ATTRIBUTES handle works; `OpenFileById(ObjectIdType)` with any
+  directory on the volume as hint (bench root or volume root) opens the file/folder and `GetFinalPathNameByHandle`
+  returns its path. Still works when the parent folder denies ReadData|Execute. `OpenFileById(ExtendedFileIdType)`
+  with READ_CONTROL|WRITE_DAC can add and remove the deny under such a parent. **H: reports volume serial 0** (in
+  FILE_ID_INFO and `fsutil`), so the record must key on the volume GUID, not the serial alone.
+- (b) Links made through the junction by `IShellLink.SetPath` + `IPersistFile.Save` store the junction path (LinkInfo
+  and IDList) and a 96-byte tracker block whose object ID equals the target's NTFS object ID (the shell creates it).
+  A manual MS-SHLLINK parser and `IShellLinkW` + `IShellLinkDataList.CopyDataBlock(0xA0000003)` give the same object
+  ID. Loading with STGM_READ and `Resolve(SLR_NO_UI|SLR_NOUPDATE)` leave the .lnk byte-identical.
+- (c) automaticDestinations-ms: `StgOpenStorageEx(STGM_READ|STGM_SHARE_DENY_NONE)` fails with STG_E_INVALIDFLAG
+  (0x800300FF); adding STGM_TRANSACTED works, also while another handle has the file open for writing with
+  FileShare.Read. A file held with FileShare.None can't be read or copied (0x80070020): retry later.
+  customDestinations-ms: links found by their header signature. Only SYNTHETIC jump-list files were tested.
+
+Timings (ms; TOTAL is the whole lock/unlock; scan = reading N .lnk/jump-list files and opening each target by object ID):
+
+| Drive | Targets | Scan | Deny ACEs | Junction | Id-folder deny | **Lock total** | Lock again (no-op) | **Unlock total** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| H: SSD | 10 | 19 | 7.6 | 0.6 | 0.2 | **37** | 6 | **3.4** |
+| H: SSD | 100 | 36 | 12.5 | 0.2 | 0.1 | **54** | 32 | **9.5** |
+| H: SSD | 1,000 | 223 | 71 | 0.3 | 0.1 | **302** | 261 | **67** |
+| E: iSCSI HDD | 10 | 23 | 7.1 | <1 | 0.2 | **40** | 9 | **3.6** |
+| E: iSCSI HDD | 100 | 33 | 12.9 | <1 | 0.2 | **50** | 38 | **10** |
+| E: iSCSI HDD | 1,000 | 312 | 78 | <1 | 0.1 | **394** | 298 | **68** |
+
+Disk writes: inside the lock/unlock window only the record flush shows (0.02–0.3 MB, 3–8 ops); the ACE writes go to
+the cache. Lock/unlock + 5 s settle: 10–100 targets 0.03–0.7 MB (5–30 ops), the same as the 5 s idle baseline
+(0–0.4 MB); 1,000 targets ~9–13 MB (~1,500–2,000 ops), partly the still-flushing creation of the 1,000 test links
+(idle baseline right before: 1.6–6.8 MB). Compare ~230 MB per lock for the per-file ACL lock at this size.
+
+Protection checks (all PASS on both drives, every target count; 110 checks per drive):
+
+- While locked: old path gone (not found); store and id folder can't be listed; for every shortcut kind the target
+  Windows resolves (Resolve with link tracking) is denied: .lnk to a file, .lnk to a subfolder (listing denied), .lnk
+  without tracker data (resolves to the old path: not found), .lnk whose path is stale after a rename (tracker only:
+  resolves to the real path, denied), .lnk to the real store path (what apps that normalise paths record), a link inside
+  a synthetic customDestinations-ms and inside a synthetic automaticDestinations-ms. Every recorded target is denied by
+  its real path. Shortcut and jump-list files are byte-identical after scan + resolve.
+- Known gap, as expected: a file with no shortcut opens by its exact real path; a subfolder lists by exact path.
+- A file opened through the junction before the lock still reads and writes after it.
+- After unlock: everything opens again, no FolderLatch ACE left on any shortcut target or the id folder, record deleted.
+
+Shell delete of the junction while unlocked (IFileOperation, H: and E:): **the real files survive** (47,250/47,250).
+With FOF_ALLOWUNDO|FOFX_RECYCLEONDELETE the junction itself is moved to `$RECYCLE.BIN\<SID>\$R...` and stays a junction
+to the real folder (result 0x00270008, COPYENGINE_S_DONT_PROCESS_CHILDREN); without ALLOWUNDO only the link is removed.
+On disk this then reads as "junction missing, no id-folder deny" (PartialHidden); the bench restored it by removing the
+recycled junction and its `$I` file and recreating the junction. Not tested: emptying the Recycle Bin with such an
+item in it, and restoring it from the Recycle Bin after FolderLatch has recreated the junction (name conflict).
+
+Interrupted lock/unlock (child process exits after a step; then lock or unlock again in-process, then a final unlock):
+all 14 cases PASS. Cut after scan: state Unlocked, nothing written. After record / after 3 of 10 ACEs: folder still
+visible, state PartialVisible (junction + non-empty record). After junction removal (lock) or after the id-folder deny
+removal / some ACE removals / record deletion (unlock): folder hidden, id folder listable, state PartialHidden. In every
+case a second lock ends Locked with 10/10 targets denied and a second unlock ends Unlocked with 0/10, and the final
+unlock left nothing behind.
+
+Findings beyond the checks:
+
+- Scan cost is ~0.2–0.3 ms per link; for the product's default sources (Recent can hold hundreds to thousands of
+  entries) expect 0.1–1 s per lock, run on every lock (a re-lock rescans).
+- A tracker object ID is looked up only on the store's own volume (OpenFileById with a hint handle there), so links to
+  other drives are never opened; G: and network paths are refused before any open.
+- The id-folder deny and a folder-target deny have the same mask (ReadData); the state check looks only at the id folder.
+
 ### Not started
 
 - Soak test of the review build.
