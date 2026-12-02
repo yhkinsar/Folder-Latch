@@ -1,7 +1,7 @@
 // FolderLatch automated functional test: drives the REAL exe (a Debug build with the test seams) on the shared test
 // environment (tools/testenv: E:\FolderLatch-Test, H:\FolderLatch-Test). See tools/functest/README.md.
 //
-// Usage:  FuncTest <run-label> <results.csv> <scenario>[,<scenario>...]     scenarios: s1 .. s11, tray, all
+// Usage:  FuncTest <run-label> <results.csv> <scenario>[,<scenario>...]     scenarios: s1 .. s12, tray, all
 //
 // Safety: never touches drive G: or any folder outside the two test roots; the app always runs with
 // FOLDERLATCH_TEST_SCAN_SOURCES set to the test roots' Shortcuts folders and E:\FolderLatch-Test\Recent-Test; a
@@ -32,7 +32,7 @@ internal static class Program
         var wanted = args[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         if (wanted.Contains("all"))
         {
-            wanted = ["s1", "s2", "s3", "s4", "s5", "s8", "s9", "s7", "s11", "s10", "s6"];
+            wanted = ["s1", "s2", "s3", "s4", "s5", "s8", "s9", "s7", "s12", "s11", "s10", "s6"];
         }
 
         App.Visible = Environment.GetEnvironmentVariable("BENCH_VISIBLE") == "1" || wanted.Contains("tray");
