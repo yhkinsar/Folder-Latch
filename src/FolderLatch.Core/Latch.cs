@@ -83,7 +83,10 @@ public static class Latch
         dir.Attributes &= ~LockAttributes;
     }
 
-    /// <summary>Explicit Deny rules for Everyone that deny read or execute (v0.1.0 and later).</summary>
+    /// <summary>
+    /// Explicit, inheritable Deny rules for Everyone that deny read or execute (v0.1.0 to v1.0). Lock v2 ACEs are never
+    /// inheritable (docs/LOCK-V2-DESIGN.md section 2), so they are not matched here and never removed by this class.
+    /// </summary>
     private static List<FileSystemAccessRule> FindLatchRules(DirectorySecurity security)
     {
         var result = new List<FileSystemAccessRule>();
@@ -92,6 +95,7 @@ public static class Latch
         {
             if (rule.AccessControlType == AccessControlType.Deny
                 && rule.IdentityReference.Equals(Everyone)
+                && (rule.InheritanceFlags & DenyInheritance) != 0
                 && (rule.FileSystemRights & DeniedRights) != 0)
             {
                 result.Add(rule);
