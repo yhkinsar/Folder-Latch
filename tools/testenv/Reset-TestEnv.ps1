@@ -1,0 +1,77 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+  Puts the test environment back to its fresh state without deleting the big folder: unlocks and releases everything,
+  restores the app settings, repairs missing known files and shortcuts, restores the Run key.
+.DESCRIPTION
+  Safe in any state (v1 old-style lock, v2 locked/unlocked/half-done): see Invoke-Unwind in TestEnv.Common.ps1.
+  Order for v2: remove denies (store, recorded targets, id folders), remove junctions (the link only), move id folders
+  back to their .origin path, delete .origin/.denies, remove the empty store. For v1: remove the inherited Deny
+  Everyone (icacls /remove:d *S-1-1-0) and attrib -s -h. Nothing is deleted through a junction and nothing outside
+  the marked roots is touched. Refuses while any FolderLatch is running (never kills it).
+  Then: app-v1 gets fresh v1.0 settings (3 folders, code test1234), app-v2's settings (folderlatch*.settings.json)
+  are deleted so Setup runs again, known real files and shortcuts are recreated if missing, and app-v2's exe is
+  refreshed from -V2Exe (default artifacts\publish\FolderLatch.exe) if that exists.
+.EXAMPLE
+  ./tools/testenv/Reset-TestEnv.ps1
+#>
+[CmdletBinding()]
+param(
+    [string]$ERoot = 'E:\FolderLatch-Test',
+    [string]$HRoot = 'H:\FolderLatch-Test',
+    [string]$V2Exe
+)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'TestEnv.Common.ps1')
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $V2Exe) { $V2Exe = Join-Path $repo 'artifacts\publish\FolderLatch.exe' }
+
+$te = Get-ValidatedEnv $ERoot $HRoot
+if ($te.ExistingRoots.Count -eq 0) { throw 'No test environment found.' }
+Assert-NoFolderLatchRunning
+$manifest = Read-Manifest $te.ERoot
+$allFolders = @($te.Folders) + @($te.Control)
+
+foreach ($root in $te.ExistingRoots) {
+    $log = Invoke-Unwind $root $allFolders
+    foreach ($l in $log) { Write-Host "  $l" }
+}
+
+# Recreate what is missing
+foreach ($f in $allFolders) {
+    if (-not (Test-Exists $f.Root)) { continue }
+    $missing = (-not (Test-Exists $f.Path)) -or @(Get-KnownFiles $f.Name | Where-Object { -not (Test-Path -LiteralPath (Join-Path $f.Path $_)) }).Count -gt 0
+    if ($missing) {
+        Write-Host "Recreating known files in $($f.Path)"
+        New-Item -ItemType Directory -Force -Path $f.Path | Out-Null
+        [void](New-RealFiles $f.Name $f.Path)
+        if ($f.Name -eq 'Private-Big' -and -not (Test-Exists (Join-Path $f.Path 'Archive'))) {
+            $items = if ($manifest) { [int]$manifest.BigItems } else { 50000 }
+            [void](New-BulkTree $f.Path $items)
+        }
+    }
+}
+foreach ($root in $te.ExistingRoots) {
+    New-RootShortcuts $root @($te.Folders | Where-Object { (Get-FullPathSafe $_.Root) -eq $root })
+}
+
+# App copies and settings
+$v1Dir = Join-Path $te.ERoot 'app-v1'
+$v2Dir = Join-Path $te.ERoot 'app-v2'
+if (Test-Path -LiteralPath (Join-Path $v1Dir 'FolderLatch.exe')) {
+    Write-V1Settings $v1Dir @($te.Folders.Path)
+    Write-Host 'app-v1: v1.0 settings rewritten (3 folders, code test1234).'
+}
+if (Test-Path -LiteralPath $V2Exe) {
+    New-Item -ItemType Directory -Force -Path $v2Dir | Out-Null
+    Copy-Item -LiteralPath $V2Exe (Join-Path $v2Dir 'FolderLatch.exe') -Force
+    Write-Host "app-v2: exe refreshed from $V2Exe"
+}
+if (Test-Path -LiteralPath $v2Dir) {
+    Get-ChildItem -LiteralPath $v2Dir -Force -Filter 'folderlatch*.settings.json*' | Remove-Item -Force
+    Write-Host 'app-v2: settings removed (Setup will run).'
+}
+
+Restore-RunKeyFromBackup $te.ERoot $te.ExistingRoots
+Write-Host 'Reset done. Run Get-TestEnvState.ps1 to check.' -ForegroundColor Green
