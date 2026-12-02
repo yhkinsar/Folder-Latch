@@ -50,6 +50,23 @@ public sealed class LatchSettings
     [JsonIgnore]
     public bool HasCode => !string.IsNullOrEmpty(CodeSalt) && !string.IsNullOrEmpty(CodeHash);
 
+    /// <summary>False when a code is stored but damaged (not base64, wrong length, bad iteration count).</summary>
+    [JsonIgnore]
+    public bool HasReadableCode
+    {
+        get
+        {
+            try
+            {
+                return GetCode() is not null;
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+        }
+    }
+
     /// <summary>True when at least one folder and a code are set, i.e. setup has finished.</summary>
     [JsonIgnore]
     public bool IsConfigured => HasCode && FolderPaths.Any();
@@ -74,6 +91,7 @@ public sealed class LatchSettings
     {
         var changed = false;
         Folders ??= [];
+        Folders.RemoveAll(f => f is null); // "Folders": [null] in a hand-edited file
 
         if (!string.IsNullOrWhiteSpace(FolderPath))
         {

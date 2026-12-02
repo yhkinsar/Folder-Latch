@@ -88,6 +88,33 @@ public sealed class SettingsMigrationTests : IDisposable
     }
 
     [Fact]
+    public void NullFolderEntries_AreDropped()
+    {
+        var s = StoreWith("""{ "SchemaVersion": 2, "Folders": [ null, { "Path": "D:\\Private" }, null ] }""").Load()!;
+        Assert.Equal([@"D:\Private"], s.FolderPaths);
+    }
+
+    [Theory]
+    [InlineData("not base64!", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 1000)]
+    [InlineData("AQIDBAUGBwgJCgsMDQ4PEA==", "dG9vIHNob3J0", 1000)]
+    [InlineData("AQIDBAUGBwgJCgsMDQ4PEA==", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 0)]
+    public void DamagedCode_IsNotReadable(string salt, string hash, int iterations)
+    {
+        var s = new LatchSettings { CodeSalt = salt, CodeHash = hash, CodeIterations = iterations };
+        Assert.True(s.HasCode);
+        Assert.False(s.HasReadableCode);
+    }
+
+    [Fact]
+    public void ValidCode_IsReadable()
+    {
+        var s = new LatchSettings();
+        Assert.False(s.HasReadableCode);
+        s.SetCode(UnlockCode.Create("1234", 1_000));
+        Assert.True(s.HasReadableCode);
+    }
+
+    [Fact]
     public void Migrate_DoesNotDuplicateAFolderAlreadyInTheList()
     {
         var s = new LatchSettings { FolderPath = @"d:\private\", Folders = [new FolderEntry(@"D:\Private")] };

@@ -99,7 +99,14 @@ internal static class Program
     {
         try
         {
-            return store.Load();
+            var settings = store.Load();
+            if (settings is { HasCode: true, HasReadableCode: false })
+            {
+                // Otherwise the first Unlock… would fail with an unhandled FormatException.
+                throw new InvalidDataException("The stored unlock code is damaged.");
+            }
+
+            return settings;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
                                        or FormatException)
