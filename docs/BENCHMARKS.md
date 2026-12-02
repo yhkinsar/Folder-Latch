@@ -15,8 +15,8 @@ not started. Nothing here was measured on the owner's own folders.
   - `v1.0.0`: `./build.ps1` on `origin/main` **305f05d** (tag v1.0.0); compressed single-file exe, 46.9 MB.
   - `review`: `dotnet publish` (Release, same csproj) on `claude/full-review` at **7f3b6b6** (fixes 1–9, before the docs
     commit); compressed 46.9 MB, and an uncompressed variant (`-p:EnableCompressionInSingleFile=false`), 102.2 MB.
-- **Test copy:** the exe in a throw-away folder with its own `folderlatch.settings.json` (template in
-  [`../tools/bench/settings.template.json`](../tools/bench/settings.template.json)): 3 empty throw-away folders
+- **Test copy:** the exe in a throw-away folder with its own `folderlatch.settings.json` (made like
+  [`../tools/bench/New-BenchCopy.ps1`](../tools/bench/New-BenchCopy.ps1) does): 3 empty throw-away folders
   (`Alpha`, `Bravo`, `Charlie`) created in the session's temp scratch folder, code `test1234` hashed with **1,000**
   PBKDF2 iterations (fast prompts; the app reads the count from the file), auto-lock **1 min**, lock on start on,
   Win+L lock on, shortcut Ctrl+Shift+F11. The folders were unlocked again with `icacls /remove:d *S-1-1-0` and
