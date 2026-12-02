@@ -125,4 +125,5 @@ portable exe + settings file if they were kept on a non-system drive (the owner 
 | 2026-12-02 | v0.2: Start with Windows ticked by default in Setup | Tray icon as a reminder; auto-lock and shortcut need the app running |
 | 2026-12-02 | v0.3: modern look with custom-drawn WinForms controls, not WinUI 3/WPF | Same single self-contained exe, no new libraries, logic and tests untouched |
 | 2026-12-02 | v0.3: trim memory once after the window hides, no background GC | Idle working set ~133 MB → ~34 MB at no CPU cost; nothing runs on a timer |
+| 2026-12-02 | v0.3: system DPI mode (WinForms default) instead of per-monitor v2 | Per-monitor rescaling froze Settings ~0.4 s (status window ~80 ms) per move between monitors with different scaling; system DPI moves in ~3 ms. Cost: slightly soft text on a monitor whose scaling differs from the main one |
 | 2026-12-02 | v0.3: keep the compressed single-file exe — **revisit in the next review** | Uncompressed cuts idle private memory ~60 MB → ~21 MB but the exe grows 47 → 102 MB; owner chose to keep it for now |

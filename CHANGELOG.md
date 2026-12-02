@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 ## [Unreleased]
 
 ### Changed
+- Moving a window between monitors with different scaling is instant (system DPI mode). On a monitor whose scaling differs from the main one, text can look slightly soft.
 - Unlocking no longer opens File Explorer; use the folder's Open button.
 - When every folder is locked again, the window returns to the start screen without the folder list.
 - New Windows 11 style look: padlock status card, one clear Unlock button, folder rows with icon actions, Settings as cards with toggle switches, rounded window corners and a themed tray menu.
