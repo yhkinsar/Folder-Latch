@@ -21,7 +21,9 @@ internal sealed class TrayContext : ApplicationContext
     private readonly HotkeyWindow _hotkey;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly ToolStripMenuItem _lockAllItem;
-    private readonly Dictionary<string, DateTime> _unlockedSinceUtc = new(StringComparer.OrdinalIgnoreCase);
+    // When each folder was seen unlocked, in Environment.TickCount64 ms: unlike the wall clock it can't be set back
+    // to postpone auto-lock, and it keeps counting during sleep (a folder due to lock locks right after resume).
+    private readonly Dictionary<string, long> _unlockedSince = new(StringComparer.OrdinalIgnoreCase);
 
     private LatchSettings _settings;
     private Dictionary<string, LatchState> _states = new(StringComparer.OrdinalIgnoreCase);
@@ -177,7 +179,7 @@ internal sealed class TrayContext : ApplicationContext
             var state = SafeGetState(path);
             if (state == LatchState.Unlocked)
             {
-                _unlockedSinceUtc.TryAdd(path, DateTime.UtcNow);
+                _unlockedSince.TryAdd(path, Environment.TickCount64);
                 if (AutoLockRemaining(path) is { } r && r <= TimeSpan.Zero && TryLock(path, out _))
                 {
                     state = SafeGetState(path);
@@ -187,15 +189,15 @@ internal sealed class TrayContext : ApplicationContext
 
             if (state != LatchState.Unlocked)
             {
-                _unlockedSinceUtc.Remove(path);
+                _unlockedSince.Remove(path);
             }
 
             states[path] = state;
         }
 
-        foreach (var stale in _unlockedSinceUtc.Keys.Where(k => !states.ContainsKey(k)).ToList())
+        foreach (var stale in _unlockedSince.Keys.Where(k => !states.ContainsKey(k)).ToList())
         {
-            _unlockedSinceUtc.Remove(stale);
+            _unlockedSince.Remove(stale);
         }
 
         _states = states;
@@ -231,12 +233,12 @@ internal sealed class TrayContext : ApplicationContext
 
     private TimeSpan? AutoLockRemaining(string path)
     {
-        if (_settings.AutoLockMinutes <= 0 || !_unlockedSinceUtc.TryGetValue(path, out var since))
+        if (_settings.AutoLockMinutes <= 0 || !_unlockedSince.TryGetValue(path, out var since))
         {
             return null;
         }
 
-        return since + TimeSpan.FromMinutes(_settings.AutoLockMinutes) - DateTime.UtcNow;
+        return TimeSpan.FromMinutes(_settings.AutoLockMinutes) - TimeSpan.FromMilliseconds(Environment.TickCount64 - since);
     }
 
     /// <summary>
@@ -427,7 +429,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             Latch.Unlock(path);
             ShellNotify.FolderChanged(path);
-            _unlockedSinceUtc[path] = DateTime.UtcNow;
+            _unlockedSince[path] = Environment.TickCount64;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
