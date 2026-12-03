@@ -192,7 +192,10 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   A lock waits up to 5 s and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
   then say "FolderLatch is busy with this folder".
 - **Sign-out/shutdown**: `SessionEnding` locks every folder synchronously on that thread (hide first) but the app keeps
-  running, because Windows can still cancel; `SessionEnded` and exit lock again and stop.
+  running, because Windows can still cancel; `SessionEnded` and exit lock again and stop. Such a lock also drops an
+  unlock the worker had already taken from the queue (for example one waiting for the store gate): the unlock checks,
+  once it holds the gate, that no such lock ran since (2.0.1). An unlock that waited for a conversion goes back into the
+  queue in the same step that takes it from the waiting list, so a lock in between drops it too.
 - **Close requests** (2.0.1): a plain `WM_CLOSE` to the status window only hides it. A `WM_CLOSE` to the hidden hotkey
   window (a close tool that closes every window of the process) is treated like Exit: lock all, then end. Otherwise the
   hotkey, tray-icon and SystemEvents windows would be destroyed while the app kept running without its shortcut, tray icon

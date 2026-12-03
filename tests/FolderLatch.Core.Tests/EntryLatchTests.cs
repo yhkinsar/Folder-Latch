@@ -164,6 +164,31 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void Unlock_asks_whether_it_is_still_wanted_after_it_got_the_gate()
+    {
+        // Independent review M5: an unlock that waited for the gate while a sign-out lock held it must not undo that lock.
+        var entry = AdoptedEntry();
+        EntryLatch.LockEntries([entry], _v2.Scanner);
+        var wanted = true;
+        bool? unlocked = null;
+        Thread unlocker;
+        using (StoreGate.TryEnter([entry.Path], TimeSpan.Zero)) // the sign-out lock holds the gate...
+        {
+            unlocker = new Thread(() => unlocked = EntryLatch.Unlock(entry, () => wanted));
+            unlocker.Start();
+            Thread.Sleep(100);
+            wanted = false; // ...and has run (LockNow counts it) before the unlock gets the gate
+        }
+
+        unlocker.Join();
+        Assert.False(unlocked);
+        _v2.AssertLocked(_v2.Folder);
+
+        Assert.True(EntryLatch.Unlock(entry, () => true));
+        V2Folder.AssertUnlocked(_v2.Folder);
+    }
+
+    [Fact]
     public void StoreGate_excludes_another_thread_for_folders_with_the_same_parent()
     {
         var a = Path.Combine(_v2.Root, "A");

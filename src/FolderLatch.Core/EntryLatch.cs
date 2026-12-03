@@ -124,9 +124,15 @@ public static class EntryLatch
     /// Unlocks one adopted folder (<see cref="JunctionLatch.Unlock(AdoptedFolder)"/>) inside its store gate. The caller
     /// converts v0.1–v1.0 entries first and waits for migration (M2).
     /// </summary>
+    /// <param name="entry">The folder.</param>
+    /// <param name="proceed">
+    /// Asked once the gate is held: false drops the unlock (nothing changed). Lock wins: a sign-out lock that ran while
+    /// this unlock waited for the gate must not be undone right after it.
+    /// </param>
+    /// <returns>False if <paramref name="proceed"/> dropped it.</returns>
     /// <exception cref="IOException">Busy, conflict, or something inside could not be unblocked.</exception>
     /// <exception cref="InvalidOperationException">The entry has no usable v2 folder (not converted, or id unreadable while hidden).</exception>
-    public static void Unlock(FolderEntry entry)
+    public static bool Unlock(FolderEntry entry, Func<bool>? proceed = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.EffectiveStatus == FolderStatus.Migrating)
@@ -138,7 +144,13 @@ public static class EntryLatch
                      ?? throw new InvalidOperationException(
                          "FolderLatch can't find this folder's storage on this Windows account (see docs/RECOVERY.md).");
         using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
+        if (proceed is not null && !proceed())
+        {
+            return false;
+        }
+
         JunctionLatch.Unlock(folder);
+        return true;
     }
 
     /// <summary>
