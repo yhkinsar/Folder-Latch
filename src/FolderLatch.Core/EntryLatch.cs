@@ -42,7 +42,7 @@ public static class EntryLatch
 
     /// <summary>True for the states the UI shows as "needs attention".</summary>
     public static bool NeedsAttention(LatchState displayState) =>
-        displayState is LatchState.Conflict or LatchState.NotAdopted or LatchState.NeedsRepair;
+        displayState is LatchState.Conflict or LatchState.NotAdopted or LatchState.NeedsRepair or LatchState.NeedsRecovery;
 
     /// <summary>
     /// True if the folder's last lock could not read every shortcut source (<c>scan incomplete &lt;n&gt;</c> in the record).

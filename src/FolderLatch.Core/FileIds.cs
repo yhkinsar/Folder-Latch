@@ -71,7 +71,12 @@ public static partial class FileIds
 
     /// <summary>Opens a file or folder by its 128-bit file ID on the volume of <paramref name="volumeHint"/>.</summary>
     /// <exception cref="Win32Exception">Not found (error 2, 3, 87 or 1006 when the ID no longer exists) or not allowed.</exception>
-    public static SafeFileHandle OpenById(SafeFileHandle volumeHint, UInt128 fileId, bool writeDac = false)
+    public static SafeFileHandle OpenById(SafeFileHandle volumeHint, UInt128 fileId, bool writeDac = false) =>
+        OpenById(volumeHint, fileId, FileReadAttributes | ReadControl | (writeDac ? WriteDac : 0), FileFlagBackupSemantics);
+
+    /// <summary>Opens by file ID with exactly <paramref name="access"/> and <paramref name="flags"/> (CreateFile flags).</summary>
+    /// <exception cref="Win32Exception">Not found (see <see cref="IsNotFound"/>) or not allowed.</exception>
+    internal static SafeFileHandle OpenById(SafeFileHandle volumeHint, UInt128 fileId, uint access, uint flags)
     {
         ArgumentNullException.ThrowIfNull(volumeHint);
         var descriptor = new FILE_ID_DESCRIPTOR
@@ -81,8 +86,7 @@ public static partial class FileIds
             Low = (ulong)fileId,
             High = (ulong)(fileId >> 64),
         };
-        var access = FileReadAttributes | ReadControl | (writeDac ? WriteDac : 0);
-        var handle = OpenFileById(volumeHint, ref descriptor, access, ShareAll, IntPtr.Zero, FileFlagBackupSemantics);
+        var handle = OpenFileById(volumeHint, ref descriptor, access, ShareAll, IntPtr.Zero, flags);
         if (handle.IsInvalid)
         {
             throw LastError($"Could not open file ID {fileId:x32}");
@@ -139,6 +143,12 @@ public static partial class FileIds
 
     public static bool IsDirectory(SafeFileHandle handle) =>
         TryIsDirectory(handle) ?? throw LastError("Could not read the file attributes");
+
+    /// <summary>The attributes of an open handle (a reparse point itself when opened with no-follow), or null (last error set).</summary>
+    internal static FileAttributes? TryGetAttributes(SafeFileHandle handle) =>
+        GetFileInformationByHandleEx(handle, FileAttributeTagInfoClass, out FILE_ATTRIBUTE_TAG_INFO info, 8)
+            ? (FileAttributes)info.FileAttributes
+            : null;
 
     /// <summary>Whether an open handle is a folder, or null (last error set) on failure.</summary>
     internal static bool? TryIsDirectory(SafeFileHandle handle) =>

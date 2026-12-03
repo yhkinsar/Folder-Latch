@@ -64,6 +64,12 @@ public sealed class DenyRecord
             return null;
         }
 
+        return Parse(lines);
+    }
+
+    /// <summary>Parses the lines of a record (unknown or damaged lines are ignored).</summary>
+    internal static DenyRecord Parse(IEnumerable<string> lines)
+    {
         string? volume = null, state = null;
         int? incomplete = null;
         var targets = new List<RecordedTarget>();

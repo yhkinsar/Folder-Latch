@@ -30,4 +30,12 @@ public enum LatchState
     /// for an Adopted entry put back by hand ("needs attention"); other entries read with the old rules.
     /// </summary>
     NotAdopted,
+
+    /// <summary>
+    /// v2: the entry's store id can't be read on this Windows account (DPAPI lost after a Windows reinstall or from another
+    /// account, or the saved id is missing or damaged). Shown as "needs attention"; <see cref="FolderRecovery"/> ("Recover
+    /// folders") finds the id again from the store's <c>&lt;id&gt;.origin</c> files. Reported by
+    /// <see cref="FolderMigration.GetState"/> only.
+    /// </summary>
+    NeedsRecovery,
 }

@@ -172,8 +172,9 @@ public static class FolderMigration
     /// The state of any settings entry, whatever its status. Adopted (and Pending/Migrating after the rename) folders use
     /// <see cref="JunctionLatch.GetState"/>; folders still at their path use <see cref="Latch.GetState"/> (Locked /
     /// Unlocked). A <c>Migrating</c> folder whose old path is gone reads <see cref="LatchState.Locked"/> while M2 runs
-    /// (the id-folder deny is off during the walk). Without a readable id (DPAPI lost): a junction at the old path still
-    /// names the id; an absent old path reads Locked (not verified).
+    /// (the id-folder deny is off during the walk). Without a readable id (DPAPI lost after a reinstall or from another
+    /// account, id missing or damaged) an adopted entry reads <see cref="LatchState.NeedsRecovery"/>
+    /// (<see cref="FolderRecovery.NeedsRecovery"/>), or Missing if its drive is not there.
     /// </summary>
     public static LatchState GetState(FolderEntry entry)
     {
@@ -186,6 +187,13 @@ public static class FolderMigration
         if (entry.EffectiveStatus == FolderStatus.NotAdopted)
         {
             return OldState(entry.Path);
+        }
+
+        if (FolderRecovery.NeedsRecovery(entry))
+        {
+            // The id can't be read on this Windows account: "needs attention" until Recover folders finds it again.
+            var drive = Path.GetPathRoot(entry.Path);
+            return drive is null || !Directory.Exists(drive) ? LatchState.Missing : LatchState.NeedsRecovery;
         }
 
         var folder = entry.ToAdoptedFolder() ?? FromJunction(entry.Path);
