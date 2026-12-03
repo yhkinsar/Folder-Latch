@@ -137,7 +137,9 @@ Rules:
 - Repairs go **toward Locked only**; the app never unlocks on its own. The worker repairs a NeedsRepair folder once
   (lock), and tries again only after the folder read Locked or Unlocked in between, or at the next lock event. A
   folder whose record says `scan incomplete` is not repaired in a loop; the next lock rescans.
-- The UI shows NeedsRepair as Locked while the folder is hidden and as Unlocked while the junction exists. "Needs
+- The UI shows NeedsRepair as Locked while the folder is hidden and as Unlocked while the junction exists. Lock all (tray
+  menu and window) stays enabled while any folder's raw state is NeedsRepair, also when it shows as Locked (2.0.2,
+  `WorkerView.NeedsRepair`, `EntryLatch.CanLockAll`; no name or count is shown). "Needs
   attention" is shown for Conflict and NotAdopted.
 - A folder put back by hand (RECOVERY 2.3 A) while it is still listed reads NotAdopted. Remove forgets it and cleans up
   only FolderLatch's own files (record, origin, empty id folder, empty store, any FolderLatch deny on it or on files in
@@ -401,4 +403,5 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
 | 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
 | 2026-12-03 | 2.0.2: an empty real folder at the path of a folder whose id folder holds the data is an interrupted junction: NeedsRepair, repaired toward Locked (owner) | Independent review L5: a kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) left the folder "needs attention" until the owner deleted the empty folder. Only an empty folder is removed (non-recursive); anything inside it stays a Conflict |
+| 2026-12-03 | 2.0.2: Lock all stays enabled while a folder that shows as Locked needs a repair (owner) | Independent review L11: a hidden folder whose lock was cut off (e.g. targets without their deny after a scan failure) showed Locked with Lock all greyed out; the shortcut, Win+L and `--lock` locked it, the menu and button did not |
 | 2026-12-03 | 2.0.2: shortcut targets with more than one hard link are never recorded or denied (owner) | Independent review L7: the deny also blocked the file's other names outside the folder, and unlock could skip it when the final path was the outside name. Unlock removes such a deny when one of the file's names is inside the id folder (removal only) |

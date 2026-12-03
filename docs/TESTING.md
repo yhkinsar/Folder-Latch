@@ -252,7 +252,8 @@ Start: `Reset-TestEnv.ps1`, set up with the 3 folders.
 "Needs attention" appears only when **something else** is at a latched folder's path (Conflict), or when a folder was
 put back by hand (J8). Changes FolderLatch can repair itself (a deleted link, a removed block) are repaired at once
 toward **Locked**; the window shows the folder as Locked (hidden) or Unlocked (link still there) meanwhile. Lock all is
-enabled while some folder is unlocked or needs attention, and greyed out while every folder is locked (or not found).
+enabled while some folder is unlocked or needs attention, or a folder shown as Locked still needs a repair (2.0.2), and
+greyed out while every folder is locked (or not found).
 
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|

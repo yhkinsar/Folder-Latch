@@ -383,7 +383,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _tray.Text = tooltip;
         _tray.Icon = LatchIcons.ForTray(_overall);
-        _lockAllItem.Enabled = _overall is not (LatchState.Locked or LatchState.Missing);
+        _lockAllItem.Enabled = WorkerView.CanLockAll(_overall, _view);
 
         if (window || _main.Visible)
         {
@@ -436,7 +436,8 @@ internal sealed class TrayContext : ApplicationContext
                 ? $"The lock shortcut {_hotkeyTaken} is used by another app, so it doesn't work. Choose a different one in Settings."
                 : $"Press {hotkey} in any app to lock all folders.";
 
-        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null, offerRecover: AnyNeedsRecovery);
+        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null, offerRecover: AnyNeedsRecovery,
+            canLockAll: WorkerView.CanLockAll(_overall, _view));
     }
 
     /// <summary>Some folder's storage can't be opened on this Windows account (no names: shown without the code too).</summary>

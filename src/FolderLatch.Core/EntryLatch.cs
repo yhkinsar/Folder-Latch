@@ -40,6 +40,14 @@ public static class EntryLatch
     public static LatchState ToDisplay(LatchState state, string path) =>
         state == LatchState.NeedsRepair ? (PathExists(path) ? LatchState.Unlocked : LatchState.Locked) : state;
 
+    /// <summary>
+    /// True if Lock all has something to do (its tray item and button are enabled): the combined display state is not
+    /// Locked or Missing, or some folder's raw state is <see cref="LatchState.NeedsRepair"/> although it shows as Locked
+    /// (independent review L11: e.g. hidden, but a cut-off lock left its targets without their deny).
+    /// </summary>
+    public static bool CanLockAll(LatchState overallDisplayState, bool anyNeedsRepair) =>
+        anyNeedsRepair || overallDisplayState is not (LatchState.Locked or LatchState.Missing);
+
     /// <summary>True for the states the UI shows as "needs attention".</summary>
     public static bool NeedsAttention(LatchState displayState) =>
         displayState is LatchState.Conflict or LatchState.NotAdopted or LatchState.NeedsRepair or LatchState.NeedsRecovery;

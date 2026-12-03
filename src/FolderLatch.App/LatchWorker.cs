@@ -36,6 +36,7 @@ internal sealed class LatchWorker : IDisposable
     // Guarded by _sync. The view objects are replaced, never changed, so a reference taken under the lock stays valid.
     private LatchSettings _viewSettings;
     private IReadOnlyDictionary<string, LatchState> _display;
+    private IReadOnlySet<string> _needsRepair;
     private IReadOnlyDictionary<string, string> _viewNotes = new Dictionary<string, string>();
     private readonly Dictionary<string, long> _updating = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<FolderEntry> _migrations = new();
@@ -58,9 +59,11 @@ internal sealed class LatchWorker : IDisposable
         _viewSettings = settings.Clone();
 
         // First states on the calling thread (a few metadata reads per folder), so the tray has an icon at once.
-        _display = _settings.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path))
+        var raw = _settings.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path))
             .GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => EntryLatch.ToDisplay(EntryLatch.GetState(g.First()), g.Key), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => EntryLatch.GetState(g.First()), StringComparer.OrdinalIgnoreCase);
+        _display = raw.ToDictionary(r => r.Key, r => EntryLatch.ToDisplay(r.Value, r.Key), StringComparer.OrdinalIgnoreCase);
+        _needsRepair = raw.Where(r => r.Value == LatchState.NeedsRepair).Select(r => r.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         _thread = new Thread(Run) { IsBackground = true, Name = "FolderLatch worker" };
     }
@@ -794,9 +797,11 @@ internal sealed class LatchWorker : IDisposable
     {
         var wanted = paths?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, LatchState> display;
+        HashSet<string> needsRepair;
         lock (_sync)
         {
             display = new Dictionary<string, LatchState>(_display, StringComparer.OrdinalIgnoreCase);
+            needsRepair = new HashSet<string>(_needsRepair, StringComparer.OrdinalIgnoreCase);
         }
 
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -810,6 +815,15 @@ internal sealed class LatchWorker : IDisposable
 
             var raw = EntryLatch.GetState(entry);
             display[entry.Path] = EntryLatch.ToDisplay(raw, entry.Path);
+            if (raw == LatchState.NeedsRepair)
+            {
+                needsRepair.Add(entry.Path);
+            }
+            else
+            {
+                needsRepair.Remove(entry.Path);
+            }
+
             if (raw is LatchState.Locked or LatchState.Unlocked)
             {
                 _repairTried.Remove(entry.Path);
@@ -833,9 +847,12 @@ internal sealed class LatchWorker : IDisposable
             display.Remove(stale);
         }
 
+        needsRepair.RemoveWhere(p => !listed.Contains(p));
+
         lock (_sync)
         {
             _display = display;
+            _needsRepair = needsRepair;
             _viewSettings = _settings.Clone();
             _viewNotes = new Dictionary<string, string>(_notes, StringComparer.OrdinalIgnoreCase);
         }
@@ -858,6 +875,7 @@ internal sealed class LatchWorker : IDisposable
     private WorkerView BuildView() => new(
         _viewSettings,
         _display,
+        _needsRepair,
         new Dictionary<string, long>(_updating, StringComparer.OrdinalIgnoreCase),
         _queue.DeferredUnlockPaths,
         _viewNotes);
