@@ -18,9 +18,8 @@ Start here in a new session. Read `AGENTS.md`, then this file, then `docs/REVIEW
 
 ## Still open
 
-1. **Owner's packaging decision.** Four variants (compressed or not, ReadyToRun or not) are measured in
-   `docs/benchmarks/2026-12-02/packaging.md`. Recommendation: uncompressed without ReadyToRun. Nothing in the csproj
-   changes until the owner chooses.
+1. ~~Owner's packaging decision~~ — done 2026-12-03: uncompressed, no ReadyToRun (see
+   `docs/benchmarks/2026-12-02/packaging.md`, DESIGN decisions log).
 2. **Push, PR and release.** Only when the owner says so. Release flow: date the CHANGELOG `[Unreleased]` section in a
    small PR, merge, wait for CI on `main`, tag, publish the exe CI built for that commit, download it back, compare SHA-256.
 3. **Remaining items in `docs/REVIEW-PLAN.md`** (idle/soak of the review build, `taskkill` without `/f`, two small

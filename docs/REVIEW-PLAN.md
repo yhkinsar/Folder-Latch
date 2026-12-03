@@ -101,8 +101,8 @@ scenario `s6big` (552k items). Never test on `G:\1`. See `LOCK-V2-DESIGN.md` §9
 
 ### F. Packaging: compression × ReadyToRun
 
-Measured (`benchmarks/2026-12-02/packaging.md`); awaiting the owner's decision. Recommendation there: uncompressed
-without ReadyToRun. Don't change the publish settings without the owner's OK.
+Done 2026-12-03. Measured (`benchmarks/2026-12-02/packaging.md`); the owner chose uncompressed without ReadyToRun
+(`EnableCompressionInSingleFile` false, `PublishReadyToRun` false in `FolderLatch.App.csproj`).
 
 ### G. Keep on purpose (record in the DESIGN decisions log)
 

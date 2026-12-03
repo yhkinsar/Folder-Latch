@@ -27,7 +27,7 @@ when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+A
 - Windows 10/11 x64
 - A folder on a **local NTFS drive**. Folders synced by OneDrive or another cloud app, network folders, links (and
   folders inside links), a drive mounted in a folder, and drive roots or system folders are refused.
-- Nothing else to install: `FolderLatch.exe` is **self-contained** (the .NET runtime is bundled, about 47 MB)
+- Nothing else to install: `FolderLatch.exe` is **self-contained** (the .NET runtime is bundled, about 102 MB)
 
 **Backups:** many backup and sync tools skip junctions, and the store is hidden, so a file-level backup of the folder's
 path may stop including it (also while unlocked). Check your backup.
