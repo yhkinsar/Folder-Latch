@@ -103,7 +103,8 @@ clone) is never touched.
 
 U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped, and
 targets whose permissions the user can't change but that carry no deny; if one can't be removed, stop here and stay
-hidden — a retry finishes), U3 recreate the junction, U4 delete the record,
+hidden — a retry finishes), U3 recreate the junction, U4 delete the record (if that fails the unlock reports a
+failure instead of "Unlocked"; a retry finishes),
 U5 remove the id-folder deny. A v0.1–v1.0 lock still on the id folder is removed (forced propagation) before U3, so a
 folder never becomes visible with the old deny inside. Unlocking never opens File Explorer.
 

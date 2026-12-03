@@ -868,7 +868,17 @@ public static class JunctionLatch
         }
 
         step?.Invoke("U3");
-        TryDelete(folder.RecordPath);
+        try
+        {
+            File.Delete(folder.RecordPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not "Unlocked" with the record left: the folder would read NeedsRepair and be locked again at once.
+            throw new IOException("FolderLatch could not finish unlocking this folder (another program is using its files). " +
+                                  "Try unlocking again.", ex);
+        }
+
         step?.Invoke("U4");
         DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: false);
         step?.Invoke("U5");

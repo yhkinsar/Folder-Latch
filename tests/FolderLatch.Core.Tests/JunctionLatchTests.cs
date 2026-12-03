@@ -51,6 +51,21 @@ public sealed class JunctionLatchTests : IDisposable
     }
 
     [Fact]
+    public void Unlock_WhenTheRecordCantBeDeleted_FailsInsteadOfReportingUnlocked()
+    {
+        // Independent review L9: the delete was swallowed, the unlock reported success and the folder read NeedsRepair,
+        // so the worker locked it again right after "Unlocked".
+        var folder = _v2.Locked();
+        using (new FileStream(folder.RecordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            Assert.Throws<IOException>(() => JunctionLatch.Unlock(folder));
+        }
+
+        JunctionLatch.Unlock(folder);
+        V2Folder.AssertUnlocked(folder);
+    }
+
+    [Fact]
     public void LockUnlock_Cycles_KeepWorking()
     {
         var folder = _v2.Adopted();
