@@ -51,13 +51,21 @@ public sealed class DenyRecord
     /// </summary>
     public int? ScanIncomplete { get; }
 
-    /// <summary>Reads a record. Null if the file does not exist.</summary>
+    /// <summary>
+    /// Reads a record. Null if the file does not exist. Shares read, write and delete, so it never fails because another
+    /// thread or process is appending (a line still being written is ignored like a cut-off one).
+    /// </summary>
     public static DenyRecord? Read(string recordPath)
     {
-        string[] lines;
+        var lines = new List<string>();
         try
         {
-            lines = File.ReadAllLines(recordPath, Utf8);
+            using var stream = new FileStream(recordPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Utf8, detectEncodingFromByteOrderMarks: true);
+            while (reader.ReadLine() is { } line)
+            {
+                lines.Add(line);
+            }
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

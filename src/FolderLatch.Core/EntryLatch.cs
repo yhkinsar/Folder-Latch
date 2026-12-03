@@ -160,7 +160,7 @@ public static class EntryLatch
     /// at its path loses a v0.1–v1.0 lock (<see cref="Latch.Unlock"/>). Missing folders are left alone.
     /// </summary>
     /// <exception cref="IOException">
-    /// Busy, something inside is open (nothing changed), or a conflict at the path (also a folder put back while its storage
+    /// Busy, the state can't be read, something inside is open (nothing changed), or a conflict at the path (also a folder put back while its storage
     /// still holds files: nothing is deleted).
     /// </exception>
     /// <exception cref="InvalidOperationException">Migrating, or the storage id can't be read while the folder is hidden.</exception>
@@ -173,7 +173,7 @@ public static class EntryLatch
         }
 
         using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
-        var state = GetState(entry);
+        var state = FolderMigration.GetState(entry); // a read error throws: never forget a folder because of it
         if (state == LatchState.Missing)
         {
             return;

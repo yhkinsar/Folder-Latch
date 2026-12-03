@@ -18,6 +18,17 @@ public sealed class DenyRecordTests : IDisposable
     }
 
     [Fact]
+    public void Read_WhileAnotherHandleAppends_Works()
+    {
+        // Independent review L2: the appender holds the record open for writing (FileShare.Read). A reader that allowed
+        // only other readers failed with a sharing violation, so the folder read as Missing for a moment.
+        DenyRecord.AppendState(RecordPath, Volume, DenyRecord.Locking);
+        using var appender = new FileStream(RecordPath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+
+        Assert.Equal(DenyRecord.Locking, DenyRecord.Read(RecordPath)!.LastState);
+    }
+
+    [Fact]
     public void ScanIncomplete_IsReadUntilTheNextStateLine()
     {
         DenyRecord.AppendState(RecordPath, Volume, DenyRecord.Locking);

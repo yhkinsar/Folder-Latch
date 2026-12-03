@@ -119,6 +119,23 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void Release_fails_when_the_state_cant_be_read_instead_of_treating_the_folder_as_missing()
+    {
+        // Independent review L1: a read error counted as Missing, and Remove then forgot a locked, hidden folder.
+        var entry = AdoptedEntry();
+        EntryLatch.LockEntries([entry], _v2.Scanner);
+        using (new FileStream(_v2.Folder.RecordPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.ThrowsAny<IOException>(() => EntryLatch.Release(entry));
+        }
+
+        _v2.AssertLocked(_v2.Folder);
+        EntryLatch.Release(entry);
+        Assert.False(File.GetAttributes(entry.Path).HasFlag(FileAttributes.ReparsePoint));
+        Assert.Equal("a", File.ReadAllText(Path.Combine(entry.Path, "a.txt")));
+    }
+
+    [Fact]
     public void Release_is_refused_while_a_file_inside_is_open()
     {
         var entry = AdoptedEntry();
