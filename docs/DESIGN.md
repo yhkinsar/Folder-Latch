@@ -231,6 +231,9 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The window and rows show
   "Updating… N items" (no names before the code; tooltip "…, updating…"); an unlock of that folder waits for it, Lock
   all skips it, Remove is refused.
+- An item inside whose permissions the user can't change (e.g. created by an administrator) is skipped by the walk; it
+  counts as a failure only if it still carries the old deny (2.0.1: before, one such item kept the folder "Updating"
+  and locked for ever). The same rule applies when Unlock removes an old lock.
 - A folder that can't be converted (something open inside) stays a v1 entry, is locked the old way (fails closed) and is
   tried again at the next start; a balloon gives the count, no names.
 - **Downgrade to 1.0** is not supported and fails safe: 1.0 finds no `folderlatch.settings.json` and runs Setup; a

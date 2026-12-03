@@ -21,7 +21,8 @@ internal static class RestrictedAcl
     public const int AttributesAndDelete = 0x110080;
 
     /// <param name="v2Deny">Put this v2 deny mask first (as if FolderLatch had denied the item before), or 0.</param>
-    public static void Apply(string path, int mask, int v2Deny = 0)
+    /// <param name="staleV1Deny">Also an inherited copy of the v0.1–v1.0 deny (as left by a cut-off 1.0 lock or walk).</param>
+    public static void Apply(string path, int mask, int v2Deny = 0, bool staleV1Deny = false)
     {
         var user = WindowsIdentity.GetCurrent().User!;
         var ownerRights = new SecurityIdentifier("S-1-3-4");
@@ -33,8 +34,15 @@ internal static class RestrictedAcl
 
         acl.InsertAce(acl.Count, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, mask, ownerRights, false, null));
         acl.InsertAce(acl.Count, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, mask, user, false, null));
-        var descriptor = new RawSecurityDescriptor(
-            ControlFlags.DiscretionaryAclPresent | ControlFlags.DiscretionaryAclProtected | ControlFlags.SelfRelative,
+        if (staleV1Deny)
+        {
+            acl.InsertAce(acl.Count, new CommonAce(AceFlags.Inherited, AceQualifier.AccessDenied, (int)Latch.DeniedRights,
+                Latch.Everyone, false, null));
+        }
+
+        var flags = ControlFlags.DiscretionaryAclPresent | ControlFlags.SelfRelative
+                    | (staleV1Deny ? ControlFlags.None : ControlFlags.DiscretionaryAclProtected);
+        var descriptor = new RawSecurityDescriptor(flags,
             null, null, null, acl);
         var bytes = new byte[descriptor.BinaryLength];
         descriptor.GetBinaryForm(bytes, 0);

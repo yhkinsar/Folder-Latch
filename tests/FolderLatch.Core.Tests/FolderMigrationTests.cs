@@ -351,6 +351,45 @@ public sealed class FolderMigrationTests : IDisposable
     }
 
     [Fact]
+    public void V1LockedFolder_WithAnItemWhosePermissionsCantBeChanged_MigrationCompletes()
+    {
+        // Independent review H2: an item the user can't WRITE_DAC (e.g. created by an administrator) never got the 1.0 deny
+        // either. The walk can't rewrite it, but it carries no stale deny: that must not stop the conversion for ever.
+        var admin = _temp.WriteFile(Path.Combine("sub", "admin.txt"), "admin");
+        RestrictedAcl.Apply(admin, RestrictedAcl.Read);
+        var (settings, entry) = V1Settings();
+        Latch.Lock(Private);
+        FolderMigration.Convert(settings, entry, _store);
+        var folder = entry.ToAdoptedFolder()!;
+
+        FolderMigration.CompleteMigration(settings, entry, _store, Scanner());
+
+        Assert.Equal(FolderStatus.Adopted, Reload().Entry.Status);
+        JunctionLatch.Unlock(folder);
+        Assert.Equal(LatchState.Unlocked, JunctionLatch.GetState(folder));
+        Assert.Equal("admin", File.ReadAllText(Path.Combine(Private, "sub", "admin.txt")));
+        Assert.Equal("d", File.ReadAllText(Path.Combine(Private, "sub", "deep", "d.txt")));
+        File.Delete(Path.Combine(folder.IdFolder, "sub", "admin.txt")); // its DACL can't be changed: delete it for the clean-up
+    }
+
+    [Fact]
+    public void V1LockedFolder_WithAStaleDenyThatCantBeRemoved_StaysMigrating()
+    {
+        // The same item, but it still carries an inherited copy of the 1.0 deny: the conversion must not report done.
+        var admin = _temp.WriteFile(Path.Combine("sub", "admin.txt"), "admin");
+        var (settings, entry) = V1Settings();
+        Latch.Lock(Private);
+        RestrictedAcl.Apply(admin, RestrictedAcl.Read, staleV1Deny: true);
+        FolderMigration.Convert(settings, entry, _store);
+        var folder = entry.ToAdoptedFolder()!;
+
+        Assert.Throws<IOException>(() => FolderMigration.CompleteMigration(settings, entry, _store, Scanner()));
+
+        Assert.Equal(FolderStatus.Migrating, Reload().Entry.Status);
+        File.Delete(Path.Combine(folder.IdFolder, "sub", "admin.txt"));
+    }
+
+    [Fact]
     public void Unlock_DuringMigration_RemovesTheOldLockFirst()
     {
         var (settings, entry) = V1Settings();
