@@ -13,3 +13,6 @@ TestResults/
 
 ## Local runtime settings (never commit your code hash or folder path)
 folderlatch.settings.json
+
+## Logs of the recovery script (tools/recovery)
+FolderLatch-recovery-*.log
