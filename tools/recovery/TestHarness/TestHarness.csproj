@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Test-only harness for tools/recovery/Test-RecoverFolderLatch.ps1: builds real FolderLatch states (v2 locked/unlocked,
+    v1.0 lock, mid-conversion) with the Debug Core. Not part of FolderLatch.slnx, build.ps1 or the release exe.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RecoveryTestHarness</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FolderLatch.Core\FolderLatch.Core.csproj" />
+  </ItemGroup>
+</Project>
