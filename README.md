@@ -64,3 +64,7 @@ winget install Microsoft.DotNet.SDK.10
 
 Start with [AGENTS.md](AGENTS.md) — rules, architecture and the definition of done for humans and AI tools.
 Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+FolderLatch is released under the [MIT License](LICENSE).

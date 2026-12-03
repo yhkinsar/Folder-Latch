@@ -10,5 +10,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Symbols inside the dlls/exe, so publish output is only FolderLatch.exe. -->
     <DebugType>embedded</DebugType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 John Yue</Copyright>
   </PropertyGroup>
 </Project>
