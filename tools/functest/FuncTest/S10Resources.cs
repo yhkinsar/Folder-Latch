@@ -27,7 +27,47 @@ internal static partial class Scenarios
         File.WriteAllLines(file, lines);
     }
 
-    private static string OutDir => Path.Combine(Program.Repo, "docs", "benchmarks", "2026-12-02");
+    /// <summary>Where s10 and s15 write their CSV files: FUNCTEST_OUT_DIR, else docs/benchmarks/2026-12-02.</summary>
+    private static string OutDir => Environment.GetEnvironmentVariable("FUNCTEST_OUT_DIR") is { Length: > 0 } d
+        ? d
+        : Path.Combine(Program.Repo, "docs", "benchmarks", "2026-12-02");
+
+    /// <summary>CPU time (ms) and description of every thread of the process.</summary>
+    private static Dictionary<int, (double CpuMs, string Name)> ThreadCpu(Process p)
+    {
+        var d = new Dictionary<int, (double, string)>();
+        p.Refresh();
+        foreach (ProcessThread t in p.Threads)
+        {
+            try
+            {
+                var name = "";
+                var h = OpenThread(0x0800 /*THREAD_QUERY_LIMITED_INFORMATION*/, false, (uint)t.Id);
+                if (h != IntPtr.Zero)
+                {
+                    if (GetThreadDescription(h, out var desc) >= 0 && desc != IntPtr.Zero)
+                    {
+                        name = Marshal.PtrToStringUni(desc) ?? "";
+                        LocalFree(desc);
+                    }
+
+                    Win.CloseHandle(h);
+                }
+
+                d[t.Id] = (t.TotalProcessorTime.TotalMilliseconds, name);
+            }
+            catch (Exception)
+            {
+                // thread ended
+            }
+        }
+
+        return d;
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] private static extern int GetThreadDescription(IntPtr h, out IntPtr desc);
+    [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr p);
 
     /// <summary>10. Idle (all locked; one unlocked with auto-lock), soak for leaks, settings not rewritten, nothing written while idle.</summary>
     private static void S10Resources()
@@ -54,13 +94,38 @@ internal static partial class Scenarios
         var samples = new List<Sample> { Take(clock) };
         var settingsTime = File.GetLastWriteTimeUtc(App.Settings);
         var dirTimes = Directory.GetFiles(App.ExeDir).ToDictionary(f => f, File.GetLastWriteTimeUtc);
+
+        // Which thread used CPU in each 30 s interval, and which broadcasts arrived (explains idle bursts, REVIEW-PLAN C).
+        var mainTid = (int)App.MainThreadId;
+        var threadRows = new List<string> { "seconds,threadId,thread,cpuMs,contextSwitches" };
+        var lastCpu = ThreadCpu(App.Proc!);
+        var lastSample = samples[0];
+        using var sniffer = new Sniffer(clock);
         while (clock.Elapsed.TotalMinutes < idleMinutes)
         {
             Thread.Sleep(30_000);
-            samples.Add(Take(clock));
+            var sample = Take(clock);
+            samples.Add(sample);
+            var cpuNow = ThreadCpu(App.Proc!);
+            foreach (var (id, (ms, name)) in cpuNow)
+            {
+                var dms = ms - (lastCpu.TryGetValue(id, out var was) ? was.CpuMs : 0);
+                var dcs = sample.Threads_.GetValueOrDefault(id) - lastSample.Threads_.GetValueOrDefault(id);
+                if (dms > 0 || dcs > 0)
+                {
+                    var label = id == mainTid ? "UI thread" : name.Length > 0 ? name : "(unnamed)";
+                    threadRows.Add(string.Join(",", sample.Sec.ToString("F0", CultureInfo.InvariantCulture), id, label.Replace(',', ';'),
+                        dms.ToString("F0", CultureInfo.InvariantCulture), dcs));
+                }
+            }
+
+            lastCpu = cpuNow;
+            lastSample = sample;
         }
 
         WriteSamples(Path.Combine(OutDir, "functest-idle-locked.csv"), samples, $"FolderLatch v2 Debug test copy, all 3 folders locked, window closed, {idleMinutes} min");
+        File.WriteAllLines(Path.Combine(OutDir, "functest-idle-threads.csv"), threadRows);
+        File.WriteAllLines(Path.Combine(OutDir, "functest-idle-broadcasts.csv"), ["seconds,message,wParam,text", .. sniffer.Events]);
         // Steady state: from the 60 s sample (the first seconds after closing the window are the memory trim and thread-pool
         // threads retiring; run 'final' showed 47 ms CPU there and 15 ms in the 9.5 min after).
         var f0 = samples.Count > 3 ? samples[2] : samples[0];
