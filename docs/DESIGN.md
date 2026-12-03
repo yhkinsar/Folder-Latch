@@ -101,8 +101,9 @@ clone) is never touched.
 
 ### Unlock
 
-U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped; if
-one can't be removed, stop here and stay hidden — a retry finishes), U3 recreate the junction, U4 delete the record,
+U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped, and
+targets whose permissions the user can't change but that carry no deny; if one can't be removed, stop here and stay
+hidden — a retry finishes), U3 recreate the junction, U4 delete the record,
 U5 remove the id-folder deny. A v0.1–v1.0 lock still on the id folder is removed (forced propagation) before U3, so a
 folder never becomes visible with the old deny inside. Unlocking never opens File Explorer.
 
@@ -291,6 +292,8 @@ own folder and the settings folder. `JunctionLatch.CheckAdoptable` then refuses:
 - a folder inside a cloud-filter sync root (OneDrive and other cloud-file providers; Dropbox or Google Drive without the
   cloud filter may not be detected);
 - a folder that contains a `.folderlatch-store`;
+- a folder whose permissions the user can't change (no WRITE_DAC, e.g. created by an administrator on a drive that gives
+  users "Modify"): its id-folder deny could never be written, so every lock would fail to hide it (2.0.1);
 - a folder still locked by 1.0 (only migration adopts those).
 
 ## Reinstalling Windows: Recover folders

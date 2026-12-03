@@ -18,6 +18,7 @@ public static partial class FileIds
     internal const uint FileReadAttributes = 0x80;
     internal const uint ReadControl = 0x20000;
     internal const uint WriteDac = 0x40000;
+    internal const int AccessDenied = 5;
     private const uint ShareAll = 7; // read | write | delete
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
