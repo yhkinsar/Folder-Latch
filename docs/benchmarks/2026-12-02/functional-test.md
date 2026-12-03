@@ -120,3 +120,42 @@ commit, and a Core test for the cloud refusal with a real (provider-less) sync r
 - HKCU `Run\FolderLatch`: absent (as in the backup). The tests wrote it twice on purpose (Settings "Start with Windows" in
   s2 and s7); s7 checked that removing the last folder deletes it, and s2 exercised `Restore-RunKey.ps1` (value removed,
   verified). No FolderLatch is running. `subst X:` and the fake cloud sync root were removed.
+
+## Rerun 2026-12-03
+
+Run label `rerun-2026-12-03` in `functional-test.csv`. The run tested the code after the "folder put back by hand" fix
+(`ef4a0ac`) and added two new scenarios: `s12` (folder put back by hand, TESTING J8) and `s13` (Japanese names). It used
+the same rules as before: a Debug build with the test scan sources, the invisible desktop, Start with Windows off, and
+the session never locked. Only processes the test started were killed.
+
+| Scenario | PASS / FAIL / SKIP | Notes |
+|---|---|---|
+| 1 Setup, refusals, adopt | 37 / 0 / 0 | |
+| 2 Lock / unlock, `--lock`, auto-lock, session events, shortcut | 33 / 0 / 0 | |
+| 3 Shortcut protection | 9 / 0 / 0 | |
+| 4 Outside changes | 12 / 0 / 0 | |
+| 5 Two drives, missing folder | 8 / 0 / 0 | |
+| 6 Migration, 50k | 16 / 0 / 3 | Same SKIPs as before: at 50k the conversion ends before the "while converting" steps |
+| 7 Remove, last folder, add / code / tray name | 17 / 0 / 0 | |
+| 8 Privacy without the code | 8 / 0 / 0 | |
+| 9 Delete / move attempts | 11 / 0 / 0 | |
+| 10 Resources | 7 / 0 / 0 | Idle 10 min all locked: **0 ms CPU**, 21 context switches in 540 s, 0 writes. One unlocked + auto-lock, 5 min: 0 ms, 49 switches. Soak 20 min, 301 cycles: handles +1, GDI/USER +0, private +9.4 MB, 0 failures. The ~5-minute bursts of the first run did not show up this time (owner item 2 stays open). |
+| 11 Kill during lock / unlock / adopt | 4 / 0 / 0 | |
+| **12 Folder put back by hand** (new) | 10 / 0 / 0 | Put back exactly as RECOVERY 2.3 A says → "Needs attention", no names. Lock all sets it up again and locks it (all files after unlock). Partly put back (one item moved) → conflict, Remove refused, nothing touched. A careless put-back (denies and record left) → Remove succeeds, 0 denies. Rest moved back, empty id folder left → Remove of every folder: the 4 recorded target denies were lifted, all files, no store, no settings. |
+| **13 Japanese names** (new) | 21 / 0 / 0 | `プライベート 写真`: 265 files with kanji, hiragana, katakana, full-width letters and spaces, and a 240-character path (281 in the store). Checked: adopt; `<id>.origin` bytes (UTF-8, no BOM); settings path text and protected id; a Recent `.lnk` to `京都の写真.jpg`, to the folder `旅行 2026` and to the long-name file, plus custom and automatic jump lists. Lock all denies all 5 targets and writes 5 UTF-8 record lines. Unlock leaves 0 denies, and the row shows the name. Row lock, `--lock`, the lock shortcut after a restart (DPAPI id read back), and repair after deleting the junction all work. RECOVERY 2.1–2.5 run in **Windows PowerShell 5.1** (a UTF-8-with-BOM `.ps1` of the RECOVERY lines): the folder came back with all 265 files and 0 denies, `icacls` also handled the 281-character store path, and the store was removed. Then put back → Remove; v1.0 lock → migration (never visible) → unlock with all files and 0 denies; Remove while locked. |
+| **Total** | **193 / 0 / 3** | |
+
+- **Bugs:** found and fixed: Lock all was greyed out while a folder needed attention, so it could not set up a folder
+  put back by hand again (found by `s12`, fixed in `ef4a0ac`). The Japanese-name tests (`s13` and 3 new Core tests in
+  `JapaneseNameTests`) found **no bug**.
+- **Rows kept for honesty:**
+  - `rerun-2026-12-03-cut`: the first `s10` attempt, stopped after 1 row by the tool timeout of the session running the test.
+  - `rerun-2026-12-03-aborted`: 17 PASS and 1 FAIL from the first `s13` attempt. Reset-TestEnv failed once right after
+    the app exited, because the exe copy was refused for a moment. The driver now retries Reset once after 3 s; the next
+    `s13` pass was clean.
+- **Test environment:** it now has `E:\FolderLatch-Test\プライベート 写真`. Scenarios s1, s7 and s12 were run again
+  with this folder present: 64 PASS, 0 FAIL (a separate check, not in the CSV).
+- **Not run:**
+  - `s6big` (552k): the M2 code is unchanged since the 552k pass.
+  - `tray`: it clicks and types on the real desktop. The only tray change is that Lock all is enabled while a folder
+    needs attention; s12 covers this through the window button.
