@@ -149,9 +149,31 @@ empty", another latched folder is still inside: do section 2 for it first.
 
 ## 3. After a Windows reinstall, or from another Windows account
 
-The new account doesn't own the store, so it takes ownership first. The encoded ids in the settings file don't work on
-the new Windows; the `.origin` files still name every folder. Open **Windows PowerShell as administrator**
-(right-click, Run as administrator), then:
+The encoded ids in the settings file don't work on the new Windows, and the new account doesn't own the store; the
+`.origin` files still name every folder.
+
+### 3.1 First choice: Recover folders in FolderLatch
+
+You need the **old settings file** `folderlatch2.settings.json` and the **old unlock code**.
+
+1. Put the old settings file where FolderLatch reads it: next to `FolderLatch.exe` (if that folder is writable; this is
+   automatic when the exe was on a data drive), otherwise in `%LOCALAPPDATA%\FolderLatch\`. Back up a settings file that
+   is already there first.
+2. Start FolderLatch. The window says **Needs attention** and shows **Recover folders…**.
+3. Click **Recover folders…** and enter the **old** code. A wrong code changes nothing.
+4. If the folders belong to the old account, FolderLatch explains that it needs administrator permission once, and
+   Windows asks for it (one prompt for all drives). Approve it. If you cancel, nothing is changed.
+5. FolderLatch says "N folder(s) recovered". Every folder is back as it was (locked or unlocked), with the same code,
+   shortcut and options. If some could not be recovered (for example the folder was renamed, or the settings file lists
+   a different path than its `.origin` file), they still show **Needs attention**: use 3.2 for those.
+
+The administrator step only makes the new account the owner of FolderLatch's storage folders and of the files that had
+a block of their own; it doesn't move, delete or open your files and doesn't remove any block. FolderLatch then works as
+before. Without the old settings file or the old code, use 3.2.
+
+### 3.2 By hand (fallback)
+
+Open **Windows PowerShell as administrator** (right-click, Run as administrator), then:
 
 ```powershell
 $store = 'D:\.folderlatch-store'

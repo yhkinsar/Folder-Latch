@@ -40,6 +40,10 @@ Each line: the decision, then my recommendation.
 12. **Replace the 5 s poll** with a non-recursive watcher on each parent + a one-shot auto-lock timer (REVIEW-PLAN B), in this release. → **Yes** (§9).
 13. **Allow the real jump-list test** (writes one test jump list under a made-up AppID in your profile, then deletes it). → **Your call; needed before release** (§12).
 14. **Version 2.0.0.** → **Yes** (§13).
+15. **The app may elevate once, only for Recover folders** (added and approved 2026-12-03): after a Windows reinstall
+    or from another account, one elevated copy of the app (`runas`, `--recover-ownership`) gives the stores, id folders
+    and recorded targets back to the invoking user (owner only), then the non-elevated app finds the ids again. Normal
+    use never elevates; tests and agents never elevate. → **Yes** (implementation notes 2026-12-03, Recover folders).
 
 ---
 
@@ -691,6 +695,72 @@ Fixes from the automated functional test of the real exe (`tools/functest`, resu
   - Not covered: an entry whose id can't be read (DPAPI lost, another Windows account) still fails Remove with "can't
     find this folder's storage"; RECOVERY section 3 and 5 apply.
   - Tests: `PutBackTests` (Core), functional-test scenario `s12`.
+
+## Implementation notes (Recover folders, 2026-12-03)
+
+The "Find folders" idea of §4, extended to the reinstall case (decision 15). Owner-approved feature; `docs/DESIGN.md`
+("Reinstalling Windows: Recover folders") is the short description, `docs/RECOVERY.md` §3 the user's view, TESTING
+section R the owner's test with a second Windows account.
+
+- **State.** An entry with status Adopted, Migrating, or Pending after the rename whose id can't be read on this
+  account (`FolderRecovery.NeedsRecovery`: DPAPI fails, id missing, damaged or not a valid id) reads the new
+  `LatchState.NeedsRecovery` in `FolderMigration.GetState` (Missing if its drive is gone). Before, a hidden one read
+  Locked without checking and an unlocked one was resolved through its junction. The UI shows it as "needs attention",
+  row text "This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.", no Lock or
+  Unlock button; Remove is refused with a pointer to Recover. No automatic repair. `EntryLatch.LockEntries` leaves a
+  hidden one alone (state NeedsRecovery, no error) and still locks an unlocked one through its junction (fails closed
+  if another account owns it).
+- **Matching (`RecoveryPaths`).** Paths count only as full local drive-letter paths below a drive root, outside any
+  `.folderlatch-store`; normalized with `Path.GetFullPath` and a trimmed trailing separator, compared ordinal
+  ignore-case. No Unicode normalization (NFC and NFD names are different NTFS names), no short-name expansion. An origin
+  file must be strict UTF-8, one line (optional final CR LF), no BOM, at most 32,767 characters. An entry matches only
+  if exactly one origin in its parent's store names it, that id folder is a real folder, and the old path is nothing,
+  a real folder or file (GetState decides) or a junction to that same id folder. One id is never given to two entries.
+  An origin file that can't be read makes the whole store unmatched (it could be a duplicate).
+- **Non-elevated flow (`FolderRecovery`, on the latch worker).** `Analyze`: per store (inside its `StoreGate`), read the
+  owner (OWNER_SECURITY_INFORMATION only); if it is the user, lift the store deny, list `*.origin`, put the deny back
+  (also if it was missing: the store must be unlistable), read the origins by exact path, match, and check the owner of
+  the id folder and of every recorded target still inside it (opened by file ID, no-follow). Entries end up in exactly
+  one list: Matches, NeedOwnership, Unmatched. `Apply`: `SetStoreId` for the matches that still need it, one
+  `SettingsStoreV3.Save` (rolled back in memory if it fails). Status, code and options are not touched.
+- **UI (`TrayContext.RecoverFolders`).** Code prompt "Recover folders" (the settings' `VerifyCode`, the same wrong-code
+  delay) → worker `AnalyzeRecovery` → if NeedOwnership is not empty: an OK/Cancel explanation, then
+  `ElevatedRecovery.RunAsync` (ShellExecute `runas`, awaited without blocking the window; `ERROR_CANCELLED` 1223 → "Recovery
+  was cancelled. Nothing was changed.") → worker `Recover` (Analyze + Apply again, so the result reflects the disk after
+  the helper) → message box with counts. Cancel at either prompt applies nothing, also not the matches that needed no
+  elevation. Settings shows the same button; it closes Settings without saving and starts the same flow.
+- **The elevated helper (`OwnershipRepair`, `Program.RecoverOwnership`).** Runs before the single-instance check, shows
+  no window, writes no settings. Command line exactly `--recover-ownership --sid <SID> --settings <file>` (anything else:
+  exit 2). Input checks: the SID parses, is canonical, S-1-5-21-…, and `LookupAccountSid` says SidTypeUser (Everyone,
+  SYSTEM, Administrators, a group or an unknown SID are refused); the settings path is fully qualified, named
+  `folderlatch2.settings.json`, in the exe's folder or in `<ProfileImagePath of that SID>\AppData\Local\FolderLatch`
+  (HKLM ProfileList, read only), a plain file (no-follow), at most 1 MB, schema 3, at most 10 folders. Scope, all
+  re-derived from that file: `<parent>\.folderlatch-store` of each v2 entry (opened no-follow with WRITE_OWNER: a real
+  folder, not a reparse point, final path equal to the expected path, local NTFS); the id folder `<store>\<id>` whose
+  single origin names exactly that entry's path (same checks); each target in `<id>.denies`, opened by file ID
+  (no-follow) and taken only if its final path is inside that id folder's final path, it is not a reparse point and, for
+  a file, `NumberOfLinks` is 1 (a hard link from elsewhere could otherwise hand over a system file). The listing and
+  the reads of FolderLatch's own files (settings, origins, records) use backup semantics with SeBackupPrivilege; the
+  owner is written with `SetKernelObjectSecurity(OWNER_SECURITY_INFORMATION)` and SeRestorePrivilege, only where it
+  differs. Nothing else is written: no DACL, no attribute, no move or delete, no user file read. Exit codes 0 done, 1
+  some objects failed, 2 refused (nothing changed), 3 failed. Data passes only as these arguments (no pipe, no service,
+  no temp file).
+- **Not covered / limits.** The `.origin` and `.denies` files and the files inside the id folder keep the old owner:
+  the new user reads and writes them through the inherited permissions of the parent (on a data drive normally
+  Authenticated Users: Modify). A parent with no such permissions needs RECOVERY §3 by hand. A folder that was being
+  converted from 1.0 (`Migrating`) gets its id back, but the conversion's tree walk may still fail on items owned by
+  the old account (it retries at each start; RECOVERY §3). **Take back without the old settings** (Setup or Settings
+  adding a path whose store has a matching origin, point 5 of the request) is **not done**: without the old settings
+  there is no old code to check, so it would let anyone using the shared account delete the settings file and set a
+  new code, exactly what `LatchedElsewhere` prevents; and a locked folder's path doesn't exist, so the folder picker
+  can't choose it. RECOVERY §3 and §5 remain the way for that case.
+- **Tests.** Core: `RecoveryPathsTests` (normalization, origin parsing, exact matching only), `FolderRecoveryTests` (ids
+  made unreadable with another DPAPI entropy, a damaged blob or no id; both states come back; differing, ambiguous,
+  missing and junction-redirected origins never match; the store's ACL is the same after Analyze), `OwnershipRepairTests`
+  (the helper run non-elevated on stores the user owns: owner writes are no-ops and nothing changes; links, targets
+  outside the id folder and files with a second hard link are skipped; bad SIDs, files, settings and arguments are
+  refused). Functional: `s14` (same account, no elevation requested, recorded through the Debug-only seam
+  `FOLDERLATCH_TEST_ELEVATION_LOG`). The elevated path itself (UAC, another account's SID) is only in TESTING R.
 
 ---
 

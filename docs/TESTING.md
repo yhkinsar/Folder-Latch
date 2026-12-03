@@ -28,6 +28,7 @@ Short words used here:
 | Window refreshed every 5 s | Updates when something changes | Nothing runs while idle. |
 | Settings file `folderlatch.settings.json` | `folderlatch2.settings.json` | The old file is deleted after conversion. Going back to 1.0 is not supported. |
 | Shortcuts, Recent files: "Access denied" | Same files are blocked | Shortcuts and Recent entries that point into the folder are blocked one by one. |
+| After a Windows reinstall: `takeown` / `icacls` by hand | **Recover folders…** | With the old settings file and code, FolderLatch finds the folders again; it asks for administrator permission once if the storage belongs to the old account (section R). |
 
 Known limit (not a bug): a person who knows the real store path and a file name can still open that file. FolderLatch
 is a deterrent against casual browsing, not security. Nothing is encrypted.
@@ -360,7 +361,7 @@ Start: `Reset-TestEnv.ps1`, set up with 3 folders (code test1234), open a few fi
 | J11 | Right after J10, RECOVERY 5: exit FolderLatch, delete `E:\FolderLatch-Test\app-v2\folderlatch2.settings.json`, start FolderLatch. In Setup add `H:\FolderLatch-Test\Private-Docs`, then `E:\FolderLatch-Test\Not-Latched`. Cancel Setup. | Setup runs. `Private-Docs` (its store was removed in J10) can be added. `Not-Latched` is refused: "This folder is already latched, and FolderLatch can't take over a latched folder without its settings. ..." (the E: store is still there; intended). | Partly | |
 | J12 | Old way (1.0 style): `Reset-TestEnv.ps1`, `Lock-TestEnvV1.ps1`; then RECOVERY 4 on each folder (`$old = '...'`, `attrib -s -h $old`, `icacls $old /remove:d '*S-1-1-0'`). | Each folder visible and all files readable (`Get-TestEnvState.ps1 -Full`). | Partly | |
 | J13 | Time `icacls $folder /remove:d '*S-1-1-0'` on `Private-Big` (50,000 items) in J6 or J12. | Write the time in Notes. | No | |
-| J14 | *(optional)* Section 3 (other account / reinstall, `takeown` as administrator). | Only read this; no need to test. | No | |
+| J14 | *(optional)* Section 3.2 (other account / reinstall by hand, `takeown` as administrator). | Only read this; section R tests the app's Recover folders (3.1). | No | |
 
 Finish: `Reset-TestEnv.ps1`.
 
@@ -388,6 +389,84 @@ Start: `Reset-TestEnv.ps1`.
 | JP9 | Start FolderLatch. | `プライベート 写真` shows **Needs attention** ("A normal folder again"). Remove it in Settings: no message, the folder stays as it is. | Yes | |
 | JP10 | Migration: exit FolderLatch, `Reset-TestEnv.ps1`, `Lock-TestEnvV1.ps1 -WithJapanese`, copy `app-v1\folderlatch.settings.json` to `app-v2\`, start `app-v2\FolderLatch.exe`. | `プライベート 写真` is converted with the others ("Updating…"), never visible meanwhile. Afterwards it unlocks with all files. | Yes | |
 | JP11 | Remove `プライベート 写真` in Settings while it is locked. | It is moved back as a normal folder with all files. | Yes | |
+
+Finish: `Reset-TestEnv.ps1`.
+
+---
+
+## R. Recover after reinstall (second Windows account)
+
+This simulates reinstalling Windows without a spare PC: a second local account sets the folders up and is then
+deleted, so its files and FolderLatch's storage belong to a Windows account that no longer exists, exactly as after a
+reinstall. Your own account then gets the folders back with **Recover folders**. This is the only part of FolderLatch
+that asks for administrator permission. Automated scenario `s14` covers the same-account part (no administrator step);
+the administrator step and the second account are tested only here. Allow about 45 minutes.
+
+You need: administrator rights on this PC (you approve one Windows prompt), PowerShell 7 in both accounts.
+
+**Start (your own account):** exit FolderLatch. In PowerShell 7 in the repo folder:
+`./tools/testenv/Reset-TestEnv.ps1`, then `./tools/testenv/Get-TestEnvState.ps1`: all five folders **Unlocked**, no
+store. Note the repo folder path; you need it in the other account.
+
+Where the settings are: the test copy keeps its settings **next to the exe**,
+`E:\FolderLatch-Test\app-v2\folderlatch2.settings.json`, because that folder is writable for every account (otherwise it
+would be `%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json`). Both accounts therefore use the same file; the helper
+script keeps a safety copy in `E:\FolderLatch-Test\old-settings`.
+
+### R-a. Make the old account
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| R1 | Settings → Accounts → **Other users** → **Add account** → "I don't have this person's sign-in information" → "Add a user without a Microsoft account". User name **FLOld**, a password you will remember, the security questions. Leave it a standard user (administrator also works). | FLOld is listed under Other users. | No | |
+| R2 | Start → your account picture → **Switch user** (or sign out) → sign in as **FLOld**. Wait for the first-sign-in setup to finish. | The FLOld desktop. | No | |
+
+### R-b. In the old account (FLOld)
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| R3 | Open **PowerShell 7** (Start, type `pwsh`). `cd` to the repo folder you noted (for example `cd 'H:\Projects\Folder-Latch'`). Run `./tools/testenv/Save-OldSettings.ps1 -OwnCopies`. *(FolderLatch can only lock folders the account owns, and the test folders were made by your account. This copies each test folder as FLOld, checks the counts, and replaces the original with the copy. A few minutes for Private-Big.)* | One line per folder: "Private-Big: now this account's own (47745 files, 2269 folders)", the same for Private-Photos, Private-Docs and プライベート 写真. No red error. If FLOld can't open the repo folder: in your own account copy the `tools\testenv` folder to `E:\FolderLatch-Test\testenv-copy` and run `E:\FolderLatch-Test\testenv-copy\Save-OldSettings.ps1 -OwnCopies` instead (the same for the other script lines below). | No | |
+| R4 | Start `E:\FolderLatch-Test\app-v2\FolderLatch.exe`. Setup: add `E:\FolderLatch-Test\Private-Big`, `E:\FolderLatch-Test\Private-Photos`, `H:\FolderLatch-Test\Private-Docs` and `E:\FolderLatch-Test\プライベート 写真`. Code **test1234** (both boxes). Lock after **20** minutes. Lock-all shortcut: click the box and press **Ctrl+Shift+F9**. Switch **Start with Windows off**. Start. | All four added; each shows a link arrow in Explorer. Write down the options you chose (20 min, Ctrl+Shift+F9) for R17. | No | |
+| R5 | In Explorer open and close: `Private-Photos\Trip\img-0001.jpg` (Photos), `Private-Big\Documents\notes.txt` (Notepad), a `.txt` file in `H:\FolderLatch-Test\Private-Docs` (Notepad), `プライベート 写真\メモ.txt` (Notepad). | They open. (FLOld's Recent list now points into the folders, so the lock blocks those files one by one.) | No | |
+| R6 | In FolderLatch: **Lock all**. Then Unlock… with test1234 and unlock only **Private-Photos**. | Private-Big, Private-Docs and プライベート 写真 Locked (gone from Explorer); Private-Photos Unlocked. | No | |
+| R7 | End FolderLatch **without** letting it lock: Ctrl+Shift+Esc (Task Manager) → **Details** → `FolderLatch.exe` → right-click → **End task** → End process. *(Exit would lock every folder; a reinstall can happen with a folder unlocked.)* | The tray icon is gone. | No | |
+| R8 | In PowerShell 7: `./tools/testenv/Get-TestEnvState.ps1` | Private-Big, Private-Docs, プライベート 写真: `Absent+store`; Private-Photos: `Junction`; Status `Adopted, id saved` for all four. | No | |
+| R9 | `./tools/testenv/Save-OldSettings.ps1 -Save -WithRecent` | "Saved E:\FolderLatch-Test\app-v2\folderlatch2.settings.json -> E:\FolderLatch-Test\old-settings\folderlatch2.settings.json" and "Copied N Recent shortcut(s) …" with N of 4 or more. | No | |
+| R10 | Sign out of FLOld (Start → account picture → Sign out). | — | No | |
+
+### R-c. "Reinstall": delete the old account
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| R11 | Sign in to **your own** account. Settings → Accounts → Other users → **FLOld** → **Remove** → **Delete account and data**. | FLOld is gone. Its files on E: and H: now belong to a Windows account that no longer exists (like after a reinstall). | No | |
+| R12 | Exit your own FolderLatch if it runs. PowerShell 7 in the repo folder: `./tools/testenv/Get-TestEnvState.ps1`, then `(Get-Acl -LiteralPath 'E:\FolderLatch-Test\.folderlatch-store').Owner` and the same for `'H:\FolderLatch-Test\.folderlatch-store'`. | Same states as R8. Each owner is a bare number like `S-1-5-21-…-1005` (the deleted account), not your name. | No | |
+
+### R-d. Recover in your own account
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| R13 | `./tools/testenv/Save-OldSettings.ps1 -Restore` | "The saved settings are already in place: …" (same file) or "Restored … -> E:\FolderLatch-Test\app-v2\folderlatch2.settings.json". If it backed up another settings file, note it (R22 puts it back). | No | |
+| R14 | Start `E:\FolderLatch-Test\app-v2\FolderLatch.exe`. Look at the window and hover the tray icon. | Window: **Needs attention**, "Enter your code to see what needs attention.", and a **Recover folders…** button. Tray tooltip "FolderLatch (needs attention)". No folder name, path or count anywhere. No administrator prompt. | Partly | |
+| R15 | Unlock… with test1234. | All four rows: "This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders." No Lock/Unlock buttons on them. Hide the list. | Partly | |
+| R16 | **Wrong code:** Recover folders… → type `wrong123` → Continue. Then Cancel. | "Wrong code." No administrator prompt, nothing changes (R12 still true). | Partly | |
+| R17 | **Cancel the Windows prompt:** Recover folders… → test1234 → Continue. Read the message, click **OK**. When Windows asks "Do you want to allow this app to make changes…?" click **No**. | A message first: "The storage of some folders belongs to another Windows account … needs administrator permission once …". After No: "Recovery was cancelled. Nothing was changed." All four rows still need attention; R12 owners unchanged. (Clicking **Cancel** on the first message gives the same "cancelled" message without any prompt.) | No | |
+| R18 | **Recover:** Recover folders… → test1234 → Continue → OK → Windows prompt **Yes**. | Exactly **one** Windows prompt, although the folders are on two drives (E: and H:). Then "4 folder(s) recovered." with no "could not be recovered" line. The Recover folders… button is gone. Rows: Private-Big, Private-Docs, プライベート 写真 **Locked**; Private-Photos **Unlocked** ("Locks in … min"). No balloon or tooltip names a folder. | No | |
+| R19 | PowerShell 7: `./tools/testenv/Get-TestEnvState.ps1 -Full` and the two `Get-Acl … .Owner` lines of R12. | States as in R8; Private-Photos counts match. Both stores now belong to **your** account. | No | |
+| R20 | Unlock Private-Big, Private-Docs and プライベート 写真 (code test1234). Open a few files in each, also `Private-Big\Tools\timeout.exe` from a command prompt. Run `./tools/testenv/Get-TestEnvState.ps1 -Full`. | Every folder opens with all its files; `-Full` counts match the expected numbers for all five folders. | No | |
+| R21 | **Lock all.** Then open `E:\FolderLatch-Test\old-settings\recent` and double-click each shortcut (FLOld's old Recent entries). | Nothing opens: each says not found, access denied, or the file can't be opened. | No | |
+| R22 | Old code and shortcut still work: unlock Private-Photos with **test1234**, press **Ctrl+Shift+F9**. Open Settings (test1234). | Ctrl+Shift+F9 locks it ("All folders locked."). Settings shows Lock after **20** minutes, shortcut **Ctrl+Shift+F9**, Start with Windows off, as set in R4. Cancel Settings. | Partly | |
+| R23 | Exit FolderLatch and start it again. | No "Needs attention", no Recover folders… button: everything Locked. | Partly | |
+
+### R-e. Clean up
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| R24 | Exit FolderLatch. `./tools/testenv/Reset-TestEnv.ps1`, then `./tools/testenv/Get-TestEnvState.ps1`. | Reset finishes without "Access denied" warnings (the recovery gave the storage back to you). All five folders **Unlocked**, no store. | No | |
+| R25 | `./tools/testenv/Save-OldSettings.ps1 -Clean` | `E:\FolderLatch-Test\old-settings` deleted; a settings file backed up in R13 is put back where it was. | No | |
+| R26 | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v FolderLatch` | Same as before the test (FLOld's own Run entry was deleted with the account). | No | |
+
+Notes: files the old account copied in R3 keep the deleted account as owner; you can still read, change and delete them
+(normal permissions of the test roots), and `Reset-TestEnv.ps1` / `Remove-TestEnv.ps1` work. If R24 reports
+"Access denied" because the recovery was not done, do the recovery (R18) first, or RECOVERY.md 3.2 as administrator.
 
 Finish: `Reset-TestEnv.ps1`.
 

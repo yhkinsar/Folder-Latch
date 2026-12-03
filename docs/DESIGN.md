@@ -124,6 +124,7 @@ The only places that decide the state. They read disk only (a few metadata reads
 | a real folder, a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** ("Something else is now at this path"; also a folder only partly put back by hand) |
 | a real folder | id folder absent or empty | **NotAdopted** (v1 entry or an adoption that never ran: read with the old rules; an Adopted entry put back by hand: "needs attention") |
 | — | volume or id folder gone | **Missing** |
+| any | the settings entry's id can't be read on this Windows account | **NeedsRecovery** (`FolderMigration.GetState` only; "needs attention", Recover folders) |
 
 Rules:
 
@@ -139,8 +140,10 @@ Rules:
   Locks that write no settings (`--lock`, sign-out, exit) report it as not locked. A folder only partly put back (the
   id folder still holds something) is a Conflict: Remove is refused and nothing is touched (docs/LOCK-V2-DESIGN.md,
   implementation notes 2026-12-03).
-- Without a readable id (DPAPI lost): an unlocked folder's junction still names the id; a hidden one reads Locked
-  (not verified) and can't be unlocked by the app (RECOVERY).
+- Without a readable id (DPAPI lost after a Windows reinstall or from another account, or the id missing or damaged
+  in the settings file) an adopted entry reads **NeedsRecovery**: "needs attention" with the row text "This Windows
+  account can't open its storage". Nothing is repaired or locked automatically for it (a hidden one stays as it is;
+  Lock all still tries an unlocked one through its junction). **Recover folders** brings it back (below).
 
 ### Shortcut scan (`ShortcutScanner`)
 
@@ -236,6 +239,8 @@ People who don't know the code must not learn which folders are latched:
   (folder name, state, location). The list hides again when the window is closed or minimized, on Lock all and on
   Windows lock. Settings also asks for the code first.
 - Error messages reachable without the code (Lock all, `--lock`, conversion balloons) give counts of failures, not names.
+- **Recover folders…** is shown without the code while some folder needs recovery (like "needs attention", no names or
+  counts); it asks for the code before anything else. Its result is a message box with counts only, never a balloon.
 - The settings file holds the old paths in plain text (RECOVERY needs them) but never the store id in plain text.
 
 ## Settings
@@ -249,7 +254,8 @@ Format (schema 3): `"SchemaVersion": 3` and `"Folders": [ { "Path": "D:\\Private
 
 - `Id`: the store id protected with DPAPI for the current Windows user (`CryptProtectData`, entropy `"FolderLatch.v2"`),
   base64. Lets the app lock and repair without the code; a reader of the file sees no real store path. Lost with a
-  Windows reinstall or a new account; RECOVERY then uses the `.origin` files. No second copy wrapped with the code.
+  Windows reinstall or a new account; **Recover folders** then finds it again from the `.origin` files (or RECOVERY by
+  hand). No second copy wrapped with the code.
 - `Status`: `NotAdopted`, `Pending`, `Adopted` or `Migrating`, always saved **before** the disk step it announces.
 - A file with a schema newer than 3 is refused. A v1 file next to a v3 file is deleted if it is not newer (crash during
   migration); a newer one (written by 1.0 after a downgrade) is left alone and ignored.
@@ -280,11 +286,38 @@ own folder and the settings folder. `JunctionLatch.CheckAdoptable` then refuses:
 - a folder that contains a `.folderlatch-store`;
 - a folder still locked by 1.0 (only migration adopts those).
 
-## Reinstalling Windows
+## Reinstalling Windows: Recover folders
 
-The folder **stays locked**: the ACEs use the universal Everyone SID. The new account doesn't own the store, so the app
-(no elevation) can't unlock it, and the DPAPI ids in the settings file can't be read. Recovery: `RECOVERY.md` section 3
-with `takeown` as administrator; the `.origin` files name each folder.
+The folder **stays locked**: the ACEs use the universal Everyone SID. After a reinstall (or from another account) the
+DPAPI ids in the settings file can't be read, and the store, the id folders and the denied targets belong to the old
+account's SID, so the new user can't change their denies without admin. With the old settings file in place the app
+shows those folders as **Needs attention** and offers **Recover folders** (status window, and Settings):
+
+1. It asks for the code in the settings (the old code). No code, no recovery. A wrong code changes nothing.
+2. `FolderRecovery.Analyze` (no elevation): for each store in the parent of such a folder, if the user owns it, its
+   deny is lifted, the `<id>.origin` files are listed and read, and the deny is put back at once. Each entry is matched
+   to the ONE origin that names **exactly** its path (`RecoveryPaths`: full path, no trailing separator, compared
+   case-insensitively; no Unicode folding, no short names; several origins for one path, a missing id folder or a
+   junction to elsewhere: not matched). The user must own the store, the id folder and every recorded target.
+3. Only if not (reinstall, other account): the app asks for administrator rights **once** and starts ONE elevated copy
+   of itself (`runas`, hidden switch `--recover-ownership --sid <user SID> --settings <settings file>`). That copy
+   (`OwnershipRepair`) handles every affected drive in one go and exits. It takes nothing else from the command line:
+   it checks the SID is a real user account (not Administrators or a well-known SID), the settings file is
+   `folderlatch2.settings.json` next to the exe or in that user's `%LOCALAPPDATA%\FolderLatch`, and re-derives every
+   path from it. It sets the **owner** (to the invoking user, never Administrators; OWNER only, no DACL change, nothing
+   propagates) of: each `.folderlatch-store` in an entry's parent, each id folder whose single origin names exactly that
+   entry's path, and each target listed in its record, opened by file ID, only if its final path is inside that id
+   folder, not a link and (files) with one hard link. Every object is opened itself (no-follow) and its final path is
+   checked, so a junction can't redirect it. It never moves, deletes or reads the user's files. Cancelling the UAC
+   prompt changes nothing. Same account (only DPAPI lost): no elevation at all.
+4. `FolderRecovery.Apply` (no elevation): protects the matched ids again with DPAPI for this user and saves the
+   settings **once**. Status, code, shortcut, auto-lock and the other options stay as they were; the state (Locked,
+   Unlocked, ...) is what `GetState` then reads from the disk. A message gives counts only: "N folder(s) recovered",
+   and how many still need attention. Unmatched folders stay "needs attention" (RECOVERY section 3 by hand).
+
+Without the settings file, Setup still refuses an already-latched folder (`LatchedElsewhere`); taking a folder back
+without the old settings is **not** offered (it would let anyone with the shared account set a new code), so RECOVERY
+section 3 and 5 apply.
 
 ## Before 2.0: the v0.1–v1.0 lock (history)
 
@@ -326,3 +359,5 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-02 | 2.0: parent watchers + one-shot auto-lock timer instead of the 5 s poll | Nothing runs while idle (no idle work) |
 | 2026-12-02 | 2.0: Remove = release (move back); refused while something inside is open | Nothing stays in the store without the app tracking it; programs are never closed |
 | 2026-12-02 | 2.0: version 2.0.0 | Lock mechanism, settings file and recovery change; going back to 1.0 is not supported |
+| 2026-12-03 | 2.0: **the app may elevate once, only for Recover folders** (one `runas` helper that only sets owners, scope re-derived from the settings file); normal use never elevates | After a reinstall the old account's SID owns the stores; without it the owner had to type `takeown`/`icacls` commands as administrator per drive |
+| 2026-12-03 | 2.0: no "take back without settings" in Setup | Would let anyone using the shared account delete the settings and set a new code (same reason as `LatchedElsewhere`) |

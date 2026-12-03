@@ -89,7 +89,17 @@ Rules:
 - Never kill or close the user's processes. Locking with files open is allowed. Adopt and release never close the
   user's programs; they fail and say so.
 - The app must try to lock on exit, Windows sign-out/shutdown and (if enabled) Windows lock.
-- No network access, telemetry, auto-update or elevation (runs `asInvoker`).
+- No network access, telemetry, auto-update or elevation (runs `asInvoker`). **One exception:** "Recover folders"
+  (after a Windows reinstall or from another account) may start ONE elevated copy of the app (`runas`,
+  `--recover-ownership`, `ElevatedRecovery` / `OwnershipRepair`), only when a store, id folder or denied target belongs
+  to another account, and only after the code. That copy only sets owners to the invoking user's SID, re-derives every
+  path from the settings file (stores in the folders' parents, id folders with an exact `.origin`, record targets inside
+  them) and never moves, deletes or reads user files. Keep it that small; normal use must never elevate. Never add
+  another elevated path.
+- **Tests and agents never elevate**, never click or approve a UAC prompt and never create or delete Windows accounts.
+  Test the helper's logic non-elevated (`OwnershipRepairTests`: owners the user already has, so writes are no-ops) and
+  the app's request through the Debug-only seam `FOLDERLATCH_TEST_ELEVATION_LOG` (records the request instead of
+  `runas`). The elevated path is tested only by the owner (docs/TESTING.md section R).
 - If settings are missing, the app must refuse to adopt an **already-latched** folder (prevents a new code
   being set by deleting the settings file; `LatchedElsewhere`). The same applies to every folder added in Settings.
 - Without the unlock code, the UI must not reveal which folders are latched: no names, paths or counts in the
