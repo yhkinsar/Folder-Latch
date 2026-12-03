@@ -114,9 +114,24 @@ public static partial class FileIds
         return Valid(OpenFileById(volumeHint, ref descriptor, FileReadAttributes, ShareAll, IntPtr.Zero, FileFlagBackupSemantics));
     }
 
-    /// <summary>Opens a file or folder for attributes only (follows junctions); null if it can't be opened.</summary>
-    internal static SafeFileHandle? TryOpenForAttributes(string path) =>
-        Valid(CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero));
+    /// <summary>
+    /// Opens a file or folder for attributes only (follows junctions); null if it can't be opened. Long paths get the
+    /// \?\ prefix (a link target in a deep folder, or mapped to the longer store path, is still found).
+    /// </summary>
+    internal static SafeFileHandle? TryOpenForAttributes(string path)
+    {
+        string full;
+        try
+        {
+            full = LongPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null; // a path stored in a link that is not a valid path
+        }
+
+        return Valid(CreateFileW(full, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero));
+    }
 
     private static SafeFileHandle? Valid(SafeFileHandle handle)
     {

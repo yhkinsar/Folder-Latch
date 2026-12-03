@@ -11,6 +11,26 @@ public sealed class FileIdsTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public void OpenForAttributes_OpensALongPath()
+    {
+        // Independent review L13: the shortcut scanner opened link targets without the long-path prefix, so a target deeper
+        // than MAX_PATH (or reached through the longer store path) was not found and got no deny.
+        var deep = _temp.Private;
+        while (deep.Length < 300)
+        {
+            deep = Path.Combine(deep, new string('d', 40));
+        }
+
+        Directory.CreateDirectory(deep);
+        var file = Path.Combine(deep, "long.txt");
+        File.WriteAllText(file, "x");
+
+        using var handle = FileIds.TryOpenForAttributes(file);
+        Assert.NotNull(handle);
+        Assert.Null(FileIds.TryOpenForAttributes("bad|path:*?"));
+    }
+
+    [Fact]
     public void FileId_SurvivesRename_AndDiffersBetweenFiles()
     {
         var a = _temp.WriteFile("a.txt", "a");
