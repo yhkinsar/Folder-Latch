@@ -1,9 +1,8 @@
 # AGENTS.md — instructions for AI assistants and developers
-3. Docs and `CHANGELOG.md` updated.
-# AGENTS.md — instructions for AI assistants and developers
 
 This file is the single source of truth for anyone (human or AI tool) working on this repo.
-Tool-specific files such as `CLAUDE.md` only point here. Read this file and `docs/DESIGN.md` before changing code.
+Tool-specific files such as `CLAUDE.md` only point here. Read this file and `docs/DESIGN.md` before changing code. The history of the lock design (options, measurements,
+implementation notes) is in `docs/LOCK-V2-DESIGN.md`.
 
 ## What this project is
 
@@ -33,8 +32,8 @@ start-up and UI alike.
 | `docs/TESTING.md` | Manual test checklist (owner's full test). |
 | `tools/recovery/` | Last-resort recovery script `Recover-FolderLatch.ps1` (PowerShell 5.1/7, no app needed; puts every folder back and un-sets-up FolderLatch), its tests and test harness (not in the solution). Keep it in sync with the on-disk format. |
 | `tools/testenv/`, `tools/functest/` | Shared test environment on E:/H: and the automated functional test of the real exe. |
-| `docs/NEXT-STEPS.md` | **Start here for ongoing work:** current state, owner rules, open lock-design question, kickoff for the next session. |
-| `docs/REVIEW-PLAN.md` | Optimisation/bug review: what's done and the full remaining list. |
+| `docs/NEXT-STEPS.md` | **Start here for ongoing work:** current state, owner rules, what is still open. |
+| `docs/REVIEW-PLAN.md` | Optimisation/bug review: what's done and what is still open. |
 | `docs/BENCHMARKS.md` | All measurements (idle, soak, DPI, start-up, disk) with method and raw numbers. |
 | `tools/bench/` | Benchmark, soak and screenshot tools (throw-away test folders only; see its README). |
 | `CHANGELOG.md` | Keep-a-Changelog format. |
