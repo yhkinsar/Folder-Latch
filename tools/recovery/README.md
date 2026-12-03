@@ -21,8 +21,20 @@ entry are always checked), `-Force` (run although FolderLatch.exe runs), `-WhatI
 ## What it does
 
 1. **Refuses** while `FolderLatch.exe` runs (`-Force` overrides).
-2. **Scans** without following links (junctions and symbolic links are never entered) and never goes into a store or a
-   1.0-locked folder. A progress bar shows the folder being scanned; a big drive takes minutes. It finds:
+2. **Quick check** (seconds): reads every FolderLatch settings file it can find (`%LOCALAPPDATA%\FolderLatch`, each
+   `-AppFolder`, the folder of the "start with Windows" entry's exe; `folderlatch2.settings.json`, `folderlatch.settings.json`
+   and their `.tmp`) and, for each folder listed there, checks `<parent>\.folderlatch-store` and a 1.0 lock on the folder
+   itself; it also checks `.folderlatch-store` in each drive's root. Only places inside the scanned folders count; a
+   settings file that can't be read is skipped. It prints `Quick check (...): N storage folder(s), M 1.0 lock(s).`
+3. **Full scan** (always, so nothing the settings don't know about is missed): one worker thread per drive, all drives
+   at the same time, so the total time is that of the slowest drive. Each worker lists **folders only**
+   (`FindFirstFileExW`, `FindExInfoBasic`, directories only, `FIND_FIRST_EX_LARGE_FETCH`; files are never listed or
+   counted), never follows links (junctions and symbolic links are skipped) and never goes into a store or a 1.0-locked
+   folder. A folder's permissions are read only if it is Hidden or System, or can't be listed (a 1.0 lock denies listing
+   to everyone, the owner included); as administrator (backup privilege can list a 1.0-locked folder) every folder's
+   permissions are read, as before. A folder that can't be listed is retried with backup semantics before it is reported.
+   One progress bar per drive shows the folder being scanned; each drive's time and folder count are printed. Item
+   counts in the report are computed afterwards, only for the folders found. The scans find:
    - **v2 stores** `.folderlatch-store`. Without administrator rights it lifts the store's Deny Everyone ReadData to
      list it and puts it back right after reading (the store is unchanged afterwards); as administrator it lists and
      reads with backup privilege and changes nothing. For each id folder it reads `<id>.origin` (strict: UTF-8, one line,
@@ -33,9 +45,9 @@ entry are always checked), `-Force` (run although FolderLatch.exe runs), `-WhatI
      has an `.origin` in its parent's store (cut off before the move), and (at restore time) an id folder whose items
      still carry inherited copies of the 1.0 ACE (M2 cut off).
    - Folders it can't list are reported as "couldn't check" and never touched.
-3. **Reports**: original path, kind (v2 locked / v2 unlocked link / 1.0 lock / mid-conversion / leftovers only), item
+4. **Reports**: original path, kind (v2 locked / v2 unlocked link / 1.0 lock / mid-conversion / leftovers only), item
    count where readable, "needs administrator", and problems. Then it asks **once**: "Put all N folders back? [Y/N]".
-4. **Puts back**, one folder at a time, in this order (the same rules as the app's unlock and release, docs/RECOVERY.md):
+5. **Puts back**, one folder at a time, in this order (the same rules as the app's unlock and release, docs/RECOVERY.md):
    - **v2**: check the old path again (nothing, or FolderLatch's junction to this id folder; anything else: skip) →
      lift each recorded target deny, opened by file ID, only if the item is still inside the id folder → lift the store
      deny → (mid-conversion) remove the 1.0 ACE with forced propagation (TreeResetNamedSecurityInfo, keeping explicit
@@ -49,12 +61,12 @@ entry are always checked), `-Force` (run although FolderLatch.exe runs), `-WhatI
    - **Leftovers** (folder already back at its path): lift the recorded target denies under the folder, remove the v2
      folder deny, delete an *empty* id folder, the `.origin` and `.denies`.
    - Finally each store is removed if it is empty; otherwise its deny is put back.
-5. **Un-sets-up FolderLatch** when nothing was left behind: copies each settings file (`folderlatch2.settings.json`,
+6. **Un-sets-up FolderLatch** when nothing was left behind: copies each settings file (`folderlatch2.settings.json`,
    `folderlatch.settings.json`, their `.tmp`) to `%TEMP%\FolderLatch-settings-backup-<time>\` with `where-from.txt`,
    deletes them, deletes an empty `%LOCALAPPDATA%\FolderLatch`, and removes the HKCU Run value `FolderLatch`. If
    something was left behind the settings are kept (the app's "Recover folders" may still help). If nothing hidden is
    found but settings exist, it asks whether to remove them.
-6. **Summary and log**: the log (`FolderLatch-recovery-<time>.log`, UTF-8) is written next to the script, or to `%TEMP%`
+7. **Summary and log**: the log (`FolderLatch-recovery-<time>.log`, UTF-8) is written next to the script, or to `%TEMP%`
    if that folder is not writable. It contains the paths (the owner's own machine and run).
 
 Never: guess a path (missing, damaged or duplicate origin, or an origin that is not next to its store: the folder is
@@ -97,7 +109,10 @@ pwsh -File tools/recovery/Test-RecoverFolderLatch.ps1            # both shells
   inside longer than 260); a 1.0 lock; mid-conversion (M1 done, and cut off before the move); an occupied old path
   (refused, nothing changed, then put back once freed); a missing origin (left where it is, never guessed; put back
   once the origin is there); a damaged deny record (every item checked, all target denies gone); a duplicate origin;
+  the quick check (a settings file naming a v2 folder and a 1.0 folder in scope and a locked folder outside `-Path`, plus
+  a damaged settings file: both found once, the outside folder left locked, the time per drive reported);
   `-WhatIf` and answer N change nothing. After every recovery: same file list and SHA-256 hashes, no Deny Everyone ACE
   on any item, no store, no link, Hidden/System cleared.
 - Not covered (no elevation in tests): the administrator path and folders owned by another or deleted account; the
-  all-drive default scan; a 1.0 conversion cut off half-way through the permission walk (M2).
+  all-drive default scan (run by hand on the test PC, `docs/benchmarks/2026-12-03/recovery-script-run.md`); a 1.0
+  conversion cut off half-way through the permission walk (M2).

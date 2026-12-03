@@ -262,8 +262,15 @@ function Test-V1AndMigrating([string]$Exe, [string]$Tag) {
     $v1 = Join-Path $parent 'Old Lock 旧'; $mig = Join-Path $parent 'Converting & 转换'
     New-Tree $v1 @('a.txt', 'b\c.txt', 'b\d\e.txt')
     New-Tree $mig @('m.txt', 'n\o.txt')
-    $b1 = Get-Snapshot $v1; $b2 = Get-Snapshot $mig
+    # A 1.0 lock whose Hidden/System was cleared: the scan reads permissions only of hidden folders and of folders it
+    # can't list, so this one is found because it can't be listed.
+    $vis = Join-Path $parent 'Old visible'
+    New-Tree $vis @('v.txt', 'w\x.txt')
+    $b1 = Get-Snapshot $v1; $b2 = Get-Snapshot $mig; $b3 = Get-Snapshot $vis
     [void](Invoke-Harness v1 $v1)
+    [void](Invoke-Harness v1 $vis)
+    [System.IO.File]::SetAttributes($vis, [IO.FileAttributes]::Directory)
+    Check (-not ((Get-Item -LiteralPath $vis -Force).Attributes -band ([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System))) 'set-up: second 1.0 folder not Hidden/System'
     [void](Invoke-Harness migrating $mig)
     Check ((Get-Item -LiteralPath $v1 -Force).Attributes -band [IO.FileAttributes]::Hidden) 'set-up: 1.0 folder hidden'
     Check (-not (Test-Path -LiteralPath $mig)) 'set-up: converting folder moved into the store'
@@ -272,7 +279,9 @@ function Test-V1AndMigrating([string]$Exe, [string]$Tag) {
     Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
     Check ($r.Output -match 'FolderLatch 1\.0 lock') 'reported as a 1.0 lock'
     Check ($r.Output -match 'mid-conversion') 'reported as mid-conversion'
+    Check ($r.Output -match 'Put all 3 folder\(s\) back') 'all three found (a 1.0 lock without Hidden/System too)'
     Assert-Restored $v1 $b1 '1.0 folder'
+    Assert-Restored $vis $b3 '1.0 folder without Hidden/System'
     Assert-Restored $mig $b2 'converting folder'
     Check ((Get-Stores $parent).Count -eq 0) 'no store left'
 }
@@ -395,6 +404,36 @@ function Test-DuplicateOrigin([string]$Exe, [string]$Tag) {
     Check ((Get-Stores $parent).Count -eq 0) 'no store left'
 }
 
+function Test-QuickPass([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag quick pass"
+    Write-Host '  case: quick check of the places the settings name (in scope only; a damaged settings file is skipped)' -ForegroundColor Cyan
+    $base = Join-Path $RootE "$Tag\quick"
+    $scope = Join-Path $base 'in'
+    $listed = Join-Path $scope 'Listed 写真'; $old = Join-Path $scope 'Old one'
+    $elsewhere = Join-Path $base 'out\Elsewhere'
+    New-Tree $listed @('p.txt', 'q\r.txt'); New-Tree $old @('o.txt'); New-Tree $elsewhere @('e.txt')
+    $bl = Get-Snapshot $listed; $bo = Get-Snapshot $old
+    [void](Invoke-Harness locked $listed 'p.txt')
+    [void](Invoke-Harness v1 $old)
+    $ide = Split-Path -Leaf (Invoke-Harness locked $elsewhere)
+    Reset-FakeSettings
+    # As the app writes it (non-ASCII escaped); the out-of-scope folder is listed too. The old settings file is damaged.
+    $json = [ordered]@{ SchemaVersion = 3; Folders = @(@{ Path = $listed; Status = 'Adopted' }, @{ Path = $old; Status = 'NotAdopted' }, @{ Path = $elsewhere; Status = 'Adopted' }) } |
+        ConvertTo-Json -Depth 4 -EscapeHandling EscapeNonAscii
+    [System.IO.File]::WriteAllText((Join-Path $FakeSettings 'folderlatch2.settings.json'), $json)
+    [System.IO.File]::WriteAllText((Join-Path $FakeApp 'folderlatch.settings.json'), '{ not json')
+
+    $r = Invoke-Recover $Exe @($scope) 'Y' -AppFolders @($FakeApp)
+    Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
+    Check ($r.Output -match 'Quick check \(2 settings file\(s\), drive roots\): 1 FolderLatch storage folder\(s\), 1 1\.0 lock\(s\)') 'quick check found the store and the 1.0 lock the settings name (in scope only)'
+    Check ($r.Output -match 'Put all 2 folder\(s\) back') 'each folder listed once (quick check and full scan merged)'
+    Check ($r.Output -match '\b[EH]: scanned in ') 'reports the scan time per drive'
+    Assert-Restored $listed $bl 'listed folder'
+    Assert-Restored $old $bo 'listed 1.0 folder'
+    Check ((Invoke-Harness state $elsewhere $ide) -eq 'Locked') 'a listed folder outside -Path is left alone'
+    Check ((Get-Stores $scope).Count -eq 0) 'no store left in scope'
+}
+
 function Test-WhatIfAndNo([string]$Exe, [string]$Tag) {
     $script:Case = "$Tag WhatIf / No"
     Write-Host '  case: -WhatIf and answering N change nothing' -ForegroundColor Cyan
@@ -445,7 +484,7 @@ foreach ($exe in $shells) {
     Write-Host "== $exe ($version)" -ForegroundColor Cyan
     foreach ($r in $Roots) { $d = Join-Path $r $tag; if (Test-Path -LiteralPath $d) { Remove-CaseFolder $d } }
     $p0 = $script:Pass; $f0 = $script:Fail
-    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-WhatIfAndNo')) {
+    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
         try {
             & $case $exe $tag
         } catch {

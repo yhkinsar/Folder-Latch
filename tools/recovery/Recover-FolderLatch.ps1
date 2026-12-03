@@ -12,7 +12,8 @@
        - FolderLatch 2.0 storage folders (".folderlatch-store", hidden) and the folders kept in them,
        - folders still locked by FolderLatch 1.0 or earlier,
        - folders that were half-way through the conversion from 1.0 to 2.0.
-       A big drive takes a while (minutes); a progress bar shows the folder being scanned.
+       First a quick check of the places FolderLatch's settings name (seconds), then a full scan of the folders (only
+       folders, never files) of every drive at the same time; a progress bar per drive shows the folder being scanned.
     2. Lists what it found and asks ONCE: "Put all N folders back? [Y/N]". Nothing is changed before you answer Y.
     3. Puts every folder back at its old path as a normal folder: removes FolderLatch's blocks (Deny rules), its links
        and its storage folders. It never deletes or overwrites your files.
@@ -78,11 +79,13 @@ $nativeSource = @'
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 
 namespace FolderLatchRecovery
@@ -277,13 +280,56 @@ namespace FolderLatchRecovery
         // -------------------------------------------------------------------- scan
 
         /// <summary>
-        /// Walks <paramref name="root"/> without following links. Findings: {"store", path}, {"v1", path},
-        /// {"unreadable", path, error code}. Never goes into a store or a v1-locked folder.
+        /// Lists only the sub-folders of <paramref name="dir"/> (FindFirstFileExW, FindExInfoBasic, directories only,
+        /// large fetch). Files are skipped without making a string for them. Each entry is {name, attributes}. Returns 0,
+        /// or the Win32 error if the folder can't be listed.
         /// </summary>
-        public static List<string[]> Scan(string root, Action<long, string> progress)
+        public static int ListFolders(string dir, List<KeyValuePair<string, uint>> result, IntPtr buffer)
         {
-            List<string[]> found = new List<string[]>();
-            Stack<string> stack = new Stack<string>();
+            IntPtr h = FindFirstFileExW(LongPath(Join(dir, "*")), 1 /* FindExInfoBasic */, buffer,
+                1 /* FindExSearchLimitToDirectories */, IntPtr.Zero, 2 /* FIND_FIRST_EX_LARGE_FETCH */);
+            if (h == new IntPtr(-1))
+            {
+                int code = Marshal.GetLastWin32Error();
+                return code == 2 || code == 18 ? 0 : code; // an empty drive root has no "." entry
+            }
+            try
+            {
+                do
+                {
+                    uint attributes = (uint)Marshal.ReadInt32(buffer, 0);
+                    if ((attributes & ATTR_DIRECTORY) == 0) continue;
+                    string name = Marshal.PtrToStringUni(new IntPtr(buffer.ToInt64() + 44));
+                    if (name == "." || name == "..") continue;
+                    result.Add(new KeyValuePair<string, uint>(name, attributes));
+                }
+                while (FindNextFileW(h, buffer));
+                int code = Marshal.GetLastWin32Error();
+                return code == 18 ? 0 : code;
+            }
+            finally
+            {
+                FindClose(h);
+            }
+        }
+
+        /// <summary>
+        /// Walks <paramref name="root"/> folder by folder (folders only; files are never listed or counted) without following
+        /// links. Findings: {"store", path}, {"v1", path}, {"unreadable", path, error code}. Never goes into a store or a
+        /// v1-locked folder. A sub-folder's permissions are read only if it is Hidden or System, if it can't be listed (a
+        /// 1.0 lock denies listing to everyone, its owner included), or for every folder with <paramref name="checkAllAcls"/>
+        /// (administrator: backup privilege may list a 1.0-locked folder).
+        /// </summary>
+        public static List<string[]> Scan(string root, bool checkAllAcls)
+        {
+            ScanJob job = new ScanJob(new string[] { root }, checkAllAcls);
+            job.Run();
+            return job.Found;
+        }
+
+        internal static void ScanInto(string root, ScanJob job)
+        {
+            List<string[]> found = job.Found;
             string name = root.TrimEnd('\\');
             int slash = name.LastIndexOf('\\');
             name = slash >= 0 ? name.Substring(slash + 1) : "";
@@ -291,55 +337,71 @@ namespace FolderLatchRecovery
             if (!isDriveRoot && IsStoreName(name))
             {
                 found.Add(new string[] { "store", root });
-                return found;
+                return;
             }
             if (!isDriveRoot && CheckV1(root) == 1)
             {
                 found.Add(new string[] { "v1", root });
-                return found;
+                return;
             }
+            Stack<string> stack = new Stack<string>();
             stack.Push(root);
-            long dirs = 0;
-            int tick = Environment.TickCount;
-            while (stack.Count > 0)
+            List<KeyValuePair<string, uint>> entries = new List<KeyValuePair<string, uint>>();
+            IntPtr buffer = Marshal.AllocHGlobal(1024); // WIN32_FIND_DATAW (592 bytes)
+            try
             {
-                string dir = stack.Pop();
-                dirs++;
-                if (progress != null && Environment.TickCount - tick > 250)
+                while (stack.Count > 0)
                 {
-                    tick = Environment.TickCount;
-                    progress(dirs, dir);
-                }
-                List<string> entries;
-                try
-                {
-                    entries = List(dir);
-                }
-                catch (Win32Exception e)
-                {
-                    found.Add(new string[] { "unreadable", dir, e.NativeErrorCode.ToString() });
-                    continue;
-                }
-                for (int i = entries.Count - 1; i >= 0; i--)
-                {
-                    string entry = entries[i];
-                    if (entry[0] != 'D') continue; // files and links are never followed
-                    string child = Join(dir, entry.Substring(2));
-                    if (IsStoreName(entry.Substring(2)))
+                    string dir = stack.Pop();
+                    Interlocked.Increment(ref job.Dirs);
+                    job.Current = dir;
+                    entries.Clear();
+                    int error = ListFolders(dir, entries, buffer);
+                    if (error != 0)
                     {
-                        found.Add(new string[] { "store", child });
-                        continue;
+                        // A 1.0 lock without Hidden/System; else retry with backup semantics (administrator), else unreadable.
+                        if (dir != root && CheckV1(dir) == 1)
+                        {
+                            found.Add(new string[] { "v1", dir });
+                            continue;
+                        }
+                        try
+                        {
+                            entries.Clear();
+                            foreach (string e in List(dir))
+                            {
+                                if (e[0] == 'D') entries.Add(new KeyValuePair<string, uint>(e.Substring(2), ATTR_DIRECTORY | ATTR_HIDDEN));
+                            }
+                        }
+                        catch (Win32Exception e)
+                        {
+                            found.Add(new string[] { "unreadable", dir, e.NativeErrorCode.ToString() });
+                            continue;
+                        }
                     }
-                    if (CheckV1(child) == 1)
+                    for (int i = entries.Count - 1; i >= 0; i--)
                     {
-                        found.Add(new string[] { "v1", child });
-                        continue;
+                        uint attributes = entries[i].Value;
+                        if ((attributes & ATTR_REPARSE) != 0) continue; // links are never followed
+                        string child = Join(dir, entries[i].Key);
+                        if (IsStoreName(entries[i].Key))
+                        {
+                            found.Add(new string[] { "store", child });
+                            continue;
+                        }
+                        if ((job.CheckAllAcls || (attributes & (ATTR_HIDDEN | ATTR_SYSTEM)) != 0) && CheckV1(child) == 1)
+                        {
+                            found.Add(new string[] { "v1", child });
+                            continue;
+                        }
+                        stack.Push(child);
                     }
-                    stack.Push(child);
                 }
             }
-            if (progress != null) progress(dirs, "");
-            return found;
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
         }
 
         static bool IsStoreName(string name)
@@ -937,6 +999,15 @@ namespace FolderLatchRecovery
         static extern bool GetFileInformationByHandle(SafeFileHandle h, out BY_HANDLE_FILE_INFORMATION info);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr FindFirstFileExW(string name, int infoLevel, IntPtr findData, int searchOp, IntPtr filter, int flags);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool FindNextFileW(IntPtr h, IntPtr findData);
+
+        [DllImport("kernel32.dll")]
+        static extern bool FindClose(IntPtr h);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern uint GetFileAttributesW(string path);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -987,6 +1058,72 @@ namespace FolderLatchRecovery
 
         [DllImport("advapi32.dll", SetLastError = true)]
         static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, uint length, IntPtr previous, IntPtr returned);
+    }
+
+    /// <summary>
+    /// One scan worker: walks its roots (all on one drive) on its own thread, so every drive is scanned at the same time
+    /// and the total time is that of the slowest drive. The script reads Dirs and Current for the progress bar.
+    /// </summary>
+    public sealed class ScanJob
+    {
+        public readonly string[] Roots;
+        public readonly bool CheckAllAcls;
+        public readonly List<string[]> Found = new List<string[]>();
+        public readonly List<string> Errors = new List<string>();
+        public long Dirs;
+        public volatile string Current = "";
+        public long ElapsedMs;
+        volatile bool done;
+        Thread thread;
+
+        public ScanJob(string[] roots, bool checkAllAcls)
+        {
+            Roots = roots;
+            CheckAllAcls = checkAllAcls;
+        }
+
+        public bool Done { get { return done; } }
+
+        public long DirsSoFar { get { return Interlocked.Read(ref Dirs); } }
+
+        public void Start()
+        {
+            thread = new Thread(Run);
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        /// <summary>Waits up to <paramref name="milliseconds"/>; true when the worker has finished.</summary>
+        public bool Wait(int milliseconds)
+        {
+            return thread == null ? done : thread.Join(milliseconds);
+        }
+
+        public void Run()
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            try
+            {
+                foreach (string root in Roots)
+                {
+                    try
+                    {
+                        Native.ScanInto(root, this);
+                    }
+                    catch (Exception e)
+                    {
+                        Errors.Add(root + ": " + e.Message);
+                        Found.Add(new string[] { "unreadable", root, "-1" });
+                    }
+                }
+            }
+            finally
+            {
+                ElapsedMs = watch.ElapsedMilliseconds;
+                Current = "";
+                done = true;
+            }
+        }
     }
 }
 '@
@@ -1129,6 +1266,87 @@ function Format-Count($Items) {
     return "$Items item(s)"
 }
 
+function Format-Duration([long]$Milliseconds) {
+    $s = [Math]::Round($Milliseconds / 1000.0, 1)
+    if ($s -lt 60) { return "$s s" }
+    $m = [Math]::Floor($s / 60)
+    return "$m min $([Math]::Round($s - 60 * $m)) s"
+}
+
+# ---- FolderLatch's settings files and its "start with Windows" entry
+
+function Get-RunKeyValue {
+    if ($TestSkipRunKey) { return $null }
+    try {
+        $v = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'FolderLatch' -ErrorAction Stop).FolderLatch
+        return $v
+    } catch { return $null }
+}
+
+function Get-RunKeyExe {
+    $v = Get-RunKeyValue
+    if ($v -and $v -match '^\s*"([^"]+)"') { return $Matches[1] }
+    if ($v -and $v -match '^\s*(\S+\.exe)') { return $Matches[1] }
+    return $null
+}
+
+function Get-SettingsFiles {
+    $dirs = New-Object System.Collections.Generic.List[string]
+    if ($TestSettingsFolder) { $dirs.Add($TestSettingsFolder) }
+    elseif ($env:LOCALAPPDATA) { $dirs.Add((Join-Path $env:LOCALAPPDATA 'FolderLatch')) }
+    foreach ($a in @($AppFolder)) { if ($a) { $dirs.Add($a) } }
+    if (-not $TestSkipRunKey) {
+        $exe = Get-RunKeyExe
+        if ($exe) { $dirs.Add((Split-Path -Parent $exe)) }
+    }
+    $files = New-Object System.Collections.Generic.List[string]
+    foreach ($d in ($dirs | Sort-Object -Unique)) {
+        foreach ($name in @('folderlatch2.settings.json', 'folderlatch.settings.json', 'folderlatch2.settings.json.tmp', 'folderlatch.settings.json.tmp')) {
+            $f = Join-Path $d $name
+            if (Test-Path -LiteralPath $f -PathType Leaf) { $files.Add($f) }
+        }
+    }
+    return , $files.ToArray()
+}
+
+# The folder paths listed in FolderLatch's settings files ("Folders": [{"Path": ...}], and the 0.1 "FolderPath").
+# Read only; a file that can't be read or parsed is skipped (the full scan still finds everything).
+function Get-SettingsFolderPaths([string[]]$Files) {
+    $paths = New-Object System.Collections.Generic.List[string]
+    foreach ($f in $Files) {
+        try {
+            if ((Get-Item -LiteralPath $f -Force).Length -gt 16MB) { continue }
+            $json = [System.IO.File]::ReadAllText($f) | ConvertFrom-Json
+        } catch {
+            Write-Log "quick check: could not read $f ($(Get-ErrorText $_))"
+            continue
+        }
+        if ($null -eq $json -or $json -isnot [System.Management.Automation.PSCustomObject]) { continue }
+        $candidates = @()
+        $folders = $json.PSObject.Properties['Folders']
+        if ($folders) {
+            foreach ($entry in @($folders.Value)) {
+                if ($entry -is [System.Management.Automation.PSCustomObject] -and $entry.PSObject.Properties['Path']) { $candidates += $entry.PSObject.Properties['Path'].Value }
+            }
+        }
+        $legacy = $json.PSObject.Properties['FolderPath']
+        if ($legacy) { $candidates += $legacy.Value }
+        foreach ($c in $candidates) {
+            if ($c -isnot [string]) { continue }
+            $p = ConvertFrom-Origin ([System.Text.Encoding]::UTF8.GetBytes($c))   # same strict rules as an .origin file
+            if ($p) { $paths.Add($p) }
+        }
+    }
+    return , $paths.ToArray()
+}
+
+function Test-InScope([string]$P, $Roots) {
+    foreach ($r in $Roots) {
+        if ([FolderLatchRecovery.Native]::SamePath($P, $r) -or [FolderLatchRecovery.Native]::IsInside($P, $r)) { return $true }
+    }
+    return $false
+}
+
 # ------------------------------------------------------------------------------------------------ start
 
 Initialize-Log
@@ -1205,20 +1423,72 @@ Say '(A big drive takes a while. Nothing is changed while scanning.)'
 # ------------------------------------------------------------------------------------------------ scan
 
 $findings = New-Object System.Collections.Generic.List[object]
-$progress = [Action[long, string]] {
-    param($count, $dir)
-    if ($dir) { Write-Progress -Activity 'Looking for hidden folders' -Status "$count folders checked" -CurrentOperation $dir }
+
+# ---- 1. quick check: the places FolderLatch's settings name, and each drive's root (seconds)
+# For each folder listed in a settings file: the storage next to it (<parent>\.folderlatch-store) and a 1.0 lock on the
+# folder itself. Only places inside the folders being scanned count. The full scan below still looks everywhere.
+$quickStores = 0; $quickV1 = 0
+$quickFiles = Get-SettingsFiles
+$quickPaths = Get-SettingsFolderPaths $quickFiles
+foreach ($f in $quickFiles) { Write-Log "quick check: settings file $f" }
+$candidates = New-Object System.Collections.Generic.List[string]
+foreach ($p in $quickPaths) { $candidates.Add($FL::Join((Get-Parent $p), $StoreName)) }
+foreach ($root in $roots) { $candidates.Add($FL::Join($root.Substring(0, 3), $StoreName)) }
+$quickSeen = @{}
+foreach ($c in $candidates) {
+    $key = $c.ToLowerInvariant()
+    if ($quickSeen.ContainsKey($key)) { continue }
+    $quickSeen[$key] = $true
+    if (-not (Test-InScope $c $roots)) { continue }
+    $isStore = $false
+    try { $isStore = $FL::IsRealFolder($c) } catch { }
+    if ($isStore) { $findings.Add([string[]]@('store', $c)); $quickStores++ }
 }
+foreach ($p in $quickPaths) {
+    if (-not (Test-InScope $p $roots) -or $quickSeen.ContainsKey('v1:' + $p.ToLowerInvariant())) { continue }
+    $quickSeen['v1:' + $p.ToLowerInvariant()] = $true
+    $isV1 = $false
+    try { $isV1 = $FL::IsRealFolder($p) -and $FL::HasV1Deny($p) } catch { }
+    if ($isV1) { $findings.Add([string[]]@('v1', $p)); $quickV1++ }
+}
+Say "Quick check ($($quickFiles.Count) settings file(s), drive roots): $quickStores FolderLatch storage folder(s), $quickV1 1.0 lock(s)."
+
+# ---- 2. full scan: folders only (files are never listed or counted), every drive at the same time (one worker per drive)
+$byDrive = [ordered]@{}
 foreach ($root in $roots) {
-    Write-Log "Scan $root"
-    try {
-        foreach ($f in $FL::Scan($root, $progress)) { $findings.Add($f) }
-    } catch {
-        Say "Could not scan $root : $(Get-ErrorText $_)" 'Red'
-        $findings.Add([string[]]@('unreadable', $root, '-1'))
-    }
+    $d = $root.Substring(0, 1).ToUpperInvariant()
+    if (-not $byDrive.Contains($d)) { $byDrive[$d] = New-Object System.Collections.Generic.List[string] }
+    $byDrive[$d].Add($root)
 }
-Write-Progress -Activity 'Looking for hidden folders' -Completed
+$jobs = @()
+foreach ($d in $byDrive.Keys) {
+    $job = New-Object FolderLatchRecovery.ScanJob -ArgumentList @([string[]]$byDrive[$d].ToArray(), [bool]$IsAdmin)
+    Write-Log "Scan $($byDrive[$d] -join ', ')"
+    $job.Start()
+    $jobs += [pscustomobject]@{ Drive = "${d}:"; Job = $job; Reported = $false }
+}
+while ($true) {
+    $pending = @($jobs | Where-Object { -not $_.Job.Done })
+    $k = 0
+    foreach ($j in $jobs) {
+        $k++
+        if ($j.Job.Done) {
+            if (-not $j.Reported) {
+                $j.Reported = $true
+                Write-Progress -Id $k -Activity "Looking for hidden folders on $($j.Drive)" -Completed
+                Say "  $($j.Drive) scanned in $(Format-Duration $j.Job.ElapsedMs) ($($j.Job.DirsSoFar) folders)"
+            }
+            continue
+        }
+        Write-Progress -Id $k -Activity "Looking for hidden folders on $($j.Drive)" -Status "$($j.Job.DirsSoFar) folders checked" -CurrentOperation $j.Job.Current
+    }
+    if ($pending.Count -eq 0) { break }
+    [void]$pending[0].Job.Wait(250)
+}
+foreach ($j in $jobs) {
+    foreach ($e in $j.Job.Errors) { Say "Could not scan $e" 'Red' }
+    foreach ($f in $j.Job.Found) { $findings.Add($f) }
+}
 
 # Items: one per folder to put back or to report.
 #   Kind: V2Locked, V2Unlocked, Migrating, V1, Leftover, Skip
@@ -1466,40 +1736,6 @@ if ($unreadable.Count -gt 0) {
 
 # ------------------------------------------------------------------------------------------------ settings and start-up entry
 
-function Get-SettingsFiles {
-    $dirs = New-Object System.Collections.Generic.List[string]
-    if ($TestSettingsFolder) { $dirs.Add($TestSettingsFolder) }
-    elseif ($env:LOCALAPPDATA) { $dirs.Add((Join-Path $env:LOCALAPPDATA 'FolderLatch')) }
-    foreach ($a in @($AppFolder)) { if ($a) { $dirs.Add($a) } }
-    if (-not $TestSkipRunKey) {
-        $exe = Get-RunKeyExe
-        if ($exe) { $dirs.Add((Split-Path -Parent $exe)) }
-    }
-    $files = New-Object System.Collections.Generic.List[string]
-    foreach ($d in ($dirs | Sort-Object -Unique)) {
-        foreach ($name in @('folderlatch2.settings.json', 'folderlatch.settings.json', 'folderlatch2.settings.json.tmp', 'folderlatch.settings.json.tmp')) {
-            $f = Join-Path $d $name
-            if (Test-Path -LiteralPath $f -PathType Leaf) { $files.Add($f) }
-        }
-    }
-    return , $files.ToArray()
-}
-
-function Get-RunKeyValue {
-    if ($TestSkipRunKey) { return $null }
-    try {
-        $v = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'FolderLatch' -ErrorAction Stop).FolderLatch
-        return $v
-    } catch { return $null }
-}
-
-function Get-RunKeyExe {
-    $v = Get-RunKeyValue
-    if ($v -and $v -match '^\s*"([^"]+)"') { return $Matches[1] }
-    if ($v -and $v -match '^\s*(\S+\.exe)') { return $Matches[1] }
-    return $null
-}
-
 $settingsFiles = Get-SettingsFiles
 $runValue = Get-RunKeyValue
 
@@ -1729,7 +1965,7 @@ if ($doRestore) {
 $nested = 0
 if ($doRestore -and -not $whatIf) {
     foreach ($item in @($toRestore | Where-Object { $_.Status -eq 'Done' -and $_.Path })) {
-        try { $nested += @($FL::Scan($item.Path, $null) | Where-Object { $_[0] -ne 'unreadable' }).Count } catch { }
+        try { $nested += @($FL::Scan($item.Path, [bool]$IsAdmin) | Where-Object { $_[0] -ne 'unreadable' }).Count } catch { }
     }
 }
 
