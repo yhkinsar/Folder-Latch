@@ -499,7 +499,7 @@ public static class JunctionLatch
         return new DirectoryInfo(folder.Parent).EnumerateDirectories("*", options)
             .Where(d => d.Attributes.HasFlag(FileAttributes.ReparsePoint)
                         && !Junction.SamePath(d.FullName, folder.Path)
-                        && Junction.PointsTo(d.FullName, folder.IdFolder))
+                        && SafePointsTo(d.FullName, folder.IdFolder))
             .Select(d => d.FullName)
             .ToList();
     }
@@ -919,10 +919,26 @@ public static class JunctionLatch
 
         if (attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            return Junction.PointsTo(folder.Path, folder.IdFolder) ? AtOldPath.OurJunction : AtOldPath.Other;
+            return SafePointsTo(folder.Path, folder.IdFolder) ? AtOldPath.OurJunction : AtOldPath.Other;
         }
 
         return attributes.HasFlag(FileAttributes.Directory) ? AtOldPath.RealFolder : AtOldPath.Other;
+    }
+
+    /// <summary>
+    /// <see cref="Junction.PointsTo"/>, but a link whose target can't be read (e.g. its permissions deny READ_CONTROL) is not
+    /// ours: false instead of an exception that made the whole state read fail (independent review L6).
+    /// </summary>
+    private static bool SafePointsTo(string link, string target)
+    {
+        try
+        {
+            return Junction.PointsTo(link, target);
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Creates the store if needed and makes sure it is Hidden + System and unlistable. True if it was created.</summary>
