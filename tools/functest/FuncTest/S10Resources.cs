@@ -228,9 +228,20 @@ internal static partial class Scenarios
             var dg = Avg(last, x => x.Gdi) - Avg(first, x => x.Gdi);
             var du = Avg(last, x => x.User) - Avg(first, x => x.User);
             var dp = Avg(last, x => x.PrivMB) - Avg(first, x => x.PrivMB);
-            Check(sc, $"soak {soakMinutes:F0} min ({cycle} cycles): no leaks", "handles +<20, GDI +<10, USER +<10, private +<10 MB (first 3 vs last 3 samples)",
-                dh < 20 && dg < 10 && du < 10 && dp < 10 && failures <= 5,
-                $"handles {dh:+0.0;-0.0}, GDI {dg:+0.0;-0.0}, USER {du:+0.0;-0.0}, private {dp:+0.0;-0.0} MB; failures {failures}");
+            // Private bytes follow a GC saw-tooth (about 7-8 MB up, then back down at a full collection every ~10 min of
+            // cycles), so first-3 vs last-3 depends on where in the tooth the run ends (2026-12-03: +10.2 MB at a peak).
+            // A leak raises the floor and the peaks: compare the lowest and highest sample of the last third with those
+            // of the middle third (the first third is warm-up).
+            var third = soak.Count / 3;
+            var mid = soak.Skip(third).Take(third).ToList();
+            var end = soak.Skip(2 * third).ToList();
+            var dFloor = end.Min(x => x.PrivMB) - mid.Min(x => x.PrivMB);
+            var dPeak = end.Max(x => x.PrivMB) - mid.Max(x => x.PrivMB);
+            Check(sc, $"soak {soakMinutes:F0} min ({cycle} cycles): no leaks",
+                "handles +<20, GDI +<10, USER +<10 (first 3 vs last 3 samples); private bytes floor and peak +<3 MB (last third vs middle third)",
+                dh < 20 && dg < 10 && du < 10 && dFloor < 3 && dPeak < 3 && failures <= 5,
+                $"handles {dh:+0.0;-0.0}, GDI {dg:+0.0;-0.0}, USER {du:+0.0;-0.0}; private floor {mid.Min(x => x.PrivMB):F1} → {end.Min(x => x.PrivMB):F1} MB, " +
+                $"peak {mid.Max(x => x.PrivMB):F1} → {end.Max(x => x.PrivMB):F1} MB (first 3 vs last 3: {dp:+0.0;-0.0} MB); failures {failures}");
         }
         else
         {

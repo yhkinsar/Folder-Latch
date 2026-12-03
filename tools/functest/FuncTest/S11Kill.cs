@@ -133,6 +133,10 @@ internal static partial class Scenarios
                 App.Launch();
                 var shown = Win.WaitTop(h => Win.Child(h, "Lock &all") is not null || Win.Title(h) == Flows.SetupTitle, 20_000);
                 Thread.Sleep(3000);
+                // Let the restarted copy finish the adopt it resumes (an entry still Pending): killing it again mid-rename
+                // would test a second cut, and Reset could then find the folder half-way (2026-12-03, run 2.0.1-final).
+                WaitFor(() => !SafeRead(App.Settings).Contains("Pending"), 30_000, 200);
+                Thread.Sleep(500);
                 after = (shown is { } sh && Win.Title(sh) == Flows.SetupTitle ? "Setup again (no folder saved yet): " : "") + string.Join(",", App.Folders.Select(Disk.State)) + " status " + Disk.StatusText();
                 var st = Disk.SettingsStatus();
                 var ok = App.Folders.All(f => (Disk.State(f) == "Unlocked" && st.GetValueOrDefault(f) == "Adopted")
