@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace FuncTest;
 
@@ -99,6 +99,7 @@ internal static partial class Scenarios
         }
 
         Directory.CreateDirectory(App.Big);
+        File.WriteAllText(Path.Combine(App.Big, "conflict.txt"), "x"); // 2.0.2 (L5): an EMPTY folder at the path is now a repair, not a Conflict
         main = App.ShowMain();
         Thread.Sleep(800);
         sf = App.OpenSettings(main);
@@ -115,7 +116,7 @@ internal static partial class Scenarios
         Win.WaitGone(sf);
         Check(sc, "remove refused for a conflict", "'Something else is now at the path of “Private-Big”...'", conflict.Text.Contains("Something else is now at the path"),
             conflict.Text, "row: " + bigRow);
-        Directory.Delete(App.Big);
+        Directory.Delete(App.Big, true);
         Thread.Sleep(800);
 
         // Add a folder in Settings (adopted on Save), change the code and the tray name

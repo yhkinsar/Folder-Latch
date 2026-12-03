@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace FuncTest;
 
@@ -41,9 +41,10 @@ internal static partial class Scenarios
         // Needs attention: conflict
         LockAllUi(main);
         Directory.CreateDirectory(App.Docs);
+        File.WriteAllText(Path.Combine(App.Docs, "conflict.txt"), "x"); // 2.0.2 (L5): an empty folder is now a repair, not a Conflict
         Thread.Sleep(1500);
         Probe("needs attention (conflict)");
-        Directory.Delete(App.Docs);
+        Directory.Delete(App.Docs, true);
         Thread.Sleep(1000);
 
         // Missing (H root away)
