@@ -97,7 +97,7 @@ how often, cost (CPU, context switches, wake-ups per minute idle), fix.
 
 Lock takes 0.4 s or less in v2 (`LatchWorker` runs it off the UI thread), whatever the folder size; the shutdown-block
 and partial-lock repair ideas are not needed. The one-time conversion of a big 1.0-locked folder is covered by functional
-scenario `s6big` (552k items). Never test on `G:`. See `LOCK-V2-DESIGN.md` §9.
+scenario `s6big` (552k items). Never test on `G:\1`. See `LOCK-V2-DESIGN.md` §9.
 
 ### F. Packaging: compression × ReadyToRun
 
