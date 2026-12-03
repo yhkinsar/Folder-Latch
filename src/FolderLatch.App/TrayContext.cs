@@ -146,6 +146,17 @@ internal sealed class TrayContext : ApplicationContext
         _hotkey = new HotkeyWindow();
         _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
 
+        // A close tool that sends WM_CLOSE to every window of the process would otherwise destroy the hidden hotkey, tray
+        // and SystemEvents windows and leave the app running without its shortcut, tray icon and Win+L/sign-out locking.
+        // Treat it like Exit: lock all, then end (REVIEW-PLAN A, docs/TESTING.md B29).
+        _hotkey.CloseRequested += (_, _) =>
+        {
+            if (!_exiting)
+            {
+                ExitApp();
+            }
+        };
+
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.SessionEnding += OnSessionEnding;
         SystemEvents.SessionEnded += OnSessionEnded;
