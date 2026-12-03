@@ -5,10 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Product>FolderLatch</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Symbols inside the dlls/exe, so publish output is only FolderLatch.exe. -->
     <DebugType>embedded</DebugType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 John Yue</Copyright>
   </PropertyGroup>
 </Project>

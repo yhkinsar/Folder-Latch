@@ -5,6 +5,43 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+FolderLatch 2.0: a new lock that is fast for folders of any size. Going back to 1.0 is not supported.
+
+### Added
+- MIT License (`LICENSE`).
+- **Last-resort recovery script** `tools/recovery/Recover-FolderLatch.ps1` (Windows PowerShell 5.1 or 7, one file, no app or settings needed): finds every folder FolderLatch has hidden (2.0 locked or unlocked, 1.0 locks, half-converted folders), lists them, asks once, puts them all back as normal folders and removes FolderLatch's settings (a copy goes to %TEMP%) and start-up entry. Folders whose old path is taken or unknown are left where they are and reported; other accounts' folders need "Run as administrator". See `docs/RECOVERY.md`. It first checks the places FolderLatch's settings name (seconds), then scans the folders (never files) of all drives at the same time: about 25 s for six drives on the test PC.
+- **Recover folders** after reinstalling Windows (or from another Windows account): with the old settings file in place, folders FolderLatch can't open on this account show "Needs attention" and the window (and Settings) offer **Recover folders…**. It asks for the old code, finds each folder again from its storage (only an exact match of the folder's path is used), and keeps the lock state, code, shortcut and options. If the storage still belongs to the old account, Windows asks for administrator permission once for all drives; that step only makes this account the owner of FolderLatch's storage and of the blocked files, and cancelling it changes nothing. Without a reinstall (same account) no permission is asked. Storage owned by the Administrators group counts as this account's when the account has full administrator rights (the built-in Administrator, or UAC turned off). The result says how many folders were recovered, never which. This is the only time FolderLatch ever asks for administrator rights. `docs/RECOVERY.md` section 3 lists it first; the manual commands remain as a fallback.
+
+### Changed
+- The exe is no longer compressed: it grows from about 47 MB to about 102 MB, but starts faster (about 80 ms) and uses less memory while idle (about 12 MB instead of 52 MB).
+- New lock. A locked folder is now gone from its place: Explorer, a typed path and the search box find nothing ("not found" instead of "Access denied").
+- Locking and unlocking take a fraction of a second, also for very big folders (before: minutes for a folder with hundreds of thousands of files). A folder is hidden within about a millisecond, so Win+L, sign-out and shutdown always catch it.
+- Adding a folder moves it into a hidden folder `.folderlatch-store` next to it and leaves a link in its place. An unlocked folder therefore shows a small link arrow. Adding fails with a message while a program or Explorer window uses something inside; nothing is moved then.
+- Shortcuts, Recent files, Quick Access pins and jump-list entries that point into a locked folder are blocked one by one.
+- Removing a folder in Settings moves it back as a normal folder. It is refused while something inside is open, while the folder is being updated, or while something else is at its path.
+- Folders locked by 1.0 are converted automatically at the first start and stay hidden throughout. The window shows "Updating…" (minutes for a very big folder); the conversion continues after a restart. Unlocking such a folder waits for it.
+- New settings file `folderlatch2.settings.json`; the old file is deleted after conversion. To go back to 1.0, lock all folders first and use `docs/RECOVERY.md`.
+- New state "Needs attention": something else (for example a new folder) is now at a latched folder's path. Nothing is moved or deleted; rename that item and the folder reads Locked again.
+- A folder put back by hand with `docs/RECOVERY.md` while FolderLatch still lists it shows "Needs attention" ("A normal folder again"). Removing it in Settings forgets it and deletes only FolderLatch's own leftovers (your files are not moved or changed); locking it sets it up again. A folder only partly put back is refused with a message and left as it is. Lock all is also available while a folder needs attention.
+- If the unlocked folder's link is deleted (for example to the Recycle Bin), FolderLatch notices it at once and locks the folder again. Your files stay in the store.
+- Only folders on a local NTFS drive can be latched. Folders synced by OneDrive or another cloud app, links and folders inside links are refused.
+- No more 5-second refresh: FolderLatch updates when something changes and does nothing while idle.
+- Minimizing the status window hides the folder list, like closing it.
+- Lock, unlock and conversion run in the background; the window stays responsive.
+- `docs/RECOVERY.md` is rewritten for the new lock (Windows PowerShell, works with spaces and non-English names).
+- Check your backup: many backup and sync tools skip links, and the store is hidden, so a file backup of the folder's path may stop including it, also while unlocked.
+- Known limit: someone who knows the store's real path and a file name can still open that file. FolderLatch remains a deterrent against casual browsing, not security.
+
+### Fixed
+- After Windows cancelled a sign-out or shutdown (an app with unsaved work blocked it), the tray icon and status window stopped updating until FolderLatch was restarted.
+- A close request from another program (a plain WM_CLOSE, as sent by close tools and older Task Managers) closed the status window for good while FolderLatch kept running in the tray; it now only hides the window, like the close button.
+- An empty (`null`) folder entry in the settings file no longer crashes FolderLatch at start (it is ignored), and a damaged code is reported like a damaged settings file (Setup starts) instead of failing at the first Unlock….
+- Setup no longer keeps the folders of a settings file whose code was removed: every folder is added again, and latched folders are refused.
+- Setting the Windows clock back no longer postpones auto-lock.
+- Converting a 1.0-locked folder no longer fails for good when a subfolder of it was a Recent or Quick Access entry (the folder could then never be unlocked from the app).
+- Settings → Save without any change no longer rewrites the settings file.
+- Remove is refused at once for a folder whose conversion stopped with an error, instead of being accepted and then failing at Save.
+
 ## [1.0.0] - 2026-12-02
 
 First stable release: the v0.2 features with a new Windows 11 style interface.

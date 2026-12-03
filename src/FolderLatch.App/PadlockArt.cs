@@ -13,6 +13,7 @@ public static class PadlockArt
     public static readonly Color LockedColor = Color.FromArgb(0x00, 0x5F, 0xB8);
     public static readonly Color UnlockedColor = Color.FromArgb(0xD9, 0x8A, 0x10);
     public static readonly Color MissingColor = Color.FromArgb(0x8A, 0x8A, 0x8A);
+    public static readonly Color AttentionColor = Color.FromArgb(0xC4, 0x2B, 0x1C);
 
     /// <summary>Draws the padlock on a transparent square bitmap. The caller disposes it.</summary>
     public static Bitmap Render(int size, Color color, bool open)

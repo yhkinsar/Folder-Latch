@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
 
     private readonly StatusHeader _header;
     private readonly ModernButton _unlockButton;
+    private readonly ModernButton _recoverButton;
     private readonly ModernButton _lockAllButton;
     private readonly CardPanel _listCard;
     private readonly FlowLayoutPanel _rowsPanel;
@@ -38,6 +39,15 @@ internal sealed class MainForm : Form
             Margin = new Padding(0, 0, 0, 8),
         };
         _unlockButton.Click += (_, _) => UnlockRequested?.Invoke(this, EventArgs.Empty);
+
+        // Only while a folder's storage can't be opened on this Windows account (e.g. after a reinstall). Asks for the code.
+        _recoverButton = new ModernButton("&Recover folders…", ButtonKind.Secondary, Glyphs.Warning)
+        {
+            MinimumSize = new Size(ContentWidth, 0),
+            Margin = new Padding(0, 0, 0, 8),
+            Visible = false,
+        };
+        _recoverButton.Click += (_, _) => RecoverRequested?.Invoke(this, EventArgs.Empty);
 
         _lockAllButton = new ModernButton("Lock &all", ButtonKind.Secondary, Glyphs.Lock)
         {
@@ -69,7 +79,7 @@ internal sealed class MainForm : Form
         note.ForeColor = Theme.Current.TextMuted;
 
         var layout = Ui.Column();
-        layout.Controls.AddRange([_header, _listCard, _unlockButton, Ui.Row(_lockAllButton, settingsButton), shortcutRow, note]);
+        layout.Controls.AddRange([_header, _listCard, _recoverButton, _unlockButton, Ui.Row(_lockAllButton, settingsButton), shortcutRow, note]);
         Ui.SetContent(this, layout);
     }
 
@@ -79,6 +89,9 @@ internal sealed class MainForm : Form
     public event EventHandler? LockAllRequested;
 
     public event EventHandler? SettingsRequested;
+
+    /// <summary>"Recover folders…": ask for the code, then find the folders again (see <see cref="FolderRecovery"/>).</summary>
+    public event EventHandler? RecoverRequested;
 
     public event EventHandler? HideListRequested;
 
@@ -92,10 +105,14 @@ internal sealed class MainForm : Form
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool AllowClose { get; set; }
 
-    /// <param name="overall">Locked (all present folders locked), Unlocked (any unlocked) or Missing (none found).</param>
+    /// <param name="overall">
+    /// Unlocked (any unlocked), a "needs attention" state (Conflict, NotAdopted, NeedsRepair), Locked (all present folders
+    /// locked) or Missing (none found).
+    /// </param>
     /// <param name="folders">The folder list, or null to keep it hidden (code not entered).</param>
+    /// <param name="offerRecover">Show "Recover folders…" (some folder's storage can't be opened on this account; no names).</param>
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
-        string shortcutText, bool shortcutProblem)
+        string shortcutText, bool shortcutProblem, bool offerRecover)
     {
         Text = title;
         Icon = LatchIcons.For(overall);
@@ -104,7 +121,8 @@ internal sealed class MainForm : Form
         {
             LatchState.Locked => "Locked",
             LatchState.Unlocked => "Unlocked",
-            _ => "Folders not found",
+            LatchState.Missing => "Folders not found",
+            _ => "Needs attention",
         };
         _header.SetContent(overall, stateTitle, detail);
 
@@ -113,7 +131,8 @@ internal sealed class MainForm : Form
         _header.Visible = !revealed;
         _unlockButton.Visible = !revealed;
         _listCard.Visible = revealed;
-        _lockAllButton.Enabled = overall == LatchState.Unlocked;
+        _recoverButton.Visible = offerRecover;
+        _lockAllButton.Enabled = overall is not (LatchState.Locked or LatchState.Missing); // also "needs attention": Lock all repairs or reports
 
         if (revealed)
         {
@@ -168,7 +187,10 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!AllowClose && e.CloseReason == CloseReason.UserClosing)
+        // The X button (UserClosing) and a plain WM_CLOSE, e.g. Task Manager's "End task" (TaskManagerClosing), only
+        // hide the window. Closing it for real would leave the tray app without a status window. Sign-out and
+        // shutdown must never be cancelled here, or Windows would report that FolderLatch blocks it.
+        if (!AllowClose && e.CloseReason is CloseReason.UserClosing or CloseReason.TaskManagerClosing or CloseReason.None)
         {
             e.Cancel = true;
             Hide();
@@ -215,16 +237,11 @@ internal sealed class MainForm : Form
         foreach (var r in rows)
         {
             var (view, open, lockB, unlock) = _rows[r.Path];
-            var status = r.State switch
-            {
-                LatchState.Locked => "Locked",
-                LatchState.Unlocked => string.IsNullOrEmpty(r.AutoLock) ? "Unlocked" : char.ToUpperInvariant(r.AutoLock[0]) + r.AutoLock[1..],
-                _ => "Not found. Is the drive connected?",
-            };
-            view.SetContent(r.Name, status, r.State);
-            open.Visible = r.State == LatchState.Unlocked;
-            lockB.Visible = r.State == LatchState.Unlocked;
-            unlock.Visible = r.State == LatchState.Locked;
+            view.SetContent(r.Name, r.Status, r.State, r.Warning);
+            open.Visible = r.CanOpen;
+            lockB.Visible = r.CanLock;
+            unlock.Visible = r.CanUnlock;
+            open.Enabled = lockB.Enabled = unlock.Enabled = r.Enabled;
         }
     }
 

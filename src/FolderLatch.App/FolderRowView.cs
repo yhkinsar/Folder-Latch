@@ -82,7 +82,8 @@ internal sealed class FolderRowView : Panel
         {
             LatchState.Locked => p.Accent,
             LatchState.Unlocked => p.Warning,
-            _ => p.TextMuted,
+            LatchState.Missing => p.TextMuted,
+            _ => p.Danger, // needs attention
         };
         AccessibleName = $"{name}, {status}";
         PerformLayout();

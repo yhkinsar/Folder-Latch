@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Automated functional test of the REAL FolderLatch exe (Debug build with the test seams) on the shared test
+       environment (tools/testenv). Not part of FolderLatch.slnx, build.ps1 or CI. See tools/functest/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>FuncTest</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- Accessibility.IAccessible (MSAA) for reading window texts; UI Automation for the real tray (visible mode). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CA1416;SYSLIB1054;CS8981</NoWarn>
+  </PropertyGroup>
+</Project>

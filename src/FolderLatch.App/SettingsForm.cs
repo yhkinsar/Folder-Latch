@@ -4,8 +4,10 @@ namespace FolderLatch.App;
 
 /// <summary>
 /// Setup (first run) and Settings. Edits the folder list (Add / Remove), the code and the options.
-/// Every added folder is checked with <see cref="PathGuard"/> and <see cref="FolderList"/>, and a folder that is
-/// already latched is never adopted. Removed folders are only unlocked by the caller after Save.
+/// Every added folder is checked with <see cref="PathGuard"/>, <see cref="FolderList"/>, <see cref="LatchedElsewhere"/>
+/// (a folder latched by another setup is never taken over) and <see cref="JunctionLatch.CheckAdoptable(string)"/> (local
+/// NTFS, not a link, not cloud-synced, same drive as its parent). Nothing changes on disk here: the caller adopts added
+/// folders and releases removed ones after Save.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
@@ -13,6 +15,7 @@ internal sealed class SettingsForm : Form
     private const int CardInner = ContentWidth - 32;
 
     private readonly LatchSettings? _current;
+    private readonly WorkerView? _view;
     private readonly PathGuard _guard;
     private readonly bool _isSetup;
     private readonly List<string> _folders;
@@ -37,15 +40,21 @@ internal sealed class SettingsForm : Form
     /// <param name="current">Current settings, or null on first run / when the settings file was lost.</param>
     /// <param name="startWithWindows">Initial state of the Start with Windows switch.</param>
     /// <param name="activeHotkey">The shortcut this running app already holds (so it isn't reported as taken).</param>
-    public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows, Hotkey? activeHotkey = null)
+    /// <param name="view">The latch worker's latest view (folder states), or null in Setup.</param>
+    public SettingsForm(LatchSettings? current, PathGuard guard, bool startWithWindows, Hotkey? activeHotkey = null,
+        WorkerView? view = null)
     {
         _current = current;
+        _view = view;
         _guard = guard;
         _activeHotkey = activeHotkey;
         _isSetup = current is null || !current.IsConfigured;
         var hasCode = current?.HasCode == true;
         var defaults = current ?? new LatchSettings();
-        _folders = defaults.FolderPaths.ToList();
+
+        // Setup never takes folders over from an unfinished settings file (e.g. one whose code was deleted):
+        // every folder is added again and checked, so a latched folder can't get a new code.
+        _folders = _isSetup ? [] : defaults.FolderPaths.ToList();
 
         Ui.ApplyWindow(this);
         AutoSize = false;
@@ -62,8 +71,26 @@ internal sealed class SettingsForm : Form
         var foldersCard = new CardPanel();
         foldersCard.Controls.AddRange([
             _noFolders, _folderRows, addFolder,
-            Ui.Caption($"Up to {FolderList.MaxFolders} folders. Removing a locked folder unlocks it first.", CardInner),
+            Ui.Caption($"Up to {FolderList.MaxFolders} folders on local NTFS drives. Removing a folder puts it back as a " +
+                       "normal folder.", CardInner),
         ]);
+
+        // Folders whose storage this Windows account can't open (e.g. after a reinstall): offer "Recover folders".
+        if (!_isSetup && view?.States.Values.Contains(LatchState.NeedsRecovery) == true)
+        {
+            var recover = new ModernButton("&Recover folders…", ButtonKind.Secondary, Glyphs.Warning) { Margin = new Padding(0, 10, 0, 6) };
+            recover.Click += (_, _) =>
+            {
+                RecoverRequested = true;
+                DialogResult = DialogResult.Cancel;
+                Close();
+            };
+            foldersCard.Controls.AddRange([
+                recover,
+                Ui.Caption("Some folders can't be opened on this Windows account (for example after reinstalling Windows). " +
+                           "Recover folders closes Settings without saving and asks for your code.", CardInner),
+            ]);
+        }
 
         // --- Unlock code -----------------------------------------------------------------------------
         _codeBox = Ui.TextBox(CardInner, password: true);
@@ -186,13 +213,19 @@ internal sealed class SettingsForm : Form
     /// <summary>The new settings after Save (code already hashed). May have no folders: see <see cref="RemovesEverything"/>.</summary>
     public LatchSettings? Result { get; private set; }
 
-    /// <summary>Folders from the old list that were removed; the caller unlocks them.</summary>
+    /// <summary>Folders from the old list that were removed; the caller releases them (moves them back).</summary>
     public IReadOnlyList<string> RemovedFolders => _removed;
+
+    /// <summary>Folders that were not in the old list; the caller adopts them.</summary>
+    public IReadOnlyList<string> AddedFolders => _folders.Where(p => !WasInOriginalList(p)).ToList();
 
     /// <summary>True when the user removed every folder: the caller unlocks them and forgets all settings.</summary>
     public bool RemovesEverything => Result is not null && Result.Folders.Count == 0;
 
     public bool StartWithWindows => _startWithWindows.Checked;
+
+    /// <summary>"Recover folders…" was clicked: Settings closed without saving; the caller starts the recovery.</summary>
+    public bool RecoverRequested { get; private set; }
 
     protected override void OnLoad(EventArgs e)
     {
@@ -239,7 +272,7 @@ internal sealed class SettingsForm : Form
     }
 
     private bool WasInOriginalList(string path) =>
-        _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
+        !_isSetup && _current?.FolderPaths.Any(p => FolderList.IsSamePath(p, path)) == true;
 
     /// <summary>Rebuilds the folder rows. Before DPI scaling (constructor) only the empty-state text is updated.</summary>
     private void UpdateFolderRows()
@@ -259,13 +292,17 @@ internal sealed class SettingsForm : Form
         var width = _codeBox.Width; // same width as the other cards' contents, whatever DPI scaling was applied
         foreach (var path in _folders)
         {
-            var state = SafeState(path, missingIsLocked: false);
-            var stateText = state switch
-            {
-                LatchState.Locked => "Locked",
-                LatchState.Unlocked => "Unlocked",
-                _ => "Not found",
-            };
+            var known = WasInOriginalList(path);
+            var state = known ? StateOf(path) : LatchState.Unlocked;
+            var stateText = !known ? "Added when you save"
+                : _view?.IsUpdating(path) == true ? "Updating…"
+                : state switch
+                {
+                    LatchState.Locked => "Locked",
+                    LatchState.Unlocked => "Unlocked",
+                    LatchState.Missing => "Not found",
+                    _ => "Needs attention",
+                };
             var location = Path.GetDirectoryName(path) ?? path;
             var row = new FolderRowView(path) { ShowSeparator = _folderRows.Controls.Count > 0 };
             var folderPath = path;
@@ -330,33 +367,71 @@ internal sealed class SettingsForm : Form
             return listError;
         }
 
-        // A folder this app already managed (removed and re-added in this dialog) is fine; any other latched
-        // folder is refused, so deleting the settings file can't be used to set a new code.
-        if (!WasInOriginalList(folder) && SafeState(folder, missingIsLocked: true) == LatchState.Locked)
+        // A folder this app already manages (removed and re-added in this dialog) is fine as it is.
+        if (WasInOriginalList(folder))
         {
-            return "This folder is already latched, and FolderLatch can't take over a latched folder " +
-                   "without its settings. Unlock it manually first (see docs/RECOVERY.md).";
+            return null;
         }
 
-        return null;
+        // Any other latched folder is refused, so deleting the settings file can't be used to set a new code.
+        var known = _isSetup ? [] : _current?.FolderPaths.ToList() ?? [];
+        try
+        {
+            return LatchedElsewhere.Check(folder, known) ?? JunctionLatch.CheckAdoptable(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                       or System.ComponentModel.Win32Exception)
+        {
+            return $"FolderLatch can't check this folder.\n\n{ex.Message}";
+        }
     }
+
+    private LatchState StateOf(string path) => _view?.StateOf(path) ?? LatchState.Missing;
 
     private void RemoveFolder(string path)
     {
         var name = new FolderEntry(path).Name;
-        var state = SafeState(path, missingIsLocked: false);
-        var message = !WasInOriginalList(path)
+        var known = WasInOriginalList(path);
+        var state = known ? StateOf(path) : LatchState.Unlocked;
+        // Also a conversion that stopped with an error (still Migrating): the release would be refused at Save.
+        if (known && (_view?.IsUpdating(path) == true
+                      || _current?.Folders.FirstOrDefault(f => FolderList.IsSamePath(f.Path, path))?.EffectiveStatus == FolderStatus.Migrating))
+        {
+            Ui.ShowError(this, $"“{name}” is being updated. Remove it again when the update has finished.");
+            return;
+        }
+
+        if (known && state == LatchState.NeedsRecovery)
+        {
+            Ui.ShowError(this, $"FolderLatch can't open the storage of “{name}” on this Windows account. Use Recover folders " +
+                               "first, or put it back by hand (docs/RECOVERY.md, section 3).");
+            return;
+        }
+
+        if (known && state == LatchState.Conflict)
+        {
+            Ui.ShowError(this, $"Something else is now at the path of “{name}” while FolderLatch's storage still holds this " +
+                               "folder. Move or rename it, then try again. If you were putting the folder back by hand, " +
+                               "finish that first (docs/RECOVERY.md).");
+            return;
+        }
+
+        var message = !known
             ? $"Remove “{name}” from the list?"
             : state switch
             {
-                LatchState.Locked =>
-                    $"“{name}” is locked. When you save, it will be unlocked and removed from FolderLatch, " +
-                    "so it becomes a normal folder again.\n\nRemove it?",
                 LatchState.Missing =>
                     $"“{name}” wasn't found (is the drive connected?). It will be removed from FolderLatch without " +
-                    "being unlocked. If it comes back still locked, unlock it manually (see docs/RECOVERY.md)." +
+                    "being changed. If it comes back still locked, unlock it manually (see docs/RECOVERY.md)." +
                     "\n\nRemove it?",
-                _ => $"Remove “{name}” from FolderLatch? The folder itself isn't changed.",
+                LatchState.Locked =>
+                    $"“{name}” is locked. When you save, it will be unlocked and put back as a normal folder." +
+                    "\n\nRemove it?",
+                LatchState.NotAdopted =>
+                    $"“{name}” is already a normal folder again. When you save, FolderLatch forgets it and removes only its " +
+                    "own leftovers; your files are not changed.\n\nRemove it?",
+                _ => $"When you save, “{name}” will be put back as a normal folder. Close programs and File Explorer " +
+                     "windows using it first.\n\nRemove it?",
             };
 
         if (MessageBox.Show(this, message, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
@@ -387,8 +462,8 @@ internal sealed class SettingsForm : Form
         if (!_isSetup && _folders.Count == 0)
         {
             var confirm = MessageBox.Show(this,
-                "You removed every folder. When you continue, FolderLatch unlocks them, forgets all its " +
-                "settings (including your code), turns off Start with Windows and closes.\n\nContinue?",
+                "You removed every folder. When you continue, FolderLatch puts them back as normal folders, forgets " +
+                "all its settings (including your code), turns off Start with Windows and closes.\n\nContinue?",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (confirm != DialogResult.Yes)
             {
@@ -399,7 +474,7 @@ internal sealed class SettingsForm : Form
         var result = _current?.Clone() ?? new LatchSettings();
         result.Folders = _folders.Select(p => new FolderEntry(p)).ToList();
         result.FolderPath = null;
-        result.SchemaVersion = LatchSettings.CurrentSchemaVersion;
+        result.SchemaVersion = LatchSettings.V3SchemaVersion;
         result.TrayName = string.IsNullOrWhiteSpace(_nameBox.Text) ? LatchSettings.DefaultTrayName : _nameBox.Text.Trim();
         result.AutoLockMinutes = (int)_autoLock.Value;
         result.LockOnWindowsLock = _lockOnWindowsLock.Checked;
@@ -458,20 +533,5 @@ internal sealed class SettingsForm : Form
         }
 
         return null;
-    }
-
-    /// <param name="missingIsLocked">
-    /// True when adopting a folder: an unreadable ACL counts as latched so it is never adopted by accident.
-    /// </param>
-    private static LatchState SafeState(string path, bool missingIsLocked)
-    {
-        try
-        {
-            return Latch.GetState(path);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-        {
-            return missingIsLocked ? LatchState.Locked : LatchState.Missing;
-        }
     }
 }

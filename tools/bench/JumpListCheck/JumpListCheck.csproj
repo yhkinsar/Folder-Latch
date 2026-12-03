@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks that the ShortcutLatch prototype's jump-list reader (JumpLists.cs, Links.cs; compiled read-only from
+       ../ShortcutLatch) handles REAL Windows-written jump lists for a throw-away test AppID. Not part of
+       FolderLatch.slnx, build.ps1 or CI. See Program.cs header. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>JumpListCheck</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\ShortcutLatch\JumpLists.cs" Link="JumpLists.cs" />
+    <Compile Include="..\ShortcutLatch\Links.cs" Link="Links.cs" />
+    <Compile Include="..\ShortcutLatch\Native.cs" Link="Native.cs" />
+  </ItemGroup>
+</Project>

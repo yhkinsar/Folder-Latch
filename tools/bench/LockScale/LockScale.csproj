@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lock-at-scale benchmark: per-file ACL lock (FolderLatch.Core.Latch) vs a junction-swap prototype.
+       Throw-away synthetic trees only. Not part of FolderLatch.slnx, build.ps1 or CI. See Program.cs header. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>LockScale</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FolderLatch.Core\FolderLatch.Core.csproj" />
+  </ItemGroup>
+</Project>
