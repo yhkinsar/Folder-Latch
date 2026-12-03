@@ -62,8 +62,8 @@ public static class EntryLatch
 
     /// <summary>
     /// Locks every entry: v2 folders hide first, then one shortcut scan for all of them (<see cref="JunctionLatch.LockAll"/>);
-    /// entries still at their path (not converted yet) get the v0.1–v1.0 lock (<see cref="Latch.Lock"/>; slow for big
-    /// folders, but fails closed). <see cref="FolderStatus.Migrating"/> entries are skipped (hidden while M2 runs; locking
+    /// then entries still at their path (not converted yet) get the v0.1–v1.0 lock (<see cref="Latch.Lock"/>; slow for big
+    /// folders, but fails closed), so a slow old lock never delays hiding the v2 folders. <see cref="FolderStatus.Migrating"/> entries are skipped (hidden while M2 runs; locking
     /// them would put the id deny back in the middle of the walk). Locked folders cost a state read. Never writes settings.
     /// One failure never stops the others. Error texts never name a folder.
     /// </summary>
@@ -77,6 +77,7 @@ public static class EntryLatch
 
         var results = new List<LockResult>();
         var v2 = new List<AdoptedFolder>();
+        var old = new List<string>();
         foreach (var entry in usable)
         {
             if (entry.EffectiveStatus == FolderStatus.Migrating)
@@ -97,7 +98,7 @@ public static class EntryLatch
             // back by hand (NotAdopted) is reported as not locked: only the app can set it up again (it writes settings).
             if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending)
             {
-                results.Add(LockOld(entry.Path));
+                old.Add(entry.Path); // after the v2 folders: the old lock walks the whole tree (minutes for a big folder)
                 continue;
             }
 
@@ -109,6 +110,8 @@ public static class EntryLatch
         {
             results.AddRange(JunctionLatch.LockAll(v2, scanner, cancellationToken));
         }
+
+        results.AddRange(old.Select(LockOld));
 
         // In the order of the entries.
         return usable.Select(e => results.First(r => string.Equals(r.Path, Path.GetFullPath(e.Path).TrimEnd('\\', '/'),

@@ -47,6 +47,38 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void LockEntries_hides_v2_folders_before_the_slow_old_lock()
+    {
+        // Independent review M3: the old lock walks the whole tree (minutes for a big folder); at sign-out the v2 folders
+        // must already be hidden by then. The scan runs after the v2 folders are hidden: the old folder must still be
+        // unlocked at that moment, and locked at the end.
+        using var other = new TempFolder();
+        other.WriteFile("x.txt", "x");
+        var old = new FolderEntry(other.Private); // v1 entry, NotAdopted, unlocked
+        var entry = AdoptedEntry();
+        LatchState? oldStateDuringScan = null;
+        var scanner = new CallbackScanner(() => oldStateDuringScan = Latch.GetState(old.Path));
+
+        var results = EntryLatch.LockEntries([old, entry], scanner);
+
+        Assert.Equal(LatchState.Unlocked, oldStateDuringScan);
+        Assert.All(results, r => Assert.True(r.Succeeded, r.Error));
+        Assert.Equal([old.Path, entry.Path], results.Select(r => r.Path));
+        Assert.Equal(LatchState.Locked, Latch.GetState(old.Path));
+        Assert.Equal(LatchState.Locked, JunctionLatch.GetState(_v2.Folder));
+        Latch.Unlock(old.Path);
+    }
+
+    private sealed class CallbackScanner(Action onScan) : IShortcutScanner
+    {
+        public IReadOnlyList<ShortcutTarget> FindTargets(IReadOnlyList<string> realFolderRoots, CancellationToken cancellationToken = default)
+        {
+            onScan();
+            return [];
+        }
+    }
+
+    [Fact]
     public void LockEntries_skips_a_migrating_entry()
     {
         var entry = AdoptedEntry();
