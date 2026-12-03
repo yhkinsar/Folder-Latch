@@ -159,3 +159,27 @@ the session never locked. Only processes the test started were killed.
   - `s6big` (552k): the M2 code is unchanged since the 552k pass.
   - `tray`: it clicks and types on the real desktop. The only tray change is that Lock all is enabled while a folder
     needs attention; s12 covers this through the window button.
+
+## Rerun 2026-12-03: Recover folders (run `recover-2026-12-03`)
+
+Scenarios that touch settings and state, after adding Recover folders (`NeedsRecovery`, `FolderRecovery`,
+`OwnershipRepair`), on a Debug build:
+
+| Scenario | PASS / FAIL / SKIP |
+|---|---|
+| 1 Setup | 37 / 0 / 0 |
+| 2 Lock / unlock | 33 / 0 / 0 |
+| 5 Two drives | 8 / 0 / 0 |
+| 7 Remove | 17 / 0 / 0 |
+| 12 Put back by hand | 10 / 0 / 0 |
+| 13 Japanese names | 21 / 0 / 0 |
+| **14 Recover folders, same account** (new) | 12 / 0 / 0 |
+| **Total** | **138 / 0 / 0** |
+
+s14: ids damaged three ways (altered DPAPI blob, no id, not DPAPI data) → "Needs attention" and Recover folders… with no
+names; a wrong code changes nothing; an origin naming another path is never matched ("2 folder(s) recovered", 1 still
+needs attention), then it is recovered once the origin is back; Big Locked, Photos Unlocked, Docs Locked afterwards with
+the options unchanged; Big unlocks with all 47,745 files; no elevation was ever requested (Debug seam). The hidden
+helper refused Everyone, Administrators, another file and an extra argument (exit 2) and, run non-elevated with the own
+SID, exited 1 (can't list the denied store) with every ACL unchanged. The elevated path is tested only by the owner
+(TESTING section R).
