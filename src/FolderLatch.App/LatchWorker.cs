@@ -99,6 +99,31 @@ internal sealed class LatchWorker : IDisposable
         Enqueue(LatchJob.Task(new Action(() => ApplySettings(change, done))));
 
     /// <summary>
+    /// "Recover folders", first look (<see cref="FolderRecovery.Analyze"/>): which folders can be found again, and whether
+    /// the elevated helper is needed first. Writes no settings. <paramref name="done"/> gets the plan or an error text.
+    /// </summary>
+    public void AnalyzeRecovery(Action<RecoveryPlan?, string?> done) =>
+        Enqueue(LatchJob.Task(new Action(() =>
+        {
+            try
+            {
+                var plan = FolderRecovery.Analyze(_settings);
+                Post(() => done(plan, null));
+            }
+            catch (Exception ex) when (IsFileSystemError(ex))
+            {
+                Post(() => done(null, ex.Message));
+            }
+        })));
+
+    /// <summary>
+    /// "Recover folders", after the elevated helper if it was needed: finds the ids again, protects them for this user and
+    /// saves the settings once (<see cref="FolderRecovery.Apply"/>), then re-reads every state.
+    /// </summary>
+    public void Recover(Action<RecoveryResult?, string?> done) =>
+        Enqueue(LatchJob.Task(new Action(() => DoRecover(done))));
+
+    /// <summary>
     /// Sign-out, shutdown and exit: locks every folder NOW on the calling thread (hide first, one scan) and drops queued
     /// unlocks (lock wins). Never writes settings; folders being converted stay hidden and are skipped. Any thread.
     /// </summary>
@@ -561,6 +586,25 @@ internal sealed class LatchWorker : IDisposable
         EnsureMigration();
         Publish(null);
         Post(() => done(new ApplyOutcome(errors, Unconfigured: false, saveError)));
+    }
+
+    private void DoRecover(Action<RecoveryResult?, string?> done)
+    {
+        RecoveryResult? result = null;
+        string? error = null;
+        try
+        {
+            result = FolderRecovery.Apply(_settings, FolderRecovery.Analyze(_settings), _store);
+            _repairTried.Clear();
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            error = ex.Message;
+        }
+
+        EnsureMigration(); // a recovered folder that was being converted continues
+        Publish(null);
+        Post(() => done(result, error));
     }
 
     private string? TrySave()

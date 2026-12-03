@@ -75,6 +75,23 @@ internal sealed class SettingsForm : Form
                        "normal folder.", CardInner),
         ]);
 
+        // Folders whose storage this Windows account can't open (e.g. after a reinstall): offer "Recover folders".
+        if (!_isSetup && view?.States.Values.Contains(LatchState.NeedsRecovery) == true)
+        {
+            var recover = new ModernButton("&Recover folders…", ButtonKind.Secondary, Glyphs.Warning) { Margin = new Padding(0, 10, 0, 6) };
+            recover.Click += (_, _) =>
+            {
+                RecoverRequested = true;
+                DialogResult = DialogResult.Cancel;
+                Close();
+            };
+            foldersCard.Controls.AddRange([
+                recover,
+                Ui.Caption("Some folders can't be opened on this Windows account (for example after reinstalling Windows). " +
+                           "Recover folders closes Settings without saving and asks for your code.", CardInner),
+            ]);
+        }
+
         // --- Unlock code -----------------------------------------------------------------------------
         _codeBox = Ui.TextBox(CardInner, password: true);
         _codeBox.AccessibleName = hasCode ? "New code" : "Unlock code";
@@ -206,6 +223,9 @@ internal sealed class SettingsForm : Form
     public bool RemovesEverything => Result is not null && Result.Folders.Count == 0;
 
     public bool StartWithWindows => _startWithWindows.Checked;
+
+    /// <summary>"Recover folders…" was clicked: Settings closed without saving; the caller starts the recovery.</summary>
+    public bool RecoverRequested { get; private set; }
 
     protected override void OnLoad(EventArgs e)
     {
@@ -378,6 +398,13 @@ internal sealed class SettingsForm : Form
                       || _current?.Folders.FirstOrDefault(f => FolderList.IsSamePath(f.Path, path))?.EffectiveStatus == FolderStatus.Migrating))
         {
             Ui.ShowError(this, $"“{name}” is being updated. Remove it again when the update has finished.");
+            return;
+        }
+
+        if (known && state == LatchState.NeedsRecovery)
+        {
+            Ui.ShowError(this, $"FolderLatch can't open the storage of “{name}” on this Windows account. Use Recover folders " +
+                               "first, or put it back by hand (docs/RECOVERY.md, section 3).");
             return;
         }
 

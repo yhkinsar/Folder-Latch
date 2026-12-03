@@ -13,6 +13,7 @@ internal sealed class MainForm : Form
 
     private readonly StatusHeader _header;
     private readonly ModernButton _unlockButton;
+    private readonly ModernButton _recoverButton;
     private readonly ModernButton _lockAllButton;
     private readonly CardPanel _listCard;
     private readonly FlowLayoutPanel _rowsPanel;
@@ -38,6 +39,15 @@ internal sealed class MainForm : Form
             Margin = new Padding(0, 0, 0, 8),
         };
         _unlockButton.Click += (_, _) => UnlockRequested?.Invoke(this, EventArgs.Empty);
+
+        // Only while a folder's storage can't be opened on this Windows account (e.g. after a reinstall). Asks for the code.
+        _recoverButton = new ModernButton("&Recover folders…", ButtonKind.Secondary, Glyphs.Warning)
+        {
+            MinimumSize = new Size(ContentWidth, 0),
+            Margin = new Padding(0, 0, 0, 8),
+            Visible = false,
+        };
+        _recoverButton.Click += (_, _) => RecoverRequested?.Invoke(this, EventArgs.Empty);
 
         _lockAllButton = new ModernButton("Lock &all", ButtonKind.Secondary, Glyphs.Lock)
         {
@@ -69,7 +79,7 @@ internal sealed class MainForm : Form
         note.ForeColor = Theme.Current.TextMuted;
 
         var layout = Ui.Column();
-        layout.Controls.AddRange([_header, _listCard, _unlockButton, Ui.Row(_lockAllButton, settingsButton), shortcutRow, note]);
+        layout.Controls.AddRange([_header, _listCard, _recoverButton, _unlockButton, Ui.Row(_lockAllButton, settingsButton), shortcutRow, note]);
         Ui.SetContent(this, layout);
     }
 
@@ -79,6 +89,9 @@ internal sealed class MainForm : Form
     public event EventHandler? LockAllRequested;
 
     public event EventHandler? SettingsRequested;
+
+    /// <summary>"Recover folders…": ask for the code, then find the folders again (see <see cref="FolderRecovery"/>).</summary>
+    public event EventHandler? RecoverRequested;
 
     public event EventHandler? HideListRequested;
 
@@ -97,8 +110,9 @@ internal sealed class MainForm : Form
     /// locked) or Missing (none found).
     /// </param>
     /// <param name="folders">The folder list, or null to keep it hidden (code not entered).</param>
+    /// <param name="offerRecover">Show "Recover folders…" (some folder's storage can't be opened on this account; no names).</param>
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
-        string shortcutText, bool shortcutProblem)
+        string shortcutText, bool shortcutProblem, bool offerRecover)
     {
         Text = title;
         Icon = LatchIcons.For(overall);
@@ -117,6 +131,7 @@ internal sealed class MainForm : Form
         _header.Visible = !revealed;
         _unlockButton.Visible = !revealed;
         _listCard.Visible = revealed;
+        _recoverButton.Visible = offerRecover;
         _lockAllButton.Enabled = overall is not (LatchState.Locked or LatchState.Missing); // also "needs attention": Lock all repairs or reports
 
         if (revealed)

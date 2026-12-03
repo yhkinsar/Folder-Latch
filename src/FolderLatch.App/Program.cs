@@ -7,10 +7,17 @@ internal static class Program
     /// <summary>
     /// Arguments: (none) tray + window · --tray tray only · --lock lock all configured folders and exit.
     /// Exit codes for --lock: 0 all locked (missing folders skipped), 1 error, 2 not configured.
+    /// Hidden: <c>--recover-ownership --sid &lt;SID&gt; --settings &lt;file&gt;</c>, the elevated helper of "Recover folders"
+    /// (<see cref="RecoverOwnership"/>; started only by <see cref="ElevatedRecovery"/>).
     /// </summary>
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == OwnershipRepair.Switch)
+        {
+            return RecoverOwnership(args);
+        }
+
         var lockOnly = HasArg(args, "--lock");
         var trayOnly = HasArg(args, "--tray");
 
@@ -53,6 +60,31 @@ internal static class Program
         instance.ShowRequested += (_, _) => context.ShowMainWindowFromAnyThread();
         Application.Run(context);
         return 0;
+    }
+
+    /// <summary>
+    /// The elevated helper of "Recover folders" (the only code that runs elevated): no window, no settings written, no
+    /// single-instance check. It re-derives everything from the settings file and only sets owners
+    /// (<see cref="OwnershipRepair"/>). Exit codes: 0 done, 1 some objects could not be changed, 2 input refused (nothing
+    /// changed), 3 failed.
+    /// </summary>
+    private static int RecoverOwnership(string[] args)
+    {
+        try
+        {
+            var (sid, settingsPath) = OwnershipRepair.ParseArguments(args);
+            var user = OwnershipRepair.ValidateUser(sid);
+            var report = OwnershipRepair.Run(settingsPath, user, OwnershipRepair.AllowedSettingsDirectories(AppPaths.ExeDirectory, user));
+            return report.Errors > 0 ? OwnershipRepair.ExitPartly : OwnershipRepair.ExitDone;
+        }
+        catch (RecoveryRefusedException)
+        {
+            return OwnershipRepair.ExitRefused;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return OwnershipRepair.ExitFailed;
+        }
     }
 
     private static bool HasArg(string[] args, string name) =>

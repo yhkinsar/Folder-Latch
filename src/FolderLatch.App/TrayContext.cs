@@ -48,6 +48,7 @@ internal sealed class TrayContext : ApplicationContext
     private bool _revealed;
     private bool _dialogOpen;
     private bool _applying;
+    private bool _recovering;
     private volatile bool _exiting;
     private Hotkey? _hotkeyTaken;
     private Hotkey? _hotkeyWarnedFor;
@@ -61,6 +62,7 @@ internal sealed class TrayContext : ApplicationContext
         _main.UnlockRequested += (_, _) => UnlockInteractive();
         _main.LockAllRequested += (_, _) => LockAll(showErrors: true);
         _main.SettingsRequested += (_, _) => OpenSettings();
+        _main.RecoverRequested += (_, _) => RecoverFolders();
         _main.HideListRequested += (_, _) => HideList();
         _main.UnlockFolderRequested += (_, path) => UnlockFolder(path);
         _main.LockFolderRequested += (_, path) => LockFolder(path);
@@ -417,8 +419,11 @@ internal sealed class TrayContext : ApplicationContext
                 ? $"The lock shortcut {_hotkeyTaken} is used by another app, so it doesn't work. Choose a different one in Settings."
                 : $"Press {hotkey} in any app to lock all folders.";
 
-        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null);
+        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null, offerRecover: AnyNeedsRecovery);
     }
+
+    /// <summary>Some folder's storage can't be opened on this Windows account (no names: shown without the code too).</summary>
+    private bool AnyNeedsRecovery => _view.States.Values.Contains(LatchState.NeedsRecovery);
 
     /// <summary>One row of the folder list (after the code).</summary>
     private FolderRow BuildRow(FolderEntry f)
@@ -451,6 +456,7 @@ internal sealed class TrayContext : ApplicationContext
                 LatchState.Missing => "Not found. Is the drive connected?",
                 LatchState.Conflict => "Something else is now at this path. Move or rename it, then lock again.",
                 LatchState.NotAdopted => "A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.",
+                LatchState.NeedsRecovery => "This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.",
                 _ => "Needs attention. Lock all to repair it.",
             };
             warning = EntryLatch.NeedsAttention(state);
@@ -637,12 +643,13 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
-        if (_applying)
+        if (_applying || _recovering)
         {
             Ui.ShowError(_main.Visible ? _main : null, "FolderLatch is still saving your last changes. Try again in a moment.");
             return;
         }
 
+        var recover = false;
         _dialogOpen = true;
         try
         {
@@ -660,7 +667,9 @@ internal sealed class TrayContext : ApplicationContext
             RefreshAll();
             using var form = new SettingsForm(
                 _settings, AppPaths.CreatePathGuard(_store), StartupRegistration.IsEnabled(), _hotkey.Current, _view);
-            if (form.ShowDialog() != DialogResult.OK || form.Result is null)
+            var answer = form.ShowDialog();
+            recover = form.RecoverRequested;
+            if (answer != DialogResult.OK || form.Result is null)
             {
                 return;
             }
@@ -673,7 +682,148 @@ internal sealed class TrayContext : ApplicationContext
         finally
         {
             _dialogOpen = false;
+            if (recover)
+            {
+                RecoverFolders(); // Settings → Recover folders… closed Settings without saving
+            }
         }
+    }
+
+    /// <summary>
+    /// "Recover folders" (status window, or Settings): for folders whose storage this Windows account can't open (store id
+    /// unreadable after a reinstall or from another account). Asks for the code first (the code in these settings, i.e.
+    /// the old one): no code, no recovery. Then finds the folders again (<see cref="FolderRecovery"/>). Only if their
+    /// storage belongs to another account does it ask for administrator rights, ONCE, for a helper that only gives the
+    /// storage to this account (<see cref="ElevatedRecovery"/>); cancelled → nothing changed. Messages give counts, never
+    /// names (they are shown only after the code, and never as balloons).
+    /// </summary>
+    private async void RecoverFolders()
+    {
+        if (_dialogOpen || _recovering || _applying || _exiting)
+        {
+            return;
+        }
+
+        _dialogOpen = true;
+        try
+        {
+            using var prompt = new CodePromptForm(
+                "Recover folders", "Enter your unlock code", _settings.VerifyCode, _limiter, acceptText: "Continue");
+            if (prompt.ShowDialog() != DialogResult.OK)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
+
+        _recovering = true;
+        try
+        {
+            var (plan, error) = await Ask<RecoveryPlan>(_worker.AnalyzeRecovery);
+            if (_exiting)
+            {
+                return;
+            }
+
+            if (plan is null)
+            {
+                Ui.ShowError(Owner, $"Could not recover the folders. Nothing was changed.\n\n{error}");
+                return;
+            }
+
+            if (plan.Total == 0)
+            {
+                Inform("No folder needs to be recovered.");
+                return;
+            }
+
+            if (plan.NeedsElevation)
+            {
+                var go = MessageBox.Show(Owner,
+                    "The storage of some folders belongs to another Windows account (for example the one used before " +
+                    "Windows was reinstalled). FolderLatch needs administrator permission once to give it to this account. " +
+                    "Windows asks for it next.\n\nContinue?",
+                    "FolderLatch", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+                if (go != DialogResult.OK)
+                {
+                    Inform(RecoveryCancelled);
+                    return;
+                }
+
+                int? exit;
+                try
+                {
+                    exit = await ElevatedRecovery.RunAsync(_store.SettingsPath);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+                {
+                    Ui.ShowError(Owner, $"Could not start the administrator step. Nothing was changed.\n\n{ex.Message}");
+                    return;
+                }
+
+                if (_exiting)
+                {
+                    return;
+                }
+
+                if (exit is null)
+                {
+                    Inform(RecoveryCancelled);
+                    return;
+                }
+
+                if (exit is OwnershipRepair.ExitRefused or OwnershipRepair.ExitFailed)
+                {
+                    Ui.ShowError(Owner, $"The administrator step did not finish (code {exit}). Nothing was recovered.");
+                    return;
+                }
+            }
+
+            var (result, recoverError) = await Ask<RecoveryResult>(_worker.Recover);
+            if (_exiting)
+            {
+                return;
+            }
+
+            if (result is null)
+            {
+                Ui.ShowError(Owner, $"Could not recover the folders.\n\n{recoverError}");
+                return;
+            }
+
+            var message = result.Recovered > 0 ? $"{result.Recovered} folder(s) recovered." : "No folder could be recovered.";
+            if (result.NotRecovered > 0)
+            {
+                message += $"\n\n{result.NotRecovered} folder(s) could not be recovered and still need attention. " +
+                           "See docs/RECOVERY.md, section 3.";
+            }
+
+            Inform(message);
+        }
+        finally
+        {
+            _recovering = false;
+            RefreshAll();
+        }
+    }
+
+    private const string RecoveryCancelled = "Recovery was cancelled. Nothing was changed.";
+
+    private IWin32Window? Owner => _main.Visible ? _main : null;
+
+    private void Inform(string message) =>
+        MessageBox.Show(Owner, message, "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+    /// <summary>Runs a worker request that answers with a callback (on the UI thread) and awaits it.</summary>
+    private static Task<(T? Value, string? Error)> Ask<T>(Action<Action<T?, string?>> request)
+        where T : class
+    {
+        var answer = new TaskCompletionSource<(T?, string?)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        request((value, error) => answer.TrySetResult((value, error)));
+        return answer.Task;
     }
 
     /// <summary>The worker saved the Settings changes (added folders adopted, removed ones released).</summary>
