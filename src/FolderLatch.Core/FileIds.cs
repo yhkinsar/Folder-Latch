@@ -144,6 +144,28 @@ public static partial class FileIds
         return null;
     }
 
+    private const uint InvalidFileAttributes = uint.MaxValue;
+
+    /// <summary>
+    /// The attributes of <paramref name="path"/> (a reparse point itself, not its target), or null when nothing is there
+    /// (error 2 or 3), without the first-chance exception <see cref="File.GetAttributes(string)"/> throws then. Any other
+    /// error is left to <see cref="File.GetAttributes(string)"/> (same exceptions as before).
+    /// </summary>
+    internal static FileAttributes? GetAttributesOrNull(string path)
+    {
+        var attributes = GetFileAttributesW(LongPath(path));
+        if (attributes != InvalidFileAttributes)
+        {
+            return (FileAttributes)attributes;
+        }
+
+        return Marshal.GetLastPInvokeError() is 2 or 3 ? null : File.GetAttributes(path);
+    }
+
+    /// <summary>True if nothing is at <paramref name="path"/> (error 2 or 3); false if something is, or on any other error.</summary>
+    internal static bool IsMissing(string path) =>
+        GetFileAttributesW(LongPath(path)) == InvalidFileAttributes && Marshal.GetLastPInvokeError() is 2 or 3;
+
     /// <summary>True for the Win32 errors OpenFileById gives when the ID no longer names a file.</summary>
     public static bool IsNotFound(Win32Exception ex) => ex.NativeErrorCode is 2 or 3 or 87 or 1006;
 
@@ -306,6 +328,9 @@ public static partial class FileIds
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     internal static partial SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition,
         uint flags, IntPtr template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint GetFileAttributesW(string path);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeFileHandle OpenFileById(SafeFileHandle hint, ref FILE_ID_DESCRIPTOR id, uint access, uint share,

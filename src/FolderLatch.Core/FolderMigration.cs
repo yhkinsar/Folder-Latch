@@ -189,14 +189,15 @@ public static class FolderMigration
             return OldState(entry.Path);
         }
 
-        if (FolderRecovery.NeedsRecovery(entry))
+        var adopted = entry.ToAdoptedFolder(); // one DPAPI decrypt per read; with a readable id NeedsRecovery is false
+        if (adopted is null && FolderRecovery.NeedsRecovery(entry))
         {
             // The id can't be read on this Windows account: "needs attention" until Recover folders finds it again.
             var drive = Path.GetPathRoot(entry.Path);
             return drive is null || !Directory.Exists(drive) ? LatchState.Missing : LatchState.NeedsRecovery;
         }
 
-        var folder = entry.ToAdoptedFolder() ?? FromJunction(entry.Path);
+        var folder = adopted ?? FromJunction(entry.Path);
         if (folder is null)
         {
             var root = Path.GetPathRoot(entry.Path);

@@ -85,10 +85,6 @@ public sealed class LatchQueue
     public bool HasUnlock(string path) =>
         _jobs.Concat(_deferred).Any(j => j.Kind == LatchJobKind.Unlock && j.IsFor(path));
 
-    /// <summary>True if a lock covering <paramref name="path"/> is queued.</summary>
-    public bool HasLock(string path) =>
-        _jobs.Any(j => j.Kind == LatchJobKind.LockAll || (j.IsLock && j.IsFor(path)));
-
     /// <summary>Parks an unlock until <see cref="TakeDeferredUnlock"/> (the folder's migration finished). A lock drops it.</summary>
     public void DeferUnlock(LatchJob unlock)
     {

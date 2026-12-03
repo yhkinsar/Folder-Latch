@@ -920,7 +920,13 @@ public static class JunctionLatch
         FileAttributes attributes;
         try
         {
-            attributes = File.GetAttributes(folder.Path); // the junction itself, not its target
+            // The junction itself, not its target. Locked folders have nothing here: no first-chance exception for that.
+            if (FileIds.GetAttributesOrNull(folder.Path) is not { } found)
+            {
+                return AtOldPath.Nothing;
+            }
+
+            attributes = found;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

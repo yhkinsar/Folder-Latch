@@ -11,6 +11,22 @@ public sealed class FileIdsTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public void GetAttributesOrNull_AndIsMissing_MatchFileGetAttributes()
+    {
+        var file = _temp.WriteFile("f.txt", "f");
+        var link = Path.Combine(_temp.Root, "link");
+        Junction.Create(link, _temp.Private);
+
+        Assert.Equal(File.GetAttributes(file), FileIds.GetAttributesOrNull(file));
+        Assert.Equal(File.GetAttributes(link), FileIds.GetAttributesOrNull(link)); // the link itself
+        Assert.Null(FileIds.GetAttributesOrNull(Path.Combine(_temp.Root, "nope")));
+        Assert.Null(FileIds.GetAttributesOrNull(Path.Combine(_temp.Root, "nope", "deeper")));
+        Assert.True(FileIds.IsMissing(Path.Combine(_temp.Root, "nope", "deeper")));
+        Assert.False(FileIds.IsMissing(file));
+        Directory.Delete(link);
+    }
+
+    [Fact]
     public void OpenForAttributes_OpensALongPath()
     {
         // Independent review L13: the shortcut scanner opened link targets without the long-path prefix, so a target deeper

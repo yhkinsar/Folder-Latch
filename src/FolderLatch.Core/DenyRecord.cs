@@ -57,6 +57,11 @@ public sealed class DenyRecord
     /// </summary>
     public static DenyRecord? Read(string recordPath)
     {
+        if (FileIds.IsMissing(recordPath))
+        {
+            return null; // the usual case while unlocked: no first-chance exception
+        }
+
         var lines = new List<string>();
         try
         {
