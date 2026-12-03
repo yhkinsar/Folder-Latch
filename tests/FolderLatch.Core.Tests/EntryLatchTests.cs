@@ -232,6 +232,29 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void StoreGate_EnterOrProceed_waits_at_most_the_timeout_in_total()
+    {
+        // Independent review L4: it waited the full timeout for EACH busy store (5 s × up to 10 at sign-out).
+        var a = Path.Combine(_v2.Root, "one", "A");
+        var b = Path.Combine(_v2.Root, "two", "B");
+        Assert.NotEqual(StoreGate.NameFor(a), StoreGate.NameFor(b));
+        using var held = StoreGate.TryEnter([a, b], TimeSpan.Zero);
+        Assert.NotNull(held);
+
+        long elapsed = 0;
+        var thread = new Thread(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            StoreGate.EnterOrProceed([a, b], TimeSpan.FromMilliseconds(400)).Dispose();
+            elapsed = watch.ElapsedMilliseconds;
+        });
+        thread.Start();
+        thread.Join();
+
+        Assert.InRange(elapsed, 350, 700); // not 800 (400 per store)
+    }
+
+    [Fact]
     public void StoreGate_is_free_again_after_dispose()
     {
         var path = Path.Combine(_v2.Root, "A");

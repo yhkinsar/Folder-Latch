@@ -189,7 +189,7 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   decides a state. A row shows "Locking…" / "Unlocking…" while its job runs (usually too short to see).
 - **StoreGate**: a named mutex per store (`Local\FolderLatch.Store.<16 hex of SHA-256 of the store path>`, nothing
   readable), so the worker, the sign-out lock and `--lock` in a second process never work on the same folder at once.
-  A lock waits up to 5 s and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
+  A lock waits up to 5 s in total (not per store) and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
   then say "FolderLatch is busy with this folder".
 - **Sign-out/shutdown**: `SessionEnding` locks every folder synchronously on that thread (hide first) but the app keeps
   running, because Windows can still cancel; `SessionEnded` and exit lock again and stop. Such a lock also drops an
