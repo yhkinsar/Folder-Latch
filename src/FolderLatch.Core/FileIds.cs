@@ -116,7 +116,7 @@ public static partial class FileIds
 
     /// <summary>
     /// Opens a file or folder for attributes only (follows junctions); null if it can't be opened. Long paths get the
-    /// \?\ prefix (a link target in a deep folder, or mapped to the longer store path, is still found).
+    /// \\?\ prefix (a link target in a deep folder, or mapped to the longer store path, is still found).
     /// </summary>
     internal static SafeFileHandle? TryOpenForAttributes(string path)
     {
