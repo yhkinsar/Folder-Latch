@@ -12,6 +12,21 @@ Version 2.0.1: bug fixes only.
 - The code prompt no longer wakes up twice a second while it waits for the code; its countdown runs only during a wrong-code wait.
 - A program that closes every window of FolderLatch (some close tools do) could leave it running without its lock shortcut, tray icon and Win+L / sign-out locking. FolderLatch now locks every folder and exits instead.
 - The status window no longer re-lays itself out when nothing on it changed.
+- A folder could not be unlocked or removed any more when a shortcut pointed to a file inside that belongs to another account (for example one created by an administrator). Such a file is now simply not blocked, and the folder unlocks.
+- A folder locked by 1.0 that contains such a file or subfolder no longer stays "Updating…" and locked for ever.
+- Adding a folder that belongs to another account (for example Administrators) is now refused with a message. Before, it was added, but locking could never hide it.
+- If adding a folder failed after it had been moved into FolderLatch's storage (for example the link could not be created), FolderLatch forgot the folder and it stayed hidden. FolderLatch now keeps it and finishes adding it at the next start.
+- Lock all, sign-out, shutdown and `FolderLatch.exe --lock` now hide every folder first and only then give a folder that is still waiting for its conversion from 1.0 the slow old lock. Before, a big such folder could delay hiding the others for minutes.
+- An unlock that had already started waiting no longer runs right after a sign-out, shutdown or exit lock, and an unlock that waited for a conversion is cancelled by a lock that comes in just as the conversion ends.
+- A folder could show "not found" for a moment while FolderLatch updated its records, which also restarted its auto-lock countdown.
+- Removing a folder in Settings at a moment when its state could not be read forgot the folder while it stayed hidden. The removal now fails and the folder stays in the list.
+- A lock waited up to 5 seconds for each busy storage folder in turn; it now waits at most 5 seconds in total (sign-out with folders in several places).
+- A link next to a latched folder whose target can't be read made that folder show "not found".
+- A file without any permission list could be left readable only by its owner after a lock and unlock.
+- An unlock that could not finish cleaning up reported "Unlocked" and the folder then locked itself again. It now says to try again.
+- Setting the Windows clock forward no longer ends the wait after wrong codes.
+- Shortcuts to files in very deep folders (paths longer than 260 characters) are now blocked too on PCs without long-path support.
+- Reading the folders' state and looking for shortcuts does a little less work.
 
 ## [2.0.0] - 2026-12-03
 

@@ -57,6 +57,8 @@ Every v2 ACE is **explicit and never inherited**, for **Everyone (`S-1-1-0`)**, 
 | Target folder | `ReadData` (`0x1`) | While locked |
 
 The folder **owner keeps implicit READ_CONTROL + WRITE_DAC**, so the app removes every ACE without elevation.
+An item with a NULL DACL (everyone has full access) gets an explicit Allow Everyone full access after the deny, which
+stays after the unlock (same access as before; 2.0.1).
 Everyone (not only the current user) so that other local accounts and a fresh Windows install are blocked too.
 v0.1–v1.0 ACEs always carry `ContainerInherit | ObjectInherit`; that is how the code tells old locks from new ones
 (`DenyAce.HasOldStyle`).
@@ -389,3 +391,6 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: keep the 15 s row timer while the folder list shows an unlocked folder with auto-lock on | Only while the window is visible and the user is looking at a countdown ("Locks in N min"); since 2.0.1 a tick that changes nothing does no layout |
 | 2026-12-03 | 2.0.1: `--lock` signals the running copy through a second named event | Covers parents no watcher sees (removable drives, a failed watcher); waits in the thread pool's existing wait thread, no polling |
 | 2026-12-03 | 2.0.1: a `WM_CLOSE` to the hidden hotkey window exits like Exit (lock all) | A close tool that closes every window would otherwise leave the app running without shortcut, tray icon and session events (functional test s15) |
+| 2026-12-03 | 2.0.1: items whose permissions the user can't change (no WRITE_DAC): unlock skips a recorded target that carries no deny, the 1.0 walk counts such an item only if it still has the old deny, and adopting such a folder is refused | Independent review H1/H2/L3: one administrator-owned file made a folder impossible to unlock, remove or finish converting; a folder the user can't WRITE_DAC could never be hidden |
+| 2026-12-03 | 2.0.1: sign-out/exit lock wins over an unlock already taken from the queue (checked once the unlock holds the store gate) | Independent review M5: the unlock ran right after the lock |
+| 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
