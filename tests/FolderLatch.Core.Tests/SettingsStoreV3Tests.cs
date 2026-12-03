@@ -212,6 +212,49 @@ public sealed class SettingsStoreV3Tests : IDisposable
         Assert.Equal(LegacyPath, store.LegacySettingsPath);
     }
 
+    [Fact]
+    public void CreateDefault_UsesTheWritableExeFolder_WhenNoSettingsExistAnywhere()
+    {
+        var store = SettingsStoreV3.CreateDefault(_dir, Path.Combine(_dir, "appdata"));
+        Assert.Equal(Path.Combine(_dir, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    /// <summary>Independent review M4: an existing %LOCALAPPDATA% file wins over a writable exe folder without settings.</summary>
+    [Theory]
+    [InlineData(SettingsStoreV3.FileName)]
+    [InlineData(SettingsStore.FileName)]
+    public void CreateDefault_PrefersAnExistingLocalAppDataFile_OverAWritableExeFolder(string existing)
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        Directory.CreateDirectory(Path.Combine(appData, SettingsStore.AppDataFolderName));
+        File.WriteAllText(Path.Combine(appData, SettingsStore.AppDataFolderName, existing), "{}");
+
+        var store = SettingsStoreV3.CreateDefault(_dir, appData);
+
+        Assert.Equal(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    [Fact]
+    public void CreateDefault_ASettingsFileNextToTheExe_WinsOverLocalAppData()
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        Directory.CreateDirectory(Path.Combine(appData, SettingsStore.AppDataFolderName));
+        File.WriteAllText(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), "{}");
+        File.WriteAllText(Path.Combine(_dir, SettingsStoreV3.FileName), "{}");
+
+        var store = SettingsStoreV3.CreateDefault(_dir, appData);
+
+        Assert.Equal(Path.Combine(_dir, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    [Fact]
+    public void CreateDefault_FallsBackToLocalAppData_WhenTheExeFolderIsNotWritable()
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        var store = SettingsStoreV3.CreateDefault(Path.Combine(_dir, "missing-exe-folder"), appData);
+        Assert.Equal(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
     /// <summary>
     /// Downgrade (docs/LOCK-V2-DESIGN.md section 7): v1.0's store (unchanged here: same file name and location rule) finds
     /// no settings after the migration, so v1.0 starts Setup and <c>--lock</c> exits with 2; it never reads or rewrites

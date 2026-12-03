@@ -263,8 +263,12 @@ People who don't know the code must not learn which folders are latched:
 
 ## Settings
 
-`folderlatch2.settings.json` next to the exe if a settings file is already there or the folder is writable (portable,
-survives an OS reinstall when the exe is on a non-system drive), else `%LOCALAPPDATA%\FolderLatch\`. Written
+`folderlatch2.settings.json`, first match wins (2.0.2): next to the exe if a settings file is already there; in
+`%LOCALAPPDATA%\FolderLatch\` if a settings file is already there; next to the exe if that folder is writable (portable,
+survives an OS reinstall when the exe is on a non-system drive); else `%LOCALAPPDATA%\FolderLatch\`. (Until 2.0.1 a
+writable exe folder won over an existing `%LOCALAPPDATA%` file, so a new copy of the exe in a writable folder ran Setup
+again.) Debug builds only: `FOLDERLATCH_TEST_SETTINGS_DIR` puts the settings in that folder (test copies never touch the
+owner's real file; compiled out of the Release exe like the other `FOLDERLATCH_TEST_*` switches). Written
 atomically (temp file flushed to disk, then moved), and **only when something changed** (Save without a change writes
 nothing).
 
@@ -394,3 +398,4 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: items whose permissions the user can't change (no WRITE_DAC): unlock skips a recorded target that carries no deny, the 1.0 walk counts such an item only if it still has the old deny, and adopting such a folder is refused | Independent review H1/H2/L3: one administrator-owned file made a folder impossible to unlock, remove or finish converting; a folder the user can't WRITE_DAC could never be hidden |
 | 2026-12-03 | 2.0.1: sign-out/exit lock wins over an unlock already taken from the queue (checked once the unlock holds the store gate) | Independent review M5: the unlock ran right after the lock |
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
+| 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |

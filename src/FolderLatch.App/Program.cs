@@ -28,7 +28,7 @@ internal static class Program
         Application.SetColorMode(Theme.Current.IsDark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
 
-        var store = SettingsStoreV3.CreateDefault(AppPaths.ExeDirectory);
+        var store = AppPaths.CreateSettingsStore();
 
         if (lockOnly)
         {
@@ -75,7 +75,13 @@ internal static class Program
         {
             var (sid, settingsPath) = OwnershipRepair.ParseArguments(args);
             var user = OwnershipRepair.ValidateUser(sid);
-            var report = OwnershipRepair.Run(settingsPath, user, OwnershipRepair.AllowedSettingsDirectories(AppPaths.ExeDirectory, user));
+            var allowed = OwnershipRepair.AllowedSettingsDirectories(AppPaths.ExeDirectory, user).ToList();
+            if (AppPaths.TestSettingsDirectory is { } test)
+            {
+                allowed.Add(test); // Debug builds only: the test copy's settings folder
+            }
+
+            var report = OwnershipRepair.Run(settingsPath, user, allowed);
             return report.Errors > 0 ? OwnershipRepair.ExitPartly : OwnershipRepair.ExitDone;
         }
         catch (RecoveryRefusedException)

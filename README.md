@@ -53,8 +53,8 @@ Without your code, the tray icon and window show only *locked* / *unlocked* — 
 
 ### Where settings live
 
-`folderlatch2.settings.json` next to `FolderLatch.exe` (portable). If that folder isn't writable:
-`%LOCALAPPDATA%\FolderLatch\`. The file holds the folder paths, each folder's id (protected with Windows DPAPI for your
+`folderlatch2.settings.json` next to `FolderLatch.exe` (portable). If that folder isn't writable, or a settings file
+already exists in `%LOCALAPPDATA%\FolderLatch\` (and none next to the exe), it is kept there. The file holds the folder paths, each folder's id (protected with Windows DPAPI for your
 account), the options and a **hash** of your code — never the code.
 
 ## What's new in 2.0

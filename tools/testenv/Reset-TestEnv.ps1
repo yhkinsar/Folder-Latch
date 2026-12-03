@@ -100,6 +100,12 @@ $localSettings = Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch2.settings.
 foreach ($d in @(Remove-TestSettingsIfOnlyTestFolders $localSettings $te.ExistingRoots)) {
     Write-Host "  deleted $d"
 }
+# Since 2.0.2 an existing %LOCALAPPDATA% file wins over a writable exe folder without settings: app-v2 started by hand would
+# use it. The functional test always sets FOLDERLATCH_TEST_SETTINGS_DIR (Debug builds) and is not affected.
+if ((Test-Path -LiteralPath $localSettings) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch.settings.json'))) {
+    Write-Warning ("A FolderLatch settings file is in $env:LOCALAPPDATA\FolderLatch. app-v2 started by hand would use it (2.0.2 rule). " +
+        "Start the Debug test copy with `$env:FOLDERLATCH_TEST_SETTINGS_DIR = '$v2Dir' set, or move that file away first.")
+}
 
 Restore-RunKeyFromBackup $te.ERoot $te.ExistingRoots
 Write-Host 'Reset done. Run Get-TestEnvState.ps1 to check.' -ForegroundColor Green

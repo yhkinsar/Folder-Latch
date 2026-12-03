@@ -21,11 +21,14 @@ the exe `Reset-TestEnv.ps1` copies to `app-v2`; `$env:FUNCTEST_S15_ONLY=taskkill
 ## How it works
 
 - `Run-FuncTest.ps1` publishes a **Debug** single-file exe to `%TEMP%\folderlatch-functest\dbg` and passes it to
-  `Reset-TestEnv.ps1 -V2Exe`, which copies it to `E:\FolderLatch-Test\app-v2\`. Debug builds have three test seams that
+  `Reset-TestEnv.ps1 -V2Exe`, which copies it to `E:\FolderLatch-Test\app-v2\`. Debug builds have four test seams that
   the Release exe does not contain:
   - `FOLDERLATCH_TEST_SCAN_SOURCES=<dir>[;<dir>...]` (`AppScanner`): the shortcut scan reads only these folders. The
     driver always sets it to both roots' `Shortcuts` folders and `E:\FolderLatch-Test\Recent-Test` (synthetic
     Recent-like links and jump lists), so a test never reads the owner's Recent, jump lists, Desktop or Start Menu.
+  - `FOLDERLATCH_TEST_SETTINGS_DIR=<dir>` (`AppPaths`, 2.0.2): the settings file is read and written only in that folder.
+    The driver always sets it to `E:\FolderLatch-Test\app-v2`, so the test copy never picks up a settings file in
+    `%LOCALAPPDATA%\FolderLatch` (since 2.0.2 an existing file there wins over a writable exe folder without settings).
   - `FOLDERLATCH_TEST_UI_LOG=<file>` (`TestUiLog`): every tray tooltip and balloon text is appended to
     `E:\FolderLatch-Test\functest-ui.log` (the tray does not exist on the hidden desktop).
   - `FOLDERLATCH_TEST_ELEVATION_LOG=<file>` (`ElevatedRecovery`, scenario s14): an elevation request of Recover folders

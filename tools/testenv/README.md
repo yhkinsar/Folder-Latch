@@ -86,7 +86,10 @@ lock. Expected after (b): `folderlatch.settings.json` gone from `app-v2`, `folde
 `Absent+store` / Status `Adopted`. `Get-TestEnvState.ps1` shows `Status` (and "id saved") from
 `app-v2\folderlatch2.settings.json`; the id itself is DPAPI-protected and never decoded, paths come from the disk and
 the store's `.origin` / `.denies` files. If the exe folder is not writable the app would use
-`%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json` instead; `app-v2` is writable, so it does not.
+`%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json` instead; `app-v2` is writable, so it does not. Since 2.0.2 a
+settings file already in `%LOCALAPPDATA%\FolderLatch` wins over a writable exe folder without one: `Reset-TestEnv.ps1`
+warns if one is there. A Debug test copy started with `FOLDERLATCH_TEST_SETTINGS_DIR=E:\FolderLatch-Test\app-v2` (the
+functional test always sets it) uses only that folder.
 
 A v2 exe that appears later: `./tools/testenv/Reset-TestEnv.ps1 -V2Exe path\to\FolderLatch.exe` (or copy it to
 `E:\FolderLatch-Test\app-v2\`). Automated tests can parse `Get-TestEnvState.ps1 -Quiet` (returns an object).

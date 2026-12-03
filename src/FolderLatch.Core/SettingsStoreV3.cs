@@ -7,7 +7,7 @@ namespace FolderLatch.Core;
 /// The lock v2 settings file <c>folderlatch2.settings.json</c> (schema 3; docs/LOCK-V2-DESIGN.md sections 4 and 7):
 /// the options and code hash as before, plus per folder the DPAPI-protected store id and the adoption status.
 /// <para>
-/// Same two locations as <see cref="SettingsStore"/> (next to the exe when writable, else %LOCALAPPDATA%\FolderLatch).
+/// Next to the exe or in %LOCALAPPDATA%\FolderLatch (<see cref="CreateDefault"/>).
 /// On the first <see cref="Load"/> without a v3 file, the v0.1–v1.0 file <c>folderlatch.settings.json</c> in the same
 /// folder is read, written as v3 (every folder <see cref="FolderStatus.NotAdopted"/>) and then deleted. A new file name,
 /// because v1.0 would drop the unknown fields (store ids) if it ever saved this file; v1.0 finds no settings and fails
@@ -37,20 +37,32 @@ public sealed class SettingsStoreV3
     public string LegacySettingsPath => Path.Combine(SettingsDirectory, SettingsStore.FileName);
 
     /// <summary>
-    /// Picks the settings folder like <see cref="SettingsStore.CreateDefault"/>: next to the exe if a v3 or a v1 file is
-    /// already there or that folder is writable, else <paramref name="localAppData"/>\FolderLatch.
+    /// Picks the settings folder (2.0.2, independent review M4), first match wins: (1) next to the exe if a v3 or a v1 file
+    /// is already there; (2) <paramref name="localAppData"/>\FolderLatch if a v3 or a v1 file is already there (a new exe in
+    /// a writable folder keeps using the settings an earlier copy wrote there); (3) next to the exe if that folder is
+    /// writable; (4) <paramref name="localAppData"/>\FolderLatch.
     /// </summary>
     public static SettingsStoreV3 CreateDefault(string exeDirectory, string? localAppData = null)
     {
         var portable = Path.Combine(exeDirectory, FileName);
-        if (File.Exists(portable) || File.Exists(Path.Combine(exeDirectory, SettingsStore.FileName)) || SettingsStore.IsWritable(exeDirectory))
+        if (HasSettingsFile(exeDirectory))
         {
             return new SettingsStoreV3(portable);
         }
 
         localAppData ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return new SettingsStoreV3(Path.Combine(localAppData, SettingsStore.AppDataFolderName, FileName));
+        var appData = Path.Combine(localAppData, SettingsStore.AppDataFolderName);
+        if (!HasSettingsFile(appData) && SettingsStore.IsWritable(exeDirectory))
+        {
+            return new SettingsStoreV3(portable);
+        }
+
+        return new SettingsStoreV3(Path.Combine(appData, FileName));
     }
+
+    /// <summary>True if <paramref name="directory"/> holds a v3 or a v0.1–v1.0 settings file.</summary>
+    private static bool HasSettingsFile(string directory) =>
+        File.Exists(Path.Combine(directory, FileName)) || File.Exists(Path.Combine(directory, SettingsStore.FileName));
 
     /// <summary>
     /// Returns the v3 settings; migrates the v0.1–v1.0 file if there is no v3 file yet; null if neither exists.

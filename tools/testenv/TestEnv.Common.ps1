@@ -433,7 +433,8 @@ function Invoke-Unwind([string]$Root, [object[]]$Folders) {
             if (-not (Test-Exists $idDir)) { Write-Warning "id folder missing for $($o.Name)"; continue }
             if (Test-IsReparse $origin) { & cmd.exe /c rmdir "$origin" | Out-Null; $log.Add("junction removed: $origin") }
             # An EMPTY real folder at the path: a junction whose creation was cut off (the folder is made first, the link
-            # written into it next). rmdir removes only an empty folder.
+            # written into it next). rmdir removes only an empty folder. Since 2.0.2 the app repairs this itself at its next
+            # start; kept so a reset without starting the app still moves the folder back.
             if ((Test-Exists $origin) -and -not (Test-IsReparse $origin) -and @(Get-ChildItem -LiteralPath $origin -Force -ErrorAction SilentlyContinue).Count -eq 0) {
                 & cmd.exe /c rmdir "$origin" | Out-Null
                 if (-not (Test-Exists $origin)) { $log.Add("empty folder at the path removed (cut-off junction): $origin") }

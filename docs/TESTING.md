@@ -410,7 +410,8 @@ store. Note the repo folder path; you need it in the other account.
 
 Where the settings are: the test copy keeps its settings **next to the exe**,
 `E:\FolderLatch-Test\app-v2\folderlatch2.settings.json`, because that folder is writable for every account (otherwise it
-would be `%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json`). Both accounts therefore use the same file; the helper
+would be `%LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json`; since 2.0.2 also when a settings file already exists
+there: `Reset-TestEnv.ps1` warns about one). Both accounts therefore use the same file; the helper
 script keeps a safety copy in `E:\FolderLatch-Test\old-settings`.
 
 ### R-a. Make the old account

@@ -200,7 +200,8 @@ The encoded ids in the settings file don't work on the new Windows, and the new 
 You need the **old settings file** `folderlatch2.settings.json` and the **old unlock code**.
 
 1. Put the old settings file where FolderLatch reads it: next to `FolderLatch.exe` (if that folder is writable; this is
-   automatic when the exe was on a data drive), otherwise in `%LOCALAPPDATA%\FolderLatch\`. Back up a settings file that
+   automatic when the exe was on a data drive), otherwise in `%LOCALAPPDATA%\FolderLatch\`. FolderLatch 2.0.2 and later
+   read a settings file next to the exe first, then one in `%LOCALAPPDATA%\FolderLatch\`. Back up a settings file that
    is already there first.
 2. Start FolderLatch. The window says **Needs attention** and shows **Recover folders…**.
 3. Click **Recover folders…** and enter the **old** code. A wrong code changes nothing.

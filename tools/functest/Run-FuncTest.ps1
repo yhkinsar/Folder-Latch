@@ -3,7 +3,7 @@
 .SYNOPSIS
     Runs the automated functional test of FolderLatch (tools/functest/FuncTest) against a DEBUG build.
 .DESCRIPTION
-    Publishes a Debug single-file FolderLatch.exe (it carries the test seams FOLDERLATCH_TEST_SCAN_SOURCES and
+    Publishes a Debug single-file FolderLatch.exe (it carries the test seams FOLDERLATCH_TEST_SCAN_SOURCES, FOLDERLATCH_TEST_SETTINGS_DIR and
     FOLDERLATCH_TEST_UI_LOG, which the Release exe does not have), builds the driver and runs the chosen scenarios on the
     shared test environment (tools/testenv). Results are appended to the CSV.
 .EXAMPLE
