@@ -174,7 +174,8 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
 
 - PBKDF2-HMAC-SHA256, 600,000 iterations, 16-byte random salt, 32-byte hash (`UnlockCode`).
 - Wrong-code delay (`AttemptLimiter`): 3 free attempts, then 30 s, 60 s, 120 s, 240 s, 300 s (cap).
-  In memory only — restarting the app resets it. Acceptable for a deterrent.
+  In memory only — restarting the app resets it. Acceptable for a deterrent. Measured on the monotonic clock (2.0.1):
+  setting the Windows clock forward doesn't end it.
 - The code is separate from the Windows PIN on purpose; the UI tells the user not to reuse the PIN.
 
 ## Multiple folders, threads and events

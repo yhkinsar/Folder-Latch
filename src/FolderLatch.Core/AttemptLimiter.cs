@@ -2,7 +2,8 @@ namespace FolderLatch.Core;
 
 /// <summary>
 /// Wrong-code delay: 3 free attempts, then 30 s, 60 s, 120 s, 240 s, 300 s (cap).
-/// In memory only; restarting the app resets it.
+/// In memory only; restarting the app resets it. Measured on the monotonic clock (<see cref="TimeProvider.GetTimestamp"/>),
+/// so changing the Windows clock doesn't end it.
 /// </summary>
 public sealed class AttemptLimiter
 {
@@ -11,7 +12,8 @@ public sealed class AttemptLimiter
     public static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(300);
 
     private readonly TimeProvider _time;
-    private DateTimeOffset _blockedUntil = DateTimeOffset.MinValue;
+    private long _blockedAt;
+    private TimeSpan _delay = TimeSpan.Zero;
 
     public AttemptLimiter(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
@@ -23,7 +25,7 @@ public sealed class AttemptLimiter
     {
         get
         {
-            var remaining = _blockedUntil - _time.GetUtcNow();
+            var remaining = _delay - _time.GetElapsedTime(_blockedAt);
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
     }
@@ -35,7 +37,8 @@ public sealed class AttemptLimiter
     {
         Failures++;
         var delay = DelayAfter(Failures);
-        _blockedUntil = _time.GetUtcNow() + delay;
+        _blockedAt = _time.GetTimestamp();
+        _delay = delay;
         return delay;
     }
 
@@ -43,7 +46,7 @@ public sealed class AttemptLimiter
     public void Reset()
     {
         Failures = 0;
-        _blockedUntil = DateTimeOffset.MinValue;
+        _delay = TimeSpan.Zero;
     }
 
     /// <summary>Delay that applies after the given number of consecutive failures.</summary>
