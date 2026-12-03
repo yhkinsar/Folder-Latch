@@ -142,6 +142,29 @@ public sealed class FolderMigrationTests : IDisposable
     }
 
     [Fact]
+    public void AdoptionFailsAfterTheRename_EntryStaysPending_SoTheAppKeepsIt()
+    {
+        // Independent review M1: the app forgets a failed new folder only if its entry went back to NotAdopted (nothing
+        // moved). A failure after the rename (e.g. the junction can't be created) leaves the data in the store: the entry
+        // must stay Pending, in memory and on disk, so it is kept and finished at the next start.
+        var (settings, entry) = V1Settings();
+        Assert.Throws<IOException>(() => FolderMigration.Convert(settings, entry, _store, step =>
+        {
+            if (step == "A4")
+            {
+                throw new IOException("junction failed");
+            }
+        }));
+
+        Assert.Equal(FolderStatus.Pending, entry.Status);
+        var (again, saved) = Reload();
+        Assert.Equal(FolderStatus.Pending, saved.Status);
+        Assert.False(Path.Exists(Private));
+        Assert.Equal(FolderStatus.Adopted, FolderMigration.Convert(again, saved, _store));
+        Assert.Equal(LatchState.Unlocked, JunctionLatch.GetState(saved.ToAdoptedFolder()!));
+    }
+
+    [Fact]
     public void FileOpenInside_AdoptionFails_EntryBackToNotAdopted()
     {
         var (settings, entry) = V1Settings();

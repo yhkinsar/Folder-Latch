@@ -197,7 +197,12 @@ internal static class Program
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
                                                    or ArgumentException or System.ComponentModel.Win32Exception)
                     {
-                        settings.Folders.Remove(entry);
+                        if (entry.EffectiveStatus == FolderStatus.NotAdopted)
+                        {
+                            settings.Folders.Remove(entry); // nothing was moved
+                        }
+
+                        // Else it is already in the store (the link failed after the move): kept, finished at the next start.
                         errors.Add($"{entry.Name} ({path}): {ex.Message}");
                     }
                 }

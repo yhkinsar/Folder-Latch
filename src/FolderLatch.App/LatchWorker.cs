@@ -577,7 +577,13 @@ internal sealed class LatchWorker : IDisposable
             }
             catch (Exception ex) when (IsFileSystemError(ex))
             {
-                _settings.Folders.Remove(entry); // nothing was moved: forget it
+                if (entry.EffectiveStatus == FolderStatus.NotAdopted)
+                {
+                    _settings.Folders.Remove(entry); // nothing was moved: forget it
+                }
+
+                // Otherwise the folder is already in the store (e.g. the link failed after the move): keep the entry
+                // (Pending), so the folder stays tracked and the adoption finishes at the next start.
                 errors.Add($"{entry.Name} ({path}): {ex.Message}");
                 saveError ??= TrySave();
             }
