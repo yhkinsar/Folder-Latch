@@ -191,6 +191,12 @@ internal sealed class TrayContext : ApplicationContext
         }
     }, null);
 
+    /// <summary>
+    /// Called by <see cref="SingleInstance"/> from a thread-pool thread after <c>--lock</c> in another process: re-read
+    /// every folder, so the tray and window follow also where no watcher saw the change.
+    /// </summary>
+    public void RefreshFromAnyThread() => _ui.Post(_ => RefreshAll(), null);
+
     private void ShowMainWindow()
     {
         RefreshAll();

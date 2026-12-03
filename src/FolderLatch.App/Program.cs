@@ -58,6 +58,7 @@ internal static class Program
 
         using var context = new TrayContext(store, settings, showWindow: !trayOnly);
         instance.ShowRequested += (_, _) => context.ShowMainWindowFromAnyThread();
+        instance.RefreshRequested += (_, _) => context.RefreshFromAnyThread();
         Application.Run(context);
         return 0;
     }
@@ -94,7 +95,7 @@ internal static class Program
     /// <summary>
     /// <c>--lock</c> (runs before the single-instance check, so also while the tray app runs): locks every folder without
     /// writing settings; the store gates keep it off folders the running app is working on. Folders being converted stay
-    /// hidden and are skipped.
+    /// hidden and are skipped. Then it tells a running copy to re-read its folders (<see cref="SingleInstance.SignalRefresh"/>).
     /// </summary>
     private static int LockAndExit(SettingsStoreV3 store)
     {
@@ -107,6 +108,9 @@ internal static class Program
             }
 
             var results = LatchWorker.LockEntries(settings.Folders, AppScanner.Create(), CancellationToken.None);
+
+            // The running copy (if any) re-reads its folders now: its tray and window show the new state at once.
+            SingleInstance.SignalRefresh();
             var failed = results.Count(r => r.Error is not null);
             if (failed == 0)
             {
