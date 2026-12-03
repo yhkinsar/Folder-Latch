@@ -13,7 +13,10 @@ Not part of `FolderLatch.slnx`, `build.ps1` or CI.
 ./tools/functest/Run-FuncTest.ps1 -Run run1 -Scenarios tray -Visible   # real tray icon, menu, keyboard (takes over the screen)
 ```
 
-`$env:FUNCTEST_IDLE_MIN` / `$env:FUNCTEST_SOAK_MIN` shorten the idle (10) and soak (20) minutes of scenario 10.
+`$env:FUNCTEST_IDLE_MIN` / `$env:FUNCTEST_SOAK_MIN` change the idle (10) and soak (20) minutes of scenario 10.
+`$env:FUNCTEST_OUT_DIR` is where s10 and s15 write their CSV files (default `docs/benchmarks/2026-12-02`);
+`$env:FUNCTEST_VARIANT` labels s15's `review-windows-<variant>.csv`; `$env:FUNCTEST_V2EXE` (set by `Run-FuncTest.ps1`) is
+the exe `Reset-TestEnv.ps1` copies to `app-v2`; `$env:FUNCTEST_S15_ONLY=taskkill` runs only the close checks of s15.
 
 ## How it works
 
@@ -58,9 +61,10 @@ Not part of `FolderLatch.slnx`, `build.ps1` or CI.
 | s7 | Remove in Settings (release, open file, conflict), remove the last folder |
 | s8 | Privacy without the code in every state |
 | s9 | Delete / move attempts on a locked store and id folder |
-| s10 | Idle CPU / wake-ups / memory / writes, soak, settings not rewritten |
+| s10 | Idle CPU / wake-ups / memory / writes, soak (handles, GDI, USER first vs last samples; private bytes floor and peak of the last third vs the middle third, because of the GC saw-tooth), settings not rewritten; per-thread CPU and context switches per 30 s (`functest-idle-threads.csv`) and the broadcasts a hidden window on the test desktop gets (`functest-idle-broadcasts.csv`) |
 | s11 | Kill during lock, unlock and adopt; restart repairs |
 | s12 | A folder put back by hand (RECOVERY 2.3 A, TESTING J8): needs attention, Lock all sets it up again, Remove forgets it (record left, denies still on), partly put back refused, remove every folder |
 | s13 | Japanese names (`プライベート 写真`: kanji, kana, full-width, a 240-character path): adopt, `<id>.origin` and settings round-trip, Recent link + jump lists, Lock all / row / `--lock` / shortcut, repair, RECOVERY in Windows PowerShell 5.1, put back + Remove, migration from v1.0, Remove |
 | s14 | Recover folders, same account (TESTING R is the reinstall case): ids in the settings damaged / missing / not DPAPI data → needs attention without names, Recover asks for the code (a wrong one changes nothing), never requests elevation (recorded by the Debug seam `FOLDERLATCH_TEST_ELEVATION_LOG` instead of runas), an origin that names another path is left unmatched, every folder back in its state with the options unchanged; the hidden `--recover-ownership` helper refuses a foreign SID or file and, non-elevated, changes nothing |
+| s15 | Review after 2.0 (`docs/benchmarks/2026-12-03/review-after-2.0.md`): start-up (`--tray` until the UI thread pumps, no arguments until the window shows), open latency of the status window, code prompt and Settings, memory / GDI / USER after the trim (`review-windows-<variant>.csv`); `--lock` from a second process refreshes the hidden copy's tray; the wrong-code countdown counts and ends; `taskkill /pid` without `/f` (window hidden and open) never leaves the app without its windows; a `WM_CLOSE` to each hidden app window locks all and ends the app |
 | tray | Visible desktop: real tray icon tooltip and menu, real keyboard shortcut, Exit |

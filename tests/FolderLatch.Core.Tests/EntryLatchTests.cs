@@ -47,6 +47,38 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void LockEntries_hides_v2_folders_before_the_slow_old_lock()
+    {
+        // Independent review M3: the old lock walks the whole tree (minutes for a big folder); at sign-out the v2 folders
+        // must already be hidden by then. The scan runs after the v2 folders are hidden: the old folder must still be
+        // unlocked at that moment, and locked at the end.
+        using var other = new TempFolder();
+        other.WriteFile("x.txt", "x");
+        var old = new FolderEntry(other.Private); // v1 entry, NotAdopted, unlocked
+        var entry = AdoptedEntry();
+        LatchState? oldStateDuringScan = null;
+        var scanner = new CallbackScanner(() => oldStateDuringScan = Latch.GetState(old.Path));
+
+        var results = EntryLatch.LockEntries([old, entry], scanner);
+
+        Assert.Equal(LatchState.Unlocked, oldStateDuringScan);
+        Assert.All(results, r => Assert.True(r.Succeeded, r.Error));
+        Assert.Equal([old.Path, entry.Path], results.Select(r => r.Path));
+        Assert.Equal(LatchState.Locked, Latch.GetState(old.Path));
+        Assert.Equal(LatchState.Locked, JunctionLatch.GetState(_v2.Folder));
+        Latch.Unlock(old.Path);
+    }
+
+    private sealed class CallbackScanner(Action onScan) : IShortcutScanner
+    {
+        public IReadOnlyList<ShortcutTarget> FindTargets(IReadOnlyList<string> realFolderRoots, CancellationToken cancellationToken = default)
+        {
+            onScan();
+            return [];
+        }
+    }
+
+    [Fact]
     public void LockEntries_skips_a_migrating_entry()
     {
         var entry = AdoptedEntry();
@@ -84,6 +116,23 @@ public sealed class EntryLatchTests : IDisposable
         Assert.False(File.GetAttributes(entry.Path).HasFlag(FileAttributes.ReparsePoint));
         Assert.Equal("a", File.ReadAllText(Path.Combine(entry.Path, "a.txt")));
         Assert.False(Directory.Exists(_v2.Folder.Store));
+    }
+
+    [Fact]
+    public void Release_fails_when_the_state_cant_be_read_instead_of_treating_the_folder_as_missing()
+    {
+        // Independent review L1: a read error counted as Missing, and Remove then forgot a locked, hidden folder.
+        var entry = AdoptedEntry();
+        EntryLatch.LockEntries([entry], _v2.Scanner);
+        using (new FileStream(_v2.Folder.RecordPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.ThrowsAny<IOException>(() => EntryLatch.Release(entry));
+        }
+
+        _v2.AssertLocked(_v2.Folder);
+        EntryLatch.Release(entry);
+        Assert.False(File.GetAttributes(entry.Path).HasFlag(FileAttributes.ReparsePoint));
+        Assert.Equal("a", File.ReadAllText(Path.Combine(entry.Path, "a.txt")));
     }
 
     [Fact]
@@ -132,6 +181,31 @@ public sealed class EntryLatchTests : IDisposable
     }
 
     [Fact]
+    public void Unlock_asks_whether_it_is_still_wanted_after_it_got_the_gate()
+    {
+        // Independent review M5: an unlock that waited for the gate while a sign-out lock held it must not undo that lock.
+        var entry = AdoptedEntry();
+        EntryLatch.LockEntries([entry], _v2.Scanner);
+        var wanted = true;
+        bool? unlocked = null;
+        Thread unlocker;
+        using (StoreGate.TryEnter([entry.Path], TimeSpan.Zero)) // the sign-out lock holds the gate...
+        {
+            unlocker = new Thread(() => unlocked = EntryLatch.Unlock(entry, () => wanted));
+            unlocker.Start();
+            Thread.Sleep(100);
+            wanted = false; // ...and has run (LockNow counts it) before the unlock gets the gate
+        }
+
+        unlocker.Join();
+        Assert.False(unlocked);
+        _v2.AssertLocked(_v2.Folder);
+
+        Assert.True(EntryLatch.Unlock(entry, () => true));
+        V2Folder.AssertUnlocked(_v2.Folder);
+    }
+
+    [Fact]
     public void StoreGate_excludes_another_thread_for_folders_with_the_same_parent()
     {
         var a = Path.Combine(_v2.Root, "A");
@@ -155,6 +229,29 @@ public sealed class EntryLatchTests : IDisposable
 
         Assert.Null(other);
         Assert.NotNull(proceeded);
+    }
+
+    [Fact]
+    public void StoreGate_EnterOrProceed_waits_at_most_the_timeout_in_total()
+    {
+        // Independent review L4: it waited the full timeout for EACH busy store (5 s × up to 10 at sign-out).
+        var a = Path.Combine(_v2.Root, "one", "A");
+        var b = Path.Combine(_v2.Root, "two", "B");
+        Assert.NotEqual(StoreGate.NameFor(a), StoreGate.NameFor(b));
+        using var held = StoreGate.TryEnter([a, b], TimeSpan.Zero);
+        Assert.NotNull(held);
+
+        long elapsed = 0;
+        var thread = new Thread(() =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            StoreGate.EnterOrProceed([a, b], TimeSpan.FromMilliseconds(400)).Dispose();
+            elapsed = watch.ElapsedMilliseconds;
+        });
+        thread.Start();
+        thread.Join();
+
+        Assert.InRange(elapsed, 350, 700); // not 800 (400 per store)
     }
 
     [Fact]

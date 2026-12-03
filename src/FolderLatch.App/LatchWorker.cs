@@ -43,6 +43,11 @@ internal sealed class LatchWorker : IDisposable
     private long _lastProgressPost;
     private bool _stopping;
 
+    // Counts LockNow calls (sign-out, shutdown, exit). An unlock taken from the queue before one of them is dropped
+    // (lock wins), also when it was already waiting for its store gate.
+    private long _lockEpoch;
+    private long _dequeuedEpoch; // worker thread: _lockEpoch when the current job was taken
+
     /// <param name="settings">Loaded settings; owned by the worker from now on (the caller keeps no reference).</param>
     public LatchWorker(SettingsStoreV3 store, LatchSettings settings, IShortcutScanner scanner, SynchronizationContext ui)
     {
@@ -133,6 +138,7 @@ internal sealed class LatchWorker : IDisposable
         LatchSettings snapshot;
         lock (_sync)
         {
+            _lockEpoch++;
             dropped = _queue.CancelUnlocks().ToList();
             snapshot = _viewSettings;
         }
@@ -220,6 +226,8 @@ internal sealed class LatchWorker : IDisposable
                 {
                     return;
                 }
+
+                _dequeuedEpoch = _lockEpoch;
             }
 
             var job = next;
@@ -463,7 +471,13 @@ internal sealed class LatchWorker : IDisposable
         var wasVisible = Path.Exists(path);
         try
         {
-            EntryLatch.Unlock(entry);
+            if (!EntryLatch.Unlock(entry, StillWanted))
+            {
+                Publish([path]);
+                Reply(job, UnlockOutcome.Superseded, null);
+                return;
+            }
+
             ShellNotify.AfterUnlock(path, wasVisible);
             _repairTried.Remove(path);
             Publish([path]);
@@ -473,6 +487,15 @@ internal sealed class LatchWorker : IDisposable
         {
             Publish([path]);
             Reply(job, UnlockOutcome.Failed, ex.Message);
+        }
+    }
+
+    /// <summary>False once a sign-out/exit lock (<see cref="LockNow"/>) ran after the current unlock was taken from the queue, or on exit.</summary>
+    private bool StillWanted()
+    {
+        lock (_sync)
+        {
+            return !_stopping && _lockEpoch == _dequeuedEpoch;
         }
     }
 
@@ -487,6 +510,11 @@ internal sealed class LatchWorker : IDisposable
             }
 
             using var gate = StoreGate.TryEnter([entry.Path], EntryLatch.UnlockWait) ?? throw new IOException(EntryLatch.BusyMessage);
+            if (!StillWanted())
+            {
+                return (UnlockOutcome.Superseded, null);
+            }
+
             Latch.Unlock(entry.Path);
             ShellNotify.ParentChanged(entry.Path);
             return (UnlockOutcome.Unlocked, null);
@@ -577,7 +605,13 @@ internal sealed class LatchWorker : IDisposable
             }
             catch (Exception ex) when (IsFileSystemError(ex))
             {
-                _settings.Folders.Remove(entry); // nothing was moved: forget it
+                if (entry.EffectiveStatus == FolderStatus.NotAdopted)
+                {
+                    _settings.Folders.Remove(entry); // nothing was moved: forget it
+                }
+
+                // Otherwise the folder is already in the store (e.g. the link failed after the move): keep the entry
+                // (Pending), so the folder stays tracked and the adoption finishes at the next start.
                 errors.Add($"{entry.Name} ({path}): {ex.Message}");
                 saveError ??= TrySave();
             }
@@ -713,6 +747,13 @@ internal sealed class LatchWorker : IDisposable
         {
             _updating.Remove(path);
             waiting = _queue.TakeDeferredUnlock(path);
+            if (waiting is not null && error is null)
+            {
+                // Back into the queue at once, not after the save below: a lock (or LockNow) in between must drop it
+                // (lock wins). It runs after this job, on this thread, so the entry reads Adopted by then.
+                _queue.Enqueue(waiting);
+                waiting = null;
+            }
         }
 
         var entry = Find(path);
@@ -737,15 +778,8 @@ internal sealed class LatchWorker : IDisposable
         Publish([path]);
         if (waiting is not null)
         {
-            if (error is null)
-            {
-                Enqueue(waiting);
-            }
-            else
-            {
-                Reply(waiting, UnlockOutcome.Failed,
-                    "This folder could not be updated yet, so it stays locked. Close programs using it and try again.");
-            }
+            Reply(waiting, UnlockOutcome.Failed,
+                "This folder could not be updated yet, so it stays locked. Close programs using it and try again.");
         }
     }
 

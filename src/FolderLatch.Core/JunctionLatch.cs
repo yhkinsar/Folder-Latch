@@ -97,12 +97,39 @@ public static class JunctionLatch
             return "This folder contains FolderLatch storage. Remove the folders inside it first.";
         }
 
+        if (!CanChangePermissions(full))
+        {
+            return CantChangePermissionsMessage;
+        }
+
         if (!allowOldLock && DenyAce.HasOldStyle(FileIds.GetSecurity(full)))
         {
             return "This folder is latched by an earlier FolderLatch version.";
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Shown when the user can't change the folder's permissions (no WRITE_DAC: it belongs to another account, e.g. it was
+    /// created by an administrator on a drive that gives users "Modify"). Every lock would fail to hide it.
+    /// </summary>
+    public const string CantChangePermissionsMessage =
+        "This folder belongs to another account (for example Administrators), so FolderLatch can't change its permissions. " +
+        "Choose a folder you created yourself.";
+
+    /// <summary>False if the folder can't be opened for WRITE_DAC (access denied); true otherwise (other errors decide later).</summary>
+    private static bool CanChangePermissions(string path)
+    {
+        try
+        {
+            using var handle = FileIds.OpenForMetadata(path, writeDac: true);
+            return true;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == FileIds.AccessDenied)
+        {
+            return false;
+        }
     }
 
     /// <summary>True if the folder carries a v0.1–v1.0 lock (explicit inheritable Deny Everyone). An unreadable ACL counts as locked.</summary>
@@ -472,7 +499,7 @@ public static class JunctionLatch
         return new DirectoryInfo(folder.Parent).EnumerateDirectories("*", options)
             .Where(d => d.Attributes.HasFlag(FileAttributes.ReparsePoint)
                         && !Junction.SamePath(d.FullName, folder.Path)
-                        && Junction.PointsTo(d.FullName, folder.IdFolder))
+                        && SafePointsTo(d.FullName, folder.IdFolder))
             .Select(d => d.FullName)
             .ToList();
     }
@@ -742,9 +769,34 @@ public static class JunctionLatch
         {
             report.Missing++; // deleted since it was recorded
         }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == FileIds.AccessDenied && AlreadyAsWanted(hint, root, target, add))
+        {
+            // Its permissions can't be changed (no WRITE_DAC, e.g. owned by Administrators), but it already is as wanted:
+            // an unlock must not fail on a target that never got its deny.
+            report.Unchanged++;
+        }
         catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
         {
             report.Errors++;
+        }
+    }
+
+    /// <summary>
+    /// For a target that can't be opened for WRITE_DAC: opens it read-only by file ID and checks whether its v2 deny is
+    /// already present (<paramref name="add"/>) or absent (remove). False if that can't be read or the ID now names
+    /// something outside the id folder.
+    /// </summary>
+    private static bool AlreadyAsWanted(Microsoft.Win32.SafeHandles.SafeFileHandle hint, string root, RecordedTarget target, bool add)
+    {
+        try
+        {
+            using var handle = FileIds.OpenById(hint, target.FileId, writeDac: false);
+            return IsInside(FileIds.GetFinalPath(handle), root)
+                   && DenyAce.Has(FileIds.GetSecurity(handle), DenyAce.MaskFor(FileIds.IsDirectory(handle))) == add;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
@@ -816,7 +868,17 @@ public static class JunctionLatch
         }
 
         step?.Invoke("U3");
-        TryDelete(folder.RecordPath);
+        try
+        {
+            File.Delete(folder.RecordPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not "Unlocked" with the record left: the folder would read NeedsRepair and be locked again at once.
+            throw new IOException("FolderLatch could not finish unlocking this folder (another program is using its files). " +
+                                  "Try unlocking again.", ex);
+        }
+
         step?.Invoke("U4");
         DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: false);
         step?.Invoke("U5");
@@ -858,7 +920,13 @@ public static class JunctionLatch
         FileAttributes attributes;
         try
         {
-            attributes = File.GetAttributes(folder.Path); // the junction itself, not its target
+            // The junction itself, not its target. Locked folders have nothing here: no first-chance exception for that.
+            if (FileIds.GetAttributesOrNull(folder.Path) is not { } found)
+            {
+                return AtOldPath.Nothing;
+            }
+
+            attributes = found;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -867,10 +935,26 @@ public static class JunctionLatch
 
         if (attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            return Junction.PointsTo(folder.Path, folder.IdFolder) ? AtOldPath.OurJunction : AtOldPath.Other;
+            return SafePointsTo(folder.Path, folder.IdFolder) ? AtOldPath.OurJunction : AtOldPath.Other;
         }
 
         return attributes.HasFlag(FileAttributes.Directory) ? AtOldPath.RealFolder : AtOldPath.Other;
+    }
+
+    /// <summary>
+    /// <see cref="Junction.PointsTo"/>, but a link whose target can't be read (e.g. its permissions deny READ_CONTROL) is not
+    /// ours: false instead of an exception that made the whole state read fail (independent review L6).
+    /// </summary>
+    private static bool SafePointsTo(string link, string target)
+    {
+        try
+        {
+            return Junction.PointsTo(link, target);
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Creates the store if needed and makes sure it is Hidden + System and unlistable. True if it was created.</summary>

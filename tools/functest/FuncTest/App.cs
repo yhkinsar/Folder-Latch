@@ -60,6 +60,7 @@ internal static class App
         }
 
         Proc = Start(args);
+        MainThreadId = LastThreadId;
         Win.Pid = (uint)Proc.Id;
         return Proc;
     }
@@ -74,9 +75,25 @@ internal static class App
 
         Environment.SetEnvironmentVariable("FOLDERLATCH_TEST_SCAN_SOURCES", ScanSources);
         Environment.SetEnvironmentVariable("FOLDERLATCH_TEST_UI_LOG", UiLog);
+        var p = StartOnDesk(Exe, args, ExeDir, out var tid);
+        LastThreadId = tid;
+        Mine.Add(p.Id);
+        Log.Info($"started FolderLatch {args} pid {p.Id}");
+        return p;
+    }
+
+    /// <summary>Primary (UI) thread of the test copy <see cref="Launch"/> started.</summary>
+    public static uint MainThreadId;
+
+    /// <summary>Primary (UI) thread of the process <see cref="Start"/> started last.</summary>
+    public static uint LastThreadId;
+
+    /// <summary>Starts any program on the test desktop (e.g. taskkill, so it sees the app's windows there).</summary>
+    public static Process StartOnDesk(string exe, string args, string? dir, out uint threadId)
+    {
         var si = new Win.STARTUPINFO { cb = System.Runtime.InteropServices.Marshal.SizeOf<Win.STARTUPINFO>(), lpDesktop = Visible ? null : Program.DesktopName };
-        var cmd = new StringBuilder($"\"{Exe}\" {args}");
-        if (!Win.CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, ExeDir, ref si, out var pi))
+        var cmd = new StringBuilder($"\"{exe}\" {args}");
+        if (!Win.CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0x08000000 /*CREATE_NO_WINDOW*/, IntPtr.Zero, dir, ref si, out var pi))
         {
             Win.ThrowLast();
         }
@@ -85,9 +102,35 @@ internal static class App
         var p = Process.GetProcessById(pi.dwProcessId);
         _ = p.Handle; // keep a handle so exit code and times stay readable
         Win.CloseHandle(pi.hProcess);
-        Mine.Add(p.Id);
-        Log.Info($"started FolderLatch {args} pid {p.Id}");
+        threadId = (uint)pi.dwThreadId;
         return p;
+    }
+
+    /// <summary>Runs a program on the test desktop and waits for it; returns its exit code (-1 on timeout).</summary>
+    public static int RunOnDesk(string exe, string args, int timeoutMs = 30_000)
+    {
+        var si = new Win.STARTUPINFO { cb = System.Runtime.InteropServices.Marshal.SizeOf<Win.STARTUPINFO>(), lpDesktop = Visible ? null : Program.DesktopName };
+        var cmd = new StringBuilder($"\"{exe}\" {args}");
+        if (!Win.CreateProcess(null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0x08000000 /*CREATE_NO_WINDOW*/, IntPtr.Zero, null, ref si, out var pi))
+        {
+            Win.ThrowLast();
+        }
+
+        try
+        {
+            if (Win.WaitForSingleObject(pi.hProcess, (uint)timeoutMs) != 0)
+            {
+                return -1;
+            }
+
+            Win.GetExitCodeProcess(pi.hProcess, out var code);
+            return (int)code;
+        }
+        finally
+        {
+            Win.CloseHandle(pi.hThread);
+            Win.CloseHandle(pi.hProcess);
+        }
     }
 
     /// <summary>Ends the test copy (only the process this tool started).</summary>

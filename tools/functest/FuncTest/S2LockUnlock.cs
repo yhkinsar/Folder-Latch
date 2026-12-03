@@ -129,6 +129,8 @@ internal static partial class Scenarios
         Check(sc, "auto-lock balloon", "'A folder was locked automatically.' (no name)", log.Contains("A folder was locked automatically."), Env.Tail(log, 300));
 
         // Session lock (WM_WTSSESSION_CHANGE to the SystemEvents window; the real session is not touched)
+        // The last auto-lock closes the list a moment after the disk shows Locked: wait for that before unlocking again.
+        WaitFor(() => App.Rows(main).Count == 0, 3000);
         EnsureUnlocked(main, "Private-Big");
         var bw = Win.TopWindows(false).FirstOrDefault(x => Win.ClassOf(x).StartsWith(".NET-BroadcastEventWindow", StringComparison.Ordinal));
         Check(sc, "SystemEvents window found", "found", bw != IntPtr.Zero, Win.ClassOf(bw));

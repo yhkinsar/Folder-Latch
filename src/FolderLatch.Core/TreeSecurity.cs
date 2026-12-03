@@ -32,7 +32,7 @@ internal static class TreeSecurity
     /// <param name="folder">The folder (never a reparse point: the caller checks).</param>
     /// <param name="onProgress">Called with the number of objects done so far (no names). On the calling thread.</param>
     /// <param name="cancellationToken">Stops the walk between objects (process exit); the state is safe and resumable.</param>
-    /// <returns>Objects visited, and objects whose security could not be set.</returns>
+    /// <returns>Objects visited, and objects whose security could not be set and that still carry the old deny.</returns>
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     /// <exception cref="Win32Exception">The folder's own DACL could not be read or written.</exception>
     public static (long Objects, long Errors) ResetRemovingOldLock(string folder, Action<long>? onProgress, CancellationToken cancellationToken)
@@ -55,10 +55,10 @@ internal static class TreeSecurity
                    | (raw.ControlFlags.HasFlag(ControlFlags.DiscretionaryAclProtected) ? ProtectedDacl : UnprotectedDacl);
 
         long objects = 0, errors = 0;
-        ProgressCallback callback = (_, status, invokeSetting, _, _) =>
+        ProgressCallback callback = (objectName, status, invokeSetting, _, _) =>
         {
             objects++;
-            if (status != 0)
+            if (status != 0 && StillDenied(objectName))
             {
                 errors++;
             }
@@ -86,6 +86,36 @@ internal static class TreeSecurity
 
         return (objects, errors);
     }
+
+    /// <summary>
+    /// For an object the walk could not update (e.g. no WRITE_DAC: owned by Administrators): true if it still carries the
+    /// old deny, explicit or an inherited copy, or its permissions can't be read. Such an item never got the 1.0 deny in
+    /// the first place when its permissions could not be changed then either; only one that still has it counts as an error
+    /// (independent review H2: one such item kept a converted folder "Updating" for ever and it could never be unlocked).
+    /// </summary>
+    private static bool StillDenied(IntPtr objectName)
+    {
+        var path = objectName == IntPtr.Zero ? null : Marshal.PtrToStringUni(objectName);
+        if (string.IsNullOrEmpty(path))
+        {
+            return true;
+        }
+
+        try
+        {
+            var acl = new RawSecurityDescriptor(FileIds.GetSecurity(path), 0).DiscretionaryAcl;
+            return acl is not null && acl.OfType<GenericAce>().Any(ace => IsOldStyle(ace) || IsInheritedOldCopy(ace));
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>An inherited Deny Everyone with ReadData or Execute: a copy of the old deny that a walk would have removed.</summary>
+    private static bool IsInheritedOldCopy(GenericAce ace) =>
+        ace is CommonAce { AceQualifier: AceQualifier.AccessDenied } common && common.IsInherited
+        && common.SecurityIdentifier.Equals(Latch.Everyone) && (common.AccessMask & DenyAce.FileMask) != 0;
 
     /// <summary>Explicit, inheritable Deny Everyone with ReadData or Execute (v0.1–v1.0). Same rule as <see cref="DenyAce.HasOldStyle"/>.</summary>
     private static bool IsOldStyle(GenericAce ace) =>

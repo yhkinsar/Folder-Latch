@@ -1,0 +1,115 @@
+seconds,threadId,thread,cpuMs,contextSwitches
+30,55348,.NET Finalizer,0,3
+30,41136,(unnamed),0,2
+30,49136,(unnamed),0,2
+30,47560,(unnamed),0,1
+60,16612,(unnamed),0,2
+60,41136,(unnamed),0,1
+120,16612,(unnamed),0,2
+150,24912,(unnamed),0,1
+150,59356,(unnamed),0,1
+180,16612,(unnamed),0,2
+240,16612,(unnamed),0,2
+300,16612,(unnamed),0,1
+300,42412,(unnamed),0,22
+300,55712,(unnamed),0,19
+300,12956,(unnamed),0,9
+360,24124,UI thread,0,6
+360,35428,(unnamed),0,7
+360,42412,(unnamed),0,8
+360,55712,(unnamed),0,3
+390,24124,UI thread,0,1
+390,39888,.NET EventPipe,0,1
+390,51316,.NET Debugger,0,1
+390,55348,.NET Finalizer,0,1
+390,56984,(unnamed),0,1
+390,44872,.NET TP Wait,0,1
+390,53988,.NET System Events,0,1
+390,27604,(unnamed),0,1
+390,58824,FolderLatch worker,0,1
+390,9496,.NET ThreadPool IO,0,1
+390,49020,.NET ThreadPool IO,0,1
+390,35428,(unnamed),0,1
+390,21028,(unnamed),0,1
+390,54896,(unnamed),0,1
+390,50064,.NET TP Gate,0,1
+390,42412,(unnamed),0,1
+390,55712,(unnamed),0,3
+390,12956,(unnamed),0,1
+480,24124,UI thread,0,10
+480,56984,(unnamed),0,8
+480,53988,.NET System Events,0,5
+480,35428,(unnamed),0,21
+570,24124,UI thread,0,40
+570,56984,(unnamed),0,28
+570,53988,.NET System Events,0,22
+570,35428,(unnamed),0,91
+600,45376,(unnamed),0,1
+600,20300,(unnamed),0,1
+600,63320,(unnamed),0,3
+721,24124,UI thread,0,1
+721,39888,.NET EventPipe,0,1
+721,51316,.NET Debugger,0,1
+721,55348,.NET Finalizer,0,1
+721,56984,(unnamed),0,1
+721,44872,.NET TP Wait,0,1
+721,53988,.NET System Events,0,1
+721,27604,(unnamed),0,1
+721,58824,FolderLatch worker,0,1
+721,9496,.NET ThreadPool IO,0,1
+721,49020,.NET ThreadPool IO,0,1
+721,35428,(unnamed),0,1
+721,21028,(unnamed),0,1
+721,54896,(unnamed),0,1
+721,50064,.NET TP Gate,0,1
+781,1444,(unnamed),0,13
+901,1444,(unnamed),0,1
+1051,24124,UI thread,0,1
+1051,39888,.NET EventPipe,0,1
+1051,51316,.NET Debugger,0,1
+1051,55348,.NET Finalizer,0,1
+1051,56984,(unnamed),0,1
+1051,44872,.NET TP Wait,0,1
+1051,53988,.NET System Events,0,1
+1051,27604,(unnamed),0,1
+1051,58824,FolderLatch worker,0,1
+1051,9496,.NET ThreadPool IO,0,1
+1051,49020,.NET ThreadPool IO,0,1
+1051,35428,(unnamed),0,1
+1051,21028,(unnamed),0,1
+1051,54896,(unnamed),0,1
+1051,50064,.NET TP Gate,0,1
+1201,48228,(unnamed),0,3
+1381,24124,UI thread,0,1
+1381,39888,.NET EventPipe,0,1
+1381,51316,.NET Debugger,0,1
+1381,55348,.NET Finalizer,0,1
+1381,56984,(unnamed),0,1
+1381,44872,.NET TP Wait,0,1
+1381,53988,.NET System Events,0,1
+1381,27604,(unnamed),0,1
+1381,58824,FolderLatch worker,0,1
+1381,9496,.NET ThreadPool IO,0,1
+1381,49020,.NET ThreadPool IO,0,1
+1381,35428,(unnamed),0,1
+1381,21028,(unnamed),0,1
+1381,54896,(unnamed),0,1
+1381,50064,.NET TP Gate,0,1
+1501,26636,(unnamed),0,1
+1711,24124,UI thread,0,1
+1711,39888,.NET EventPipe,0,1
+1711,51316,.NET Debugger,0,1
+1711,55348,.NET Finalizer,0,1
+1711,56984,(unnamed),0,1
+1711,44872,.NET TP Wait,0,1
+1711,53988,.NET System Events,0,1
+1711,27604,(unnamed),0,1
+1711,58824,FolderLatch worker,0,1
+1711,9496,.NET ThreadPool IO,0,1
+1711,49020,.NET ThreadPool IO,0,1
+1711,35428,(unnamed),0,1
+1711,21028,(unnamed),0,1
+1711,54896,(unnamed),0,1
+1711,50064,.NET TP Gate,0,1
+1771,56604,(unnamed),0,2
+1802,56604,(unnamed),0,2

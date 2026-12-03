@@ -55,29 +55,39 @@ internal static partial class ScannerNative
     /// <summary>
     /// File-system path of a serialized absolute IDList (shell string conversion only: nothing is opened or resolved).
     /// </summary>
-    public static string? PathFromIdList(ReadOnlySpan<byte> idList)
+    public static unsafe string? PathFromIdList(ReadOnlySpan<byte> idList)
     {
-        // Copy with two extra zero bytes so a malformed list is always terminated inside our buffer.
-        var bytes = new byte[idList.Length + 2];
-        idList.CopyTo(bytes);
-        var copy = Marshal.AllocHGlobal(bytes.Length);
+        // Copy with two extra zero bytes so a malformed list is always terminated inside our buffer. Both buffers come
+        // from the shared pools (this runs for every link: no 64 KB char array and two copies of the list each time).
+        var bytes = System.Buffers.ArrayPool<byte>.Shared.Rent(idList.Length + 2);
+        var buffer = System.Buffers.ArrayPool<char>.Shared.Rent(PathBufferLength);
         try
         {
-            Marshal.Copy(bytes, 0, copy, bytes.Length);
-            var buffer = new char[32768];
-            if (!SHGetPathFromIDListEx(copy, buffer, (uint)buffer.Length, 0))
+            idList.CopyTo(bytes);
+            bytes[idList.Length] = 0;
+            bytes[idList.Length + 1] = 0;
+            bool ok;
+            fixed (byte* pidl = bytes)
+            {
+                ok = SHGetPathFromIDListEx((IntPtr)pidl, buffer, PathBufferLength, 0);
+            }
+
+            if (!ok)
             {
                 return null;
             }
 
-            var end = Array.IndexOf(buffer, '\0');
+            var end = Array.IndexOf(buffer, '\0', 0, PathBufferLength);
             return end <= 0 ? null : new string(buffer, 0, end);
         }
         finally
         {
-            Marshal.FreeHGlobal(copy);
+            System.Buffers.ArrayPool<byte>.Shared.Return(bytes);
+            System.Buffers.ArrayPool<char>.Shared.Return(buffer);
         }
     }
+
+    private const int PathBufferLength = 32768;
 
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]

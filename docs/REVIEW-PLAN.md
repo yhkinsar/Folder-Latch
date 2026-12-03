@@ -1,5 +1,9 @@
 # Review plan: optimisation and bug review after 1.0.0
 
+**Status 2026-12-03 (2.0.1): everything below is done or decided.** The last open items (A, B leftover, C, D, G, I) were
+finished as bug fixes for 2.0.1 on branch `claude/review-after-2.0`, verified by automated checks only (owner's decision).
+Results, numbers and the one findings table: [`benchmarks/2026-12-03/review-after-2.0.md`](benchmarks/2026-12-03/review-after-2.0.md).
+
 Status on 2026-12-03: the work continues on branch `claude/lock-design` (local, not pushed, no PR), which carries
 FolderLatch **2.0** (lock v2; see `NEXT-STEPS.md`). Items below that only made sense for the 1.0 per-file lock are marked
 superseded or done. Measurements: [`BENCHMARKS.md`](BENCHMARKS.md) and [`benchmarks/`](benchmarks/). Tools:
@@ -37,7 +41,16 @@ Report every area in one table: **trigger, frequency, measured cost, fix**.
 
 ## Remaining work
 
-### A. Finish the measurements already started
+### A. Finish the measurements already started — done in 2.0.1
+
+Done: idle 30 min and soak 45 min on the final build, the uncompressed Release exe's start-up and idle (without folders),
+and `taskkill` without `/f` (it reaches only the input-method windows; a `WM_CLOSE` to the hidden windows now locks all
+and exits, `0fc1683`; TESTING B29 updated). ToolTip sharing skipped. Idle: no creep. Soak: handles / GDI / USER flat,
+private bytes a GC saw-tooth peaking at 40–41 MB (the soak check now compares floors and peaks, not first vs last
+samples). Start-up numbers taken while the owner was gaming are flagged there. See
+`benchmarks/2026-12-03/review-after-2.0.md` A.
+
+Original items:
 
 - Review build: idle 30 min (does the private-bytes creep of ~1.5 MB / 10 min level off?) and soak 45 min.
 - Uncompressed exe: idle 10 min; start-up time compressed vs uncompressed (harness `startup`, 3 runs each).
@@ -52,10 +65,18 @@ Done: the 5 s refresh is gone. Parent folder watchers, a one-shot auto-lock time
 `DESIGN.md` ("Multiple folders, threads and events") and `LOCK-V2-DESIGN.md` §9. Idle: 0 ms CPU in 10 min with everything
 locked (functional test s10).
 
-Still open: `--lock` from a second process locks the folders but does not refresh the running copy's tray icon and window
-until the next event or when its window or menu opens.
+Leftover, done in 2.0.1 (`b8557d8`): the watchers did see `--lock` on fixed drives (after their 250 ms debounce); parents
+without a watcher (removable drives, a failed watcher) did not. `--lock` now signals the running copy through a second
+named event, and it re-reads every folder at once (functional test s15).
 
-### C. Audit everything else that runs without the user acting (owner)
+### C. Audit everything else that runs without the user acting (owner) — done in 2.0.1
+
+Done: every timer, repeated call, background thread and repeated read is in the findings table of
+`benchmarks/2026-12-03/review-after-2.0.md`. Fixed: the code prompt's countdown runs only during a wrong-code delay
+(`6f311e6`); the status window skips layout when nothing changed (`8eb2a78`). Idle 30 min all locked: 0 ms CPU,
+0.19 context switches/s, nothing written (gate run: 31 ms, 0.30/s, all of it during Windows device-change broadcasts). The earlier ~30–45 ms bursts were not reproduced; explained there.
+
+Original items:
 
 > "also add to review any other similar action costing CPU."
 
@@ -72,7 +93,14 @@ how often, cost (CPU, context switches, wake-ups per minute idle), fix.
 - **Repeated disk/registry reads:** `StartupRegistration.IsEnabled` (on every Settings open), settings reads,
   `GetState` ACL reads.
 
-### D. Same principle for memory, disk, start-up and UI (owner)
+### D. Same principle for memory, disk, start-up and UI (owner) — done in 2.0.1
+
+Done: (a) hidden-and-reused vs (b) dispose-on-close measured for the status window; (a) kept (b saves 13 USER / 3 GDI
+objects, no private memory, and re-opens no faster: 11–21 ms vs 6–21 ms). Prompts and Settings were already create-on-open. Trim timer
+kept. Start-up measured (tray ready ~190–200 ms, window ~225–235 ms); nothing cheap left to trim. UI re-layout only on
+change (`8eb2a78`). Numbers and decisions: `benchmarks/2026-12-03/review-after-2.0.md` D and the DESIGN decisions log.
+
+Original items:
 
 - **Memory:** hold nothing that isn't needed in the tray. Check whether the status window, folder rows, Settings and
   the prompts can be created on demand and disposed when closed, instead of kept hidden. **Measure before deciding
@@ -104,7 +132,11 @@ scenario `s6big` (552k items). Never test on `G:\1`. See `LOCK-V2-DESIGN.md` §9
 Done 2026-12-03. Measured (`benchmarks/2026-12-02/packaging.md`); the owner chose uncompressed without ReadyToRun
 (`EnableCompressionInSingleFile` false, `PublishReadyToRun` false in `FolderLatch.App.csproj`).
 
-### G. Keep on purpose (record in the DESIGN decisions log)
+### G. Keep on purpose (record in the DESIGN decisions log) — done
+
+Recorded in the DESIGN decisions log (2026-12-03): PBKDF2 600,000 iterations (54–58 ms per attempt measured) and
+"minimizing hides the folder list" (8b12439, privacy, no code change).
+
 
 - **PBKDF2 at 600,000 iterations** (~0.3–0.5 s CPU per attempt) is intentional to slow code guessing. Don't optimise it
   away.
@@ -116,7 +148,12 @@ Done 2026-12-03. Measured (`benchmarks/2026-12-02/packaging.md`); the owner chos
 - Rebuilding Settings with far fewer native controls so per-monitor DPI could come back (DESIGN DPI row): only if the
   owner asks.
 
-### I. Finish
+### I. Finish — done for 2.0.1
+
+DESIGN decisions-log rows with numbers, TESTING B22/B29, CHANGELOG `[Unreleased]` (2.0.1), version 2.0.1, `./build.ps1`
+green (403 tests), full functional suite as the release gate (run `2.0.1-gate`: 213 PASS, 1 FAIL, 3 SKIP; the FAIL is the
+idle wake-ups check, caused by Windows device-change broadcasts; no manual test by the owner's decision). See the review file.
+
 
 - DESIGN decisions-log rows with the numbers; AGENTS.md principle; CHANGELOG `[Unreleased]`; TESTING items.
 - `./build.ps1` green.

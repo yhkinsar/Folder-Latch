@@ -1,0 +1,35 @@
+seconds,threadId,thread,cpuMs,contextSwitches
+30,51820,.NET Finalizer,0,2
+30,59680,(unnamed),0,2
+30,32984,(unnamed),0,2
+30,53068,(unnamed),0,1
+60,31916,UI thread,0,15
+60,6984,(unnamed),0,10
+60,16780,.NET System Events,0,8
+60,10224,(unnamed),0,3
+60,59680,(unnamed),0,1
+60,60576,(unnamed),0,33
+120,10224,(unnamed),0,2
+150,53616,(unnamed),0,1
+150,62008,(unnamed),0,1
+180,10224,(unnamed),0,2
+240,10224,(unnamed),0,2
+300,10224,(unnamed),0,1
+300,54456,(unnamed),0,13
+300,15472,(unnamed),0,19
+300,31012,(unnamed),0,23
+360,31916,UI thread,0,2
+360,60576,(unnamed),0,7
+360,15472,(unnamed),0,3
+360,31012,(unnamed),0,6
+600,31916,UI thread,0,70
+600,6984,(unnamed),0,49
+600,16780,.NET System Events,0,42
+600,60576,(unnamed),0,154
+600,55180,(unnamed),0,6
+600,50644,(unnamed),0,3
+600,59296,(unnamed),0,3
+901,55908,(unnamed),0,9
+1201,62740,(unnamed),0,2
+1501,1968,(unnamed),0,1
+1801,22500,(unnamed),0,8

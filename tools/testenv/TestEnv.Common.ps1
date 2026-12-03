@@ -432,6 +432,12 @@ function Invoke-Unwind([string]$Root, [object[]]$Folders) {
             if (-not (Test-PathInside $origin $Root)) { Write-Warning "origin outside the test root, skipped: $origin"; continue }
             if (-not (Test-Exists $idDir)) { Write-Warning "id folder missing for $($o.Name)"; continue }
             if (Test-IsReparse $origin) { & cmd.exe /c rmdir "$origin" | Out-Null; $log.Add("junction removed: $origin") }
+            # An EMPTY real folder at the path: a junction whose creation was cut off (the folder is made first, the link
+            # written into it next). rmdir removes only an empty folder.
+            if ((Test-Exists $origin) -and -not (Test-IsReparse $origin) -and @(Get-ChildItem -LiteralPath $origin -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                & cmd.exe /c rmdir "$origin" | Out-Null
+                if (-not (Test-Exists $origin)) { $log.Add("empty folder at the path removed (cut-off junction): $origin") }
+            }
             if (Test-Exists $origin) { Write-Warning "$origin is a real item: not moving the id folder back (conflict)"; continue }
             [IO.Directory]::Move($idDir, $origin)
             $log.Add("moved back: $id -> $origin")

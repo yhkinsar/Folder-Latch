@@ -51,9 +51,9 @@ internal sealed class CodePromptForm : Form
         AcceptButton = _okButton;
         CancelButton = cancel;
 
+        // Runs only while a wrong-code delay is active (UpdateBlockedState starts and stops it): no wake-ups otherwise.
         _countdown = new System.Windows.Forms.Timer { Interval = 500 };
         _countdown.Tick += (_, _) => UpdateBlockedState();
-        _countdown.Start();
         UpdateBlockedState();
 
         Shown += (_, _) => { Activate(); _codeBox.Focus(); };
@@ -99,6 +99,11 @@ internal sealed class CodePromptForm : Form
     {
         var remaining = _limiter.RemainingDelay;
         var blocked = remaining > TimeSpan.Zero;
+        if (_countdown.Enabled != blocked)
+        {
+            _countdown.Enabled = blocked;
+        }
+
         _okButton.Enabled = !blocked;
         _codeBox.Enabled = !blocked;
         if (blocked)

@@ -70,10 +70,12 @@ public sealed class StoreGate : IDisposable
     }
 
     /// <summary>As <see cref="TryEnter"/>, but after the timeout carries on without the gates that were not free (for locks:
-    /// lock wins, and every lock step is idempotent).</summary>
+    /// lock wins, and every lock step is idempotent). <paramref name="timeout"/> is the total wait for all gates, not per
+    /// gate, so a sign-out lock of folders in several busy stores waits at most that long.</summary>
     public static StoreGate EnterOrProceed(IEnumerable<string> folderPaths, TimeSpan timeout)
     {
         ArgumentNullException.ThrowIfNull(folderPaths);
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
         var held = new List<Mutex>();
         foreach (var path in folderPaths.Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p))
                      .Select(NameFor).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
@@ -82,7 +84,7 @@ public sealed class StoreGate : IDisposable
             bool entered;
             try
             {
-                entered = mutex.WaitOne(timeout);
+                entered = mutex.WaitOne(TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64)));
             }
             catch (AbandonedMutexException)
             {

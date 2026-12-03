@@ -18,6 +18,7 @@ public static partial class FileIds
     internal const uint FileReadAttributes = 0x80;
     internal const uint ReadControl = 0x20000;
     internal const uint WriteDac = 0x40000;
+    internal const int AccessDenied = 5;
     private const uint ShareAll = 7; // read | write | delete
     private const uint OpenExisting = 3;
     private const uint FileFlagBackupSemantics = 0x02000000;
@@ -113,9 +114,24 @@ public static partial class FileIds
         return Valid(OpenFileById(volumeHint, ref descriptor, FileReadAttributes, ShareAll, IntPtr.Zero, FileFlagBackupSemantics));
     }
 
-    /// <summary>Opens a file or folder for attributes only (follows junctions); null if it can't be opened.</summary>
-    internal static SafeFileHandle? TryOpenForAttributes(string path) =>
-        Valid(CreateFileW(path, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero));
+    /// <summary>
+    /// Opens a file or folder for attributes only (follows junctions); null if it can't be opened. Long paths get the
+    /// \\?\ prefix (a link target in a deep folder, or mapped to the longer store path, is still found).
+    /// </summary>
+    internal static SafeFileHandle? TryOpenForAttributes(string path)
+    {
+        string full;
+        try
+        {
+            full = LongPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null; // a path stored in a link that is not a valid path
+        }
+
+        return Valid(CreateFileW(full, FileReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, FileFlagBackupSemantics, IntPtr.Zero));
+    }
 
     private static SafeFileHandle? Valid(SafeFileHandle handle)
     {
@@ -127,6 +143,29 @@ public static partial class FileIds
         handle.Dispose();
         return null;
     }
+
+    private const uint InvalidFileAttributes = uint.MaxValue;
+    private const int FirstSecurityBuffer = 512;
+
+    /// <summary>
+    /// The attributes of <paramref name="path"/> (a reparse point itself, not its target), or null when nothing is there
+    /// (error 2 or 3), without the first-chance exception <see cref="File.GetAttributes(string)"/> throws then. Any other
+    /// error is left to <see cref="File.GetAttributes(string)"/> (same exceptions as before).
+    /// </summary>
+    internal static FileAttributes? GetAttributesOrNull(string path)
+    {
+        var attributes = GetFileAttributesW(LongPath(path));
+        if (attributes != InvalidFileAttributes)
+        {
+            return (FileAttributes)attributes;
+        }
+
+        return Marshal.GetLastPInvokeError() is 2 or 3 ? null : File.GetAttributes(path);
+    }
+
+    /// <summary>True if nothing is at <paramref name="path"/> (error 2 or 3); false if something is, or on any other error.</summary>
+    internal static bool IsMissing(string path) =>
+        GetFileAttributesW(LongPath(path)) == InvalidFileAttributes && Marshal.GetLastPInvokeError() is 2 or 3;
 
     /// <summary>True for the Win32 errors OpenFileById gives when the ID no longer names a file.</summary>
     public static bool IsNotFound(Win32Exception ex) => ex.NativeErrorCode is 2 or 3 or 87 or 1006;
@@ -163,20 +202,30 @@ public static partial class FileIds
     /// <summary>The path of an open handle without the \\?\ prefix, or null (last error set) on failure.</summary>
     internal static string? TryGetFinalPath(SafeFileHandle handle)
     {
-        var buffer = new char[512];
-        var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
-        if (length >= buffer.Length)
+        var buffer = System.Buffers.ArrayPool<char>.Shared.Rent(512); // called per target and per link: no new buffer each time
+        string path;
+        try
         {
-            buffer = new char[length + 1];
-            length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+            var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+            if (length >= buffer.Length)
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(buffer);
+                buffer = System.Buffers.ArrayPool<char>.Shared.Rent((int)length + 1);
+                length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+            }
+
+            if (length == 0 || length >= buffer.Length)
+            {
+                return null;
+            }
+
+            path = new string(buffer, 0, (int)length);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<char>.Shared.Return(buffer);
         }
 
-        if (length == 0 || length >= buffer.Length)
-        {
-            return null;
-        }
-
-        var path = new string(buffer, 0, (int)length);
         if (path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal))
         {
             return @"\\" + path[8..];
@@ -222,8 +271,15 @@ public static partial class FileIds
     /// <summary>The security descriptor (DACL part) of one open file or folder.</summary>
     public static byte[] GetSecurity(SafeFileHandle handle)
     {
-        GetKernelObjectSecurity(handle, DaclSecurityInformation, null, 0, out var needed);
-        if (needed == 0)
+        // Most DACLs fit in 512 bytes: one call instead of a size query plus the call (the buffer may be longer than the
+        // descriptor; readers parse it from its own offsets).
+        var first = new byte[FirstSecurityBuffer];
+        if (GetKernelObjectSecurity(handle, DaclSecurityInformation, first, (uint)first.Length, out var needed))
+        {
+            return first;
+        }
+
+        if (needed <= first.Length)
         {
             throw LastError("Could not read the permissions");
         }
@@ -250,8 +306,13 @@ public static partial class FileIds
     public static byte[] GetSecurity(string path)
     {
         var longPath = LongPath(path);
-        GetFileSecurityW(longPath, DaclSecurityInformation, null, 0, out var needed);
-        if (needed == 0)
+        var first = new byte[FirstSecurityBuffer];
+        if (GetFileSecurityW(longPath, DaclSecurityInformation, first, (uint)first.Length, out var needed))
+        {
+            return first;
+        }
+
+        if (needed <= first.Length)
         {
             throw LastError("Could not read the permissions of " + path);
         }
@@ -290,6 +351,9 @@ public static partial class FileIds
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     internal static partial SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition,
         uint flags, IntPtr template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint GetFileAttributesW(string path);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeFileHandle OpenFileById(SafeFileHandle hint, ref FILE_ID_DESCRIPTOR id, uint access, uint share,

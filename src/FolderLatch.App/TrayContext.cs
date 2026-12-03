@@ -146,6 +146,17 @@ internal sealed class TrayContext : ApplicationContext
         _hotkey = new HotkeyWindow();
         _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
 
+        // A close tool that sends WM_CLOSE to every window of the process would otherwise destroy the hidden hotkey, tray
+        // and SystemEvents windows and leave the app running without its shortcut, tray icon and Win+L/sign-out locking.
+        // Treat it like Exit: lock all, then end (REVIEW-PLAN A, docs/TESTING.md B29).
+        _hotkey.CloseRequested += (_, _) =>
+        {
+            if (!_exiting)
+            {
+                ExitApp();
+            }
+        };
+
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.SessionEnding += OnSessionEnding;
         SystemEvents.SessionEnded += OnSessionEnded;
@@ -190,6 +201,12 @@ internal sealed class TrayContext : ApplicationContext
             ShowMainWindow();
         }
     }, null);
+
+    /// <summary>
+    /// Called by <see cref="SingleInstance"/> from a thread-pool thread after <c>--lock</c> in another process: re-read
+    /// every folder, so the tray and window follow also where no watcher saw the change.
+    /// </summary>
+    public void RefreshFromAnyThread() => _ui.Post(_ => RefreshAll(), null);
 
     private void ShowMainWindow()
     {

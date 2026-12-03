@@ -79,6 +79,11 @@ internal static class Env
             File.Delete(App.UiLog);
         }
 
+        foreach (var line in output.Split('\n').Where(l => l.Contains("cut-off junction", StringComparison.Ordinal) || l.Contains("WARNING", StringComparison.Ordinal)))
+        {
+            Log.Info("Reset-TestEnv: " + line.Trim());
+        }
+
         Log.Info("Reset-TestEnv: " + Tail(output, 300));
     }
 

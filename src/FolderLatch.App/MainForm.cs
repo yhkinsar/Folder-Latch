@@ -25,6 +25,10 @@ internal sealed class MainForm : Form
     private IReadOnlyList<FolderRow>? _pendingRows;
     private bool _scaled;
 
+    // What the window shows now (after OnLoad): UpdateView with the same content does nothing (no re-layout, no repaint).
+    private (string Title, LatchState Overall, string Detail, string Shortcut, bool Problem, bool Recover)? _shown;
+    private IReadOnlyList<FolderRow>? _shownRows;
+
     public MainForm()
     {
         Ui.ApplyWindow(this);
@@ -114,6 +118,18 @@ internal sealed class MainForm : Form
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
         string shortcutText, bool shortcutProblem, bool offerRecover)
     {
+        var content = (title, overall, detail, shortcutText, shortcutProblem, offerRecover);
+        if (_scaled && _shown == content && SameRows(_shownRows, folders))
+        {
+            return; // nothing visible changed (e.g. a re-read that found the same states, or the row timer within a minute)
+        }
+
+        if (_scaled)
+        {
+            _shown = content;
+            _shownRows = folders;
+        }
+
         Text = title;
         Icon = LatchIcons.For(overall);
 
@@ -173,6 +189,9 @@ internal sealed class MainForm : Form
         Activate();
         BringToFront();
     }
+
+    private static bool SameRows(IReadOnlyList<FolderRow>? a, IReadOnlyList<FolderRow>? b) =>
+        a is null || b is null ? a is null && b is null : a.SequenceEqual(b);
 
     protected override void OnLoad(EventArgs e)
     {

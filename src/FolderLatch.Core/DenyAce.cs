@@ -16,6 +16,9 @@ internal static class DenyAce
     /// <summary>Read data | Execute. File targets.</summary>
     public const int FileMask = 0x21;
 
+    /// <summary>FILE_ALL_ACCESS: what a NULL DACL grants everyone.</summary>
+    public const int FullAccess = 0x1F01FF;
+
     public static int MaskFor(bool isDirectory) => isDirectory ? FolderMask : FileMask;
 
     /// <summary>True if the descriptor has the v2 deny with exactly this mask.</summary>
@@ -41,7 +44,15 @@ internal static class DenyAce
             return null;
         }
 
-        var acl = raw.DiscretionaryAcl ?? new RawAcl(GenericAcl.AclRevision, 1);
+        var acl = raw.DiscretionaryAcl;
+        if (acl is null)
+        {
+            // A NULL DACL grants everyone full access: keep that as an explicit Allow Everyone after the deny (and after
+            // the unlock), never a DACL with the deny only, which would shut everyone but the owner out.
+            acl = new RawAcl(GenericAcl.AclRevision, 2);
+            acl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, FullAccess, Latch.Everyone, false, null));
+        }
+
         if (add)
         {
             acl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, mask, Latch.Everyone, false, null));

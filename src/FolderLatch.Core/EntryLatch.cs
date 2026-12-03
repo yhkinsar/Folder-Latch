@@ -62,8 +62,8 @@ public static class EntryLatch
 
     /// <summary>
     /// Locks every entry: v2 folders hide first, then one shortcut scan for all of them (<see cref="JunctionLatch.LockAll"/>);
-    /// entries still at their path (not converted yet) get the v0.1–v1.0 lock (<see cref="Latch.Lock"/>; slow for big
-    /// folders, but fails closed). <see cref="FolderStatus.Migrating"/> entries are skipped (hidden while M2 runs; locking
+    /// then entries still at their path (not converted yet) get the v0.1–v1.0 lock (<see cref="Latch.Lock"/>; slow for big
+    /// folders, but fails closed), so a slow old lock never delays hiding the v2 folders. <see cref="FolderStatus.Migrating"/> entries are skipped (hidden while M2 runs; locking
     /// them would put the id deny back in the middle of the walk). Locked folders cost a state read. Never writes settings.
     /// One failure never stops the others. Error texts never name a folder.
     /// </summary>
@@ -77,6 +77,7 @@ public static class EntryLatch
 
         var results = new List<LockResult>();
         var v2 = new List<AdoptedFolder>();
+        var old = new List<string>();
         foreach (var entry in usable)
         {
             if (entry.EffectiveStatus == FolderStatus.Migrating)
@@ -97,7 +98,7 @@ public static class EntryLatch
             // back by hand (NotAdopted) is reported as not locked: only the app can set it up again (it writes settings).
             if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending)
             {
-                results.Add(LockOld(entry.Path));
+                old.Add(entry.Path); // after the v2 folders: the old lock walks the whole tree (minutes for a big folder)
                 continue;
             }
 
@@ -110,6 +111,8 @@ public static class EntryLatch
             results.AddRange(JunctionLatch.LockAll(v2, scanner, cancellationToken));
         }
 
+        results.AddRange(old.Select(LockOld));
+
         // In the order of the entries.
         return usable.Select(e => results.First(r => string.Equals(r.Path, Path.GetFullPath(e.Path).TrimEnd('\\', '/'),
                                                          StringComparison.OrdinalIgnoreCase)
@@ -121,9 +124,15 @@ public static class EntryLatch
     /// Unlocks one adopted folder (<see cref="JunctionLatch.Unlock(AdoptedFolder)"/>) inside its store gate. The caller
     /// converts v0.1–v1.0 entries first and waits for migration (M2).
     /// </summary>
+    /// <param name="entry">The folder.</param>
+    /// <param name="proceed">
+    /// Asked once the gate is held: false drops the unlock (nothing changed). Lock wins: a sign-out lock that ran while
+    /// this unlock waited for the gate must not be undone right after it.
+    /// </param>
+    /// <returns>False if <paramref name="proceed"/> dropped it.</returns>
     /// <exception cref="IOException">Busy, conflict, or something inside could not be unblocked.</exception>
     /// <exception cref="InvalidOperationException">The entry has no usable v2 folder (not converted, or id unreadable while hidden).</exception>
-    public static void Unlock(FolderEntry entry)
+    public static bool Unlock(FolderEntry entry, Func<bool>? proceed = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.EffectiveStatus == FolderStatus.Migrating)
@@ -135,7 +144,13 @@ public static class EntryLatch
                      ?? throw new InvalidOperationException(
                          "FolderLatch can't find this folder's storage on this Windows account (see docs/RECOVERY.md).");
         using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
+        if (proceed is not null && !proceed())
+        {
+            return false;
+        }
+
         JunctionLatch.Unlock(folder);
+        return true;
     }
 
     /// <summary>
@@ -145,7 +160,7 @@ public static class EntryLatch
     /// at its path loses a v0.1–v1.0 lock (<see cref="Latch.Unlock"/>). Missing folders are left alone.
     /// </summary>
     /// <exception cref="IOException">
-    /// Busy, something inside is open (nothing changed), or a conflict at the path (also a folder put back while its storage
+    /// Busy, the state can't be read, something inside is open (nothing changed), or a conflict at the path (also a folder put back while its storage
     /// still holds files: nothing is deleted).
     /// </exception>
     /// <exception cref="InvalidOperationException">Migrating, or the storage id can't be read while the folder is hidden.</exception>
@@ -158,7 +173,7 @@ public static class EntryLatch
         }
 
         using var gate = StoreGate.TryEnter([entry.Path], UnlockWait) ?? throw new IOException(BusyMessage);
-        var state = GetState(entry);
+        var state = FolderMigration.GetState(entry); // a read error throws: never forget a folder because of it
         if (state == LatchState.Missing)
         {
             return;

@@ -54,6 +54,26 @@ public sealed class JunctionLatchStateTests : IDisposable
     }
 
     [Fact]
+    public void UnreadableLinkInTheParent_DoesNotBreakTheState()
+    {
+        // Independent review L6: a link next to the folder whose target can't be read made GetState throw (the folder
+        // read as Missing). It is not ours, so it is ignored; the same at the old path reads as a conflict.
+        var elsewhere = Path.Combine(_v2.Root, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        var link = Path.Combine(_v2.Root, "link");
+        Junction.Create(link, elsewhere);
+        RestrictedAcl.Apply(link, RestrictedAcl.AttributesAndDelete);
+        var folder = _v2.Locked();
+
+        Assert.Equal(LatchState.Locked, JunctionLatch.GetState(folder));
+        Assert.Empty(JunctionLatch.FindExtraJunctions(folder));
+
+        Directory.Move(link, folder.Path); // the unreadable link now sits at the old path
+        Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder));
+        Directory.Delete(folder.Path); // the link only
+    }
+
+    [Fact]
     public void IdFolderDenyRemovedFromOutside_NeedsRepair()
     {
         var folder = _v2.Locked();

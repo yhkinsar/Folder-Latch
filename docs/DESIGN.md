@@ -57,6 +57,8 @@ Every v2 ACE is **explicit and never inherited**, for **Everyone (`S-1-1-0`)**, 
 | Target folder | `ReadData` (`0x1`) | While locked |
 
 The folder **owner keeps implicit READ_CONTROL + WRITE_DAC**, so the app removes every ACE without elevation.
+An item with a NULL DACL (everyone has full access) gets an explicit Allow Everyone full access after the deny, which
+stays after the unlock (same access as before; 2.0.1).
 Everyone (not only the current user) so that other local accounts and a fresh Windows install are blocked too.
 v0.1–v1.0 ACEs always carry `ContainerInherit | ObjectInherit`; that is how the code tells old locks from new ones
 (`DenyAce.HasOldStyle`).
@@ -101,8 +103,10 @@ clone) is never touched.
 
 ### Unlock
 
-U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped; if
-one can't be removed, stop here and stay hidden — a retry finishes), U3 recreate the junction, U4 delete the record,
+U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped, and
+targets whose permissions the user can't change but that carry no deny; if one can't be removed, stop here and stay
+hidden — a retry finishes), U3 recreate the junction, U4 delete the record (if that fails the unlock reports a
+failure instead of "Unlocked"; a retry finishes),
 U5 remove the id-folder deny. A v0.1–v1.0 lock still on the id folder is removed (forced propagation) before U3, so a
 folder never becomes visible with the old deny inside. Unlocking never opens File Explorer.
 
@@ -172,7 +176,8 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
 
 - PBKDF2-HMAC-SHA256, 600,000 iterations, 16-byte random salt, 32-byte hash (`UnlockCode`).
 - Wrong-code delay (`AttemptLimiter`): 3 free attempts, then 30 s, 60 s, 120 s, 240 s, 300 s (cap).
-  In memory only — restarting the app resets it. Acceptable for a deterrent.
+  In memory only — restarting the app resets it. Acceptable for a deterrent. Measured on the monotonic clock (2.0.1):
+  setting the Windows clock forward doesn't end it.
 - The code is separate from the Windows PIN on purpose; the UI tells the user not to reuse the PIN.
 
 ## Multiple folders, threads and events
@@ -188,10 +193,18 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   decides a state. A row shows "Locking…" / "Unlocking…" while its job runs (usually too short to see).
 - **StoreGate**: a named mutex per store (`Local\FolderLatch.Store.<16 hex of SHA-256 of the store path>`, nothing
   readable), so the worker, the sign-out lock and `--lock` in a second process never work on the same folder at once.
-  A lock waits up to 5 s and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
+  A lock waits up to 5 s in total (not per store) and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
   then say "FolderLatch is busy with this folder".
 - **Sign-out/shutdown**: `SessionEnding` locks every folder synchronously on that thread (hide first) but the app keeps
-  running, because Windows can still cancel; `SessionEnded` and exit lock again and stop.
+  running, because Windows can still cancel; `SessionEnded` and exit lock again and stop. Such a lock also drops an
+  unlock the worker had already taken from the queue (for example one waiting for the store gate): the unlock checks,
+  once it holds the gate, that no such lock ran since (2.0.1). An unlock that waited for a conversion goes back into the
+  queue in the same step that takes it from the waiting list, so a lock in between drops it too.
+- **Close requests** (2.0.1): a plain `WM_CLOSE` to the status window only hides it. A `WM_CLOSE` to the hidden hotkey
+  window (a close tool that closes every window of the process) is treated like Exit: lock all, then end. Otherwise the
+  hotkey, tray-icon and SystemEvents windows would be destroyed while the app kept running without its shortcut, tray icon
+  and Win+L/sign-out locking. `taskkill` without `/f` reaches only the process's input-method windows on Windows 11
+  build 26300; the app keeps running with all its windows (functional test s15).
 - **Auto-lock** uses one setting, counted per folder from when that folder was unlocked, on a monotonic clock
   (`Environment.TickCount64`): changing the Windows clock doesn't move it, and time asleep counts. One one-shot timer for
   the earliest deadline, running only while a folder is unlocked and auto-lock is on.
@@ -199,7 +212,9 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   (`DirectoryName | Attributes | Security`, filtered to the folder names and `.folderlatch-store`). It catches the
   junction vanishing or appearing, a new folder at the old path, renames and ACL/attribute changes on the folder or the
   store; events are collected for ~250 ms, then only those folders are re-read. States are also re-read when the window
-  or tray menu opens, Settings opens, after resume and after session unlock. **Blind spots:** a deny removed from the id
+  or tray menu opens, Settings opens, after resume, after session unlock and when `--lock` in a second process signals
+  the running copy (named event `Local\FolderLatch.Refresh.*`, waited on in the thread pool's wait thread like the
+  single-instance "show" event). **Blind spots:** a deny removed from the id
   folder (inside the unlistable store) is seen only at the next re-read; removable drives are not watched (a watcher
   would block "Safely remove"); a watcher that fails is dropped and re-created at the next re-read. With everything
   locked and the window closed, nothing runs.
@@ -223,6 +238,9 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The window and rows show
   "Updating… N items" (no names before the code; tooltip "…, updating…"); an unlock of that folder waits for it, Lock
   all skips it, Remove is refused.
+- An item inside whose permissions the user can't change (e.g. created by an administrator) is skipped by the walk; it
+  counts as a failure only if it still carries the old deny (2.0.1: before, one such item kept the folder "Updating"
+  and locked for ever). The same rule applies when Unlock removes an old lock.
 - A folder that can't be converted (something open inside) stays a v1 entry, is locked the old way (fails closed) and is
   tried again at the next start; a balloon gives the count, no names.
 - **Downgrade to 1.0** is not supported and fails safe: 1.0 finds no `folderlatch.settings.json` and runs Setup; a
@@ -284,6 +302,8 @@ own folder and the settings folder. `JunctionLatch.CheckAdoptable` then refuses:
 - a folder inside a cloud-filter sync root (OneDrive and other cloud-file providers; Dropbox or Google Drive without the
   cloud filter may not be detected);
 - a folder that contains a `.folderlatch-store`;
+- a folder whose permissions the user can't change (no WRITE_DAC, e.g. created by an administrator on a drive that gives
+  users "Modify"): its id-folder deny could never be written, so every lock would fail to hide it (2.0.1);
 - a folder still locked by 1.0 (only migration adopts those).
 
 ## Reinstalling Windows: Recover folders
@@ -364,3 +384,13 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0: **the app may elevate once, only for Recover folders** (one `runas` helper that only sets owners, scope re-derived from the settings file); normal use never elevates | After a reinstall the old account's SID owns the stores; without it the owner had to type `takeown`/`icacls` commands as administrator per drive |
 | 2026-12-03 | 2.0: no "take back without settings" in Setup | Would let anyone using the shared account delete the settings and set a new code (same reason as `LatchedElsewhere`) |
 | 2026-12-03 | Store location: next to the folder, not a fixed place per drive (owner) | (1) The drive root may not be writable for a normal user, and a fallback to a next-to-folder store would bring the search problem back; (2) a locked folder stays in its surroundings, so per-folder search indexing scope, disk quotas and sync tools see no move. The recovery script makes the search fast instead (settings-first quick check, folder-only parallel scan) |
+| 2026-12-03 | Keep PBKDF2 at **600,000 iterations** on purpose | Each code attempt costs one full PBKDF2 run: 54–58 ms of CPU on the owner's PC (5 runs, .NET 10, 2026-12-03; slower PCs take longer), and only when a code is entered. It slows offline guessing against a copied settings file; the wrong-code delay (3 free attempts, then 30 s doubling to 300 s) slows guessing in the app. Never optimise it away |
+| 2026-12-03 | Keep "minimizing the status window hides the folder list" (8b12439) | Privacy: a minimized window can be restored from the taskbar by anyone, who could then unlock folders without the code. Owner kept it as shipped in 2.0.0 |
+| 2026-12-03 | 2.0.1: keep the status window hidden and reused (no create-on-open / dispose-on-close) | Measured (`benchmarks/2026-12-03/review-after-2.0.md` D): disposing it saves 13 USER and 3 GDI objects and no measurable private memory (18–22 MB either way); re-opening took 11–21 ms instead of 6–8 ms back to back, and 6–21 ms for the kept window in a later run, so it is at best equal, never faster. The code prompts and Settings are already created on open and disposed on close |
+| 2026-12-03 | 2.0.1: keep the one-shot memory trim 5 s after the window hides (and after `--tray` start) | Working set 25–54 MB while the window is open → 3–7 MB after the trim; it runs once per hide, never on a timer (the first 60 s after a hide cost ≤ 47 ms CPU in total, trim included; then 0 ms in 30 min idle) |
+| 2026-12-03 | 2.0.1: keep the 15 s row timer while the folder list shows an unlocked folder with auto-lock on | Only while the window is visible and the user is looking at a countdown ("Locks in N min"); since 2.0.1 a tick that changes nothing does no layout |
+| 2026-12-03 | 2.0.1: `--lock` signals the running copy through a second named event | Covers parents no watcher sees (removable drives, a failed watcher); waits in the thread pool's existing wait thread, no polling |
+| 2026-12-03 | 2.0.1: a `WM_CLOSE` to the hidden hotkey window exits like Exit (lock all) | A close tool that closes every window would otherwise leave the app running without shortcut, tray icon and session events (functional test s15) |
+| 2026-12-03 | 2.0.1: items whose permissions the user can't change (no WRITE_DAC): unlock skips a recorded target that carries no deny, the 1.0 walk counts such an item only if it still has the old deny, and adopting such a folder is refused | Independent review H1/H2/L3: one administrator-owned file made a folder impossible to unlock, remove or finish converting; a folder the user can't WRITE_DAC could never be hidden |
+| 2026-12-03 | 2.0.1: sign-out/exit lock wins over an unlock already taken from the queue (checked once the unlock holds the store gate) | Independent review M5: the unlock ran right after the lock |
+| 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |

@@ -3,16 +3,24 @@ using FolderLatch.Core;
 
 namespace FolderLatch.App;
 
-/// <summary>Hidden message window that owns one global hotkey (RegisterHotKey).</summary>
+/// <summary>
+/// Hidden top-level window that owns one global hotkey (RegisterHotKey). A WM_CLOSE sent to it (a close tool that closes
+/// every window of the process) does not destroy it: it raises <see cref="CloseRequested"/> instead, and the app exits
+/// cleanly with Lock all. Destroying it would silently end the shortcut while the app kept running.
+/// </summary>
 internal sealed partial class HotkeyWindow : NativeWindow, IDisposable
 {
     private const int WmHotkey = 0x0312;
+    private const int WmClose = 0x0010;
     private const uint ModNoRepeat = 0x4000;
     private const int HotkeyId = 0x4C41; // "LA"
 
     public HotkeyWindow() => CreateHandle(new CreateParams());
 
     public event EventHandler? Pressed;
+
+    /// <summary>Another program asked this window to close (WM_CLOSE). The window stays.</summary>
+    public event EventHandler? CloseRequested;
 
     /// <summary>The shortcut this window currently holds, or null.</summary>
     public Hotkey? Current { get; private set; }
@@ -56,6 +64,12 @@ internal sealed partial class HotkeyWindow : NativeWindow, IDisposable
         if (m.Msg == WmHotkey && m.WParam == HotkeyId)
         {
             Pressed?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        if (m.Msg == WmClose)
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
             return;
         }
 
