@@ -18,13 +18,16 @@ Not part of `FolderLatch.slnx`, `build.ps1` or CI.
 ## How it works
 
 - `Run-FuncTest.ps1` publishes a **Debug** single-file exe to `%TEMP%\folderlatch-functest\dbg` and passes it to
-  `Reset-TestEnv.ps1 -V2Exe`, which copies it to `E:\FolderLatch-Test\app-v2\`. Debug builds have two test seams that
+  `Reset-TestEnv.ps1 -V2Exe`, which copies it to `E:\FolderLatch-Test\app-v2\`. Debug builds have three test seams that
   the Release exe does not contain:
   - `FOLDERLATCH_TEST_SCAN_SOURCES=<dir>[;<dir>...]` (`AppScanner`): the shortcut scan reads only these folders. The
     driver always sets it to both roots' `Shortcuts` folders and `E:\FolderLatch-Test\Recent-Test` (synthetic
     Recent-like links and jump lists), so a test never reads the owner's Recent, jump lists, Desktop or Start Menu.
   - `FOLDERLATCH_TEST_UI_LOG=<file>` (`TestUiLog`): every tray tooltip and balloon text is appended to
     `E:\FolderLatch-Test\functest-ui.log` (the tray does not exist on the hidden desktop).
+  - `FOLDERLATCH_TEST_ELEVATION_LOG=<file>` (`ElevatedRecovery`, scenario s14): an elevation request of Recover folders
+    is appended to `E:\FolderLatch-Test\functest-elevation.log` instead of calling `runas`, and treated like a cancelled
+    prompt. The test never elevates.
 - The app runs on an **invisible desktop** (`FLFuncTestDesk`); the driver reads windows with `WM_GETTEXT` and MSAA
   names, clicks with posted mouse messages, and types into the folder dialog's edit box. `-Visible` (scenario `tray`)
   uses the normal desktop, UI Automation for the real notification-area icon, and `SendInput` for the shortcut.
@@ -59,4 +62,5 @@ Not part of `FolderLatch.slnx`, `build.ps1` or CI.
 | s11 | Kill during lock, unlock and adopt; restart repairs |
 | s12 | A folder put back by hand (RECOVERY 2.3 A, TESTING J8): needs attention, Lock all sets it up again, Remove forgets it (record left, denies still on), partly put back refused, remove every folder |
 | s13 | Japanese names (`プライベート 写真`: kanji, kana, full-width, a 240-character path): adopt, `<id>.origin` and settings round-trip, Recent link + jump lists, Lock all / row / `--lock` / shortcut, repair, RECOVERY in Windows PowerShell 5.1, put back + Remove, migration from v1.0, Remove |
+| s14 | Recover folders, same account (TESTING R is the reinstall case): ids in the settings damaged / missing / not DPAPI data → needs attention without names, Recover asks for the code (a wrong one changes nothing), never requests elevation (recorded by the Debug seam `FOLDERLATCH_TEST_ELEVATION_LOG` instead of runas), an origin that names another path is left unmatched, every folder back in its state with the options unchanged; the hidden `--recover-ownership` helper refuses a foreign SID or file and, non-elevated, changes nothing |
 | tray | Visible desktop: real tray icon tooltip and menu, real keyboard shortcut, Exit |
