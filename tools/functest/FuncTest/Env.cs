@@ -58,7 +58,16 @@ internal static class Env
     {
         App.Kill();
         App.AssertNoForeign();
-        var (code, output) = Pwsh("Reset-TestEnv.ps1", string.IsNullOrEmpty(DebugExe) ? "" : $"-V2Exe \"{DebugExe}\"");
+        var args = string.IsNullOrEmpty(DebugExe) ? "" : $"-V2Exe \"{DebugExe}\"";
+        var (code, output) = Pwsh("Reset-TestEnv.ps1", args);
+        if (code != 0)
+        {
+            // A copy that has just exited can still hold its exe image for a moment (the exe refresh fails): once more.
+            Log.Info("Reset-TestEnv failed, retrying in 3 s: " + Tail(output, 400));
+            Thread.Sleep(3000);
+            (code, output) = Pwsh("Reset-TestEnv.ps1", args);
+        }
+
         if (code != 0)
         {
             throw new Exception("Reset-TestEnv failed: " + Tail(output));

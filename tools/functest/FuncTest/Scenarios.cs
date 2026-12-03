@@ -22,6 +22,7 @@ internal static partial class Scenarios
             case "s10": S10Resources(); break;
             case "s11": S11Kill(); break;
             case "s12": S12PutBack(); break;
+            case "s13": S13Japanese(); break;
             case "tray": TrayVisible(); break;
             default: throw new Exception("unknown scenario " + s);
         }

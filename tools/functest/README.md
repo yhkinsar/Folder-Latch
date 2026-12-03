@@ -58,4 +58,5 @@ Not part of `FolderLatch.slnx`, `build.ps1` or CI.
 | s10 | Idle CPU / wake-ups / memory / writes, soak, settings not rewritten |
 | s11 | Kill during lock, unlock and adopt; restart repairs |
 | s12 | A folder put back by hand (RECOVERY 2.3 A, TESTING J8): needs attention, Lock all sets it up again, Remove forgets it (record left, denies still on), partly put back refused, remove every folder |
+| s13 | Japanese names (`プライベート 写真`: kanji, kana, full-width, a 240-character path): adopt, `<id>.origin` and settings round-trip, Recent link + jump lists, Lock all / row / `--lock` / shortcut, repair, RECOVERY in Windows PowerShell 5.1, put back + Remove, migration from v1.0, Remove |
 | tray | Visible desktop: real tray icon tooltip and menu, real keyboard shortcut, Exit |

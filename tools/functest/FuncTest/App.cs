@@ -25,6 +25,10 @@ internal static class App
     public static readonly string Control = Path.Combine(ERoot, "Not-Latched");
     public static readonly string[] Folders = [Big, Photos, Docs];
 
+    /// <summary>Japanese-named test folder (scenario s13 only; not in <see cref="Folders"/>). Name: "プライベート 写真".</summary>
+    public static readonly string JpName = "プライベート 写真";
+    public static readonly string Jp = Path.Combine(ERoot, JpName);
+
     public static string ScanSources => string.Join(";", Path.Combine(ERoot, "Shortcuts"), Path.Combine(HRoot, "Shortcuts"), RecentTest);
 
     private static readonly HashSet<int> Mine = [];
