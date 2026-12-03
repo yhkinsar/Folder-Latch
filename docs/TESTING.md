@@ -128,14 +128,14 @@ Start: A is done, three folders unlocked, app running. Tip: before each test, pr
 | B19 | Settings: Auto-lock 0. Unlock a folder, wait 3 min. | Stays unlocked. Window text says "Auto-lock is off." | Partly | |
 | B20 | Turn on "Lock all when FolderLatch starts". Unlock a folder, Exit from tray menu. | Exit locks all folders (check state). | Partly | |
 | B21 | Start the app again. | Folders are still locked. If you unlocked something and the app was killed (Task Manager End task, "Details" tab, `FolderLatch.exe`), the start locks it. | Partly | |
-| B22 | Run `E:\FolderLatch-Test\app-v2\FolderLatch.exe --lock` from a prompt while the app runs, with something unlocked. | Everything locks, the command ends. App keeps running. | Yes | |
+| B22 | Run `E:\FolderLatch-Test\app-v2\FolderLatch.exe --lock` from a prompt while the app runs, with something unlocked (window open, then again with it closed). | Everything locks, the command ends. App keeps running. The tray icon (and the window if open) shows Locked within a second, without touching the app (2.0.1). | Yes | |
 | B23 | Start a second copy of the exe. | The first window comes forward. No second tray icon. | Yes | |
 | B24 | **Sign out** with a folder unlocked, sign in again. | Folders locked. | No | |
 | B25 | **Restart** Windows with a folder unlocked (also `Private-Big`). | After restart: all locked. The app starts in the tray (if Start with Windows is on). | No | |
 | B26 | **Shut down** with `Private-Big` unlocked, then power on. | All locked. | No | |
 | B27 | Cancelled shutdown: open Notepad with unsaved text. Unlock a folder. Restart. On "apps are preventing restart" press **Cancel**. | Folders are locked (they were locked at the warning). FolderLatch still works: unlock again, tray icon changes, auto-lock still fires. | No | |
 | B28 | Close the window with the X. | Window hides. Tray icon stays. Double-click tray reopens it. | Partly | |
-| B29 | `taskkill /im FolderLatch.exe` (no `/f`) while the window is open. | Window hides. FolderLatch keeps running. | Partly | |
+| B29 | Unlock a folder. `taskkill /im FolderLatch.exe` (no `/f`), once with the window open and once with it closed. | On this Windows build taskkill reaches only the process's input-method windows: FolderLatch keeps running, the window stays as it was, tray icon, lock shortcut and Win+L locking still work. If a close tool closes FolderLatch's hidden windows (2.0.1): every folder locks and FolderLatch exits (tray icon gone). It must never keep running without its tray icon. | Yes | |
 | B30 | Lock a folder while an Explorer window is open on it. | The Explorer window leaves the folder (goes to a parent) or shows nothing. No crash. | No | |
 | B31 | **Hover the mouse** over the tray icon after a lock and after an unlock, and read the tooltip. | `FolderLatch (locked)` / `FolderLatch (unlocked)` (tray name first). Only the current state, no names or counts. The automated run could not read the real hover tooltip (UI Automation showed the previous and the current text joined), so check it by hand. | No | |
 

@@ -192,6 +192,11 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   then say "FolderLatch is busy with this folder".
 - **Sign-out/shutdown**: `SessionEnding` locks every folder synchronously on that thread (hide first) but the app keeps
   running, because Windows can still cancel; `SessionEnded` and exit lock again and stop.
+- **Close requests** (2.0.1): a plain `WM_CLOSE` to the status window only hides it. A `WM_CLOSE` to the hidden hotkey
+  window (a close tool that closes every window of the process) is treated like Exit: lock all, then end. Otherwise the
+  hotkey, tray-icon and SystemEvents windows would be destroyed while the app kept running without its shortcut, tray icon
+  and Win+L/sign-out locking. `taskkill` without `/f` reaches only the process's input-method windows on Windows 11
+  build 26300; the app keeps running with all its windows (functional test s15).
 - **Auto-lock** uses one setting, counted per folder from when that folder was unlocked, on a monotonic clock
   (`Environment.TickCount64`): changing the Windows clock doesn't move it, and time asleep counts. One one-shot timer for
   the earliest deadline, running only while a folder is unlocked and auto-lock is on.
@@ -199,7 +204,9 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   (`DirectoryName | Attributes | Security`, filtered to the folder names and `.folderlatch-store`). It catches the
   junction vanishing or appearing, a new folder at the old path, renames and ACL/attribute changes on the folder or the
   store; events are collected for ~250 ms, then only those folders are re-read. States are also re-read when the window
-  or tray menu opens, Settings opens, after resume and after session unlock. **Blind spots:** a deny removed from the id
+  or tray menu opens, Settings opens, after resume, after session unlock and when `--lock` in a second process signals
+  the running copy (named event `Local\FolderLatch.Refresh.*`, waited on in the thread pool's wait thread like the
+  single-instance "show" event). **Blind spots:** a deny removed from the id
   folder (inside the unlistable store) is seen only at the next re-read; removable drives are not watched (a watcher
   would block "Safely remove"); a watcher that fails is dropped and re-created at the next re-read. With everything
   locked and the window closed, nothing runs.
@@ -364,3 +371,10 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0: **the app may elevate once, only for Recover folders** (one `runas` helper that only sets owners, scope re-derived from the settings file); normal use never elevates | After a reinstall the old account's SID owns the stores; without it the owner had to type `takeown`/`icacls` commands as administrator per drive |
 | 2026-12-03 | 2.0: no "take back without settings" in Setup | Would let anyone using the shared account delete the settings and set a new code (same reason as `LatchedElsewhere`) |
 | 2026-12-03 | Store location: next to the folder, not a fixed place per drive (owner) | (1) The drive root may not be writable for a normal user, and a fallback to a next-to-folder store would bring the search problem back; (2) a locked folder stays in its surroundings, so per-folder search indexing scope, disk quotas and sync tools see no move. The recovery script makes the search fast instead (settings-first quick check, folder-only parallel scan) |
+| 2026-12-03 | Keep PBKDF2 at **600,000 iterations** on purpose | Each code attempt costs one full PBKDF2 run: 54–58 ms of CPU on the owner's PC (5 runs, .NET 10, 2026-12-03; slower PCs take longer), and only when a code is entered. It slows offline guessing against a copied settings file; the wrong-code delay (3 free attempts, then 30 s doubling to 300 s) slows guessing in the app. Never optimise it away |
+| 2026-12-03 | Keep "minimizing the status window hides the folder list" (8b12439) | Privacy: a minimized window can be restored from the taskbar by anyone, who could then unlock folders without the code. Owner kept it as shipped in 2.0.0 |
+| 2026-12-03 | 2.0.1: keep the status window hidden and reused (no create-on-open / dispose-on-close) | Measured (`benchmarks/2026-12-03/review-after-2.0.md` D): disposing it saves 13 USER and 3 GDI objects and no measurable private memory (18–22 MB either way); re-opening took 11–21 ms instead of 6–8 ms back to back, and 6–21 ms for the kept window in a later run, so it is at best equal, never faster. The code prompts and Settings are already created on open and disposed on close |
+| 2026-12-03 | 2.0.1: keep the one-shot memory trim 5 s after the window hides (and after `--tray` start) | Working set 25–54 MB while the window is open → 3–7 MB after the trim; it runs once per hide, never on a timer (the first 60 s after a hide cost ≤ 47 ms CPU in total, trim included; then 0 ms in 30 min idle) |
+| 2026-12-03 | 2.0.1: keep the 15 s row timer while the folder list shows an unlocked folder with auto-lock on | Only while the window is visible and the user is looking at a countdown ("Locks in N min"); since 2.0.1 a tick that changes nothing does no layout |
+| 2026-12-03 | 2.0.1: `--lock` signals the running copy through a second named event | Covers parents no watcher sees (removable drives, a failed watcher); waits in the thread pool's existing wait thread, no polling |
+| 2026-12-03 | 2.0.1: a `WM_CLOSE` to the hidden hotkey window exits like Exit (lock all) | A close tool that closes every window would otherwise leave the app running without shortcut, tray icon and session events (functional test s15) |
