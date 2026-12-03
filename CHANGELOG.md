@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+Version 2.0.1: bug fixes only.
+
+### Fixed
+- `FolderLatch.exe --lock` run while FolderLatch is open now updates the tray icon and window at once, also for folders on drives FolderLatch does not watch (for example a removable drive). Before, they could show the old state until the next action.
+- The code prompt no longer wakes up twice a second while it waits for the code; its countdown runs only during a wrong-code wait.
+- A program that closes every window of FolderLatch (some close tools do) could leave it running without its lock shortcut, tray icon and Win+L / sign-out locking. FolderLatch now locks every folder and exits instead.
+- The status window no longer re-lays itself out when nothing on it changed.
+
 ## [2.0.0] - 2026-12-03
 
 FolderLatch 2.0: a new lock that is fast for folders of any size. Going back to 1.0 is not supported.
