@@ -1,14 +1,14 @@
 # Review plan: optimisation and bug review after 1.0.0
 
-Status on 2026-12-02: **paused by the owner**, to continue in a new session that also rethinks the lock design.
-Branch `claude/full-review`, cut from `origin/main` 305f05d (v1.0.0). Not pushed, no PR.
-Measurements so far: [`BENCHMARKS.md`](BENCHMARKS.md). Tools: [`../tools/bench/`](../tools/bench/).
+Status on 2026-12-03: the work continues on branch `claude/lock-design` (local, not pushed, no PR), which carries
+FolderLatch **2.0** (lock v2; see `NEXT-STEPS.md`). Items below that only made sense for the 1.0 per-file lock are marked
+superseded or done. Measurements: [`BENCHMARKS.md`](BENCHMARKS.md) and [`benchmarks/`](benchmarks/). Tools:
+[`../tools/bench/`](../tools/bench/).
 
 ## Done so far
 
-Each fix is its own commit. Verification: all 114 Core tests pass (Debug build; 109 before, 5 added). The app was
-checked with the bench harness where noted. **None of these has been checked by hand by the owner yet, and
-`./build.ps1` has not been run on the branch tip.**
+Each fix is its own commit. Verification: these fixes were made on `claude/full-review` (1.0 code). On `claude/lock-design` all 399 Core tests pass (`dotnet test`, 2026-12-03); the automated functional test of the real exe is in `benchmarks/2026-12-02/functional-test.md`. The app was
+checked with the bench harness where noted. The owner's manual test of lock v2 passed; the per-fix notes below are as of the review.
 
 | Commit | What it fixes | How it was verified |
 |---|---|---|
@@ -46,34 +46,14 @@ Report every area in one table: **trigger, frequency, measured cost, fix**.
   the TESTING item that uses it.
 - Optional: one shared ToolTip per form instead of one per icon button (USER-object churn, not a leak). Probably skip.
 
-### B. Event-driven state instead of the 5 s poll (owner)
+### B. Event-driven state instead of the 5 s poll — done in 2.0
 
-> "do we really need to keep tracking lock or not? it should be simple lock and unlock. is that really necessary to keep or time schedule to use CPU resources?"
+Done: the 5 s refresh is gone. Parent folder watchers, a one-shot auto-lock timer and the latch worker replace it; see
+`DESIGN.md` ("Multiple folders, threads and events") and `LOCK-V2-DESIGN.md` §9. Idle: 0 ms CPU in 10 min with everything
+locked (functional test s10).
 
-- **Auto-lock:** a one-shot timer for the earliest per-folder deadline, only while a folder is unlocked and auto-lock > 0.
-  No timer at all when everything is locked or auto-lock is off.
-- **State/UI:** update after the app's own lock/unlock. Re-read `Latch.GetState` only when the status window is
-  shown or activated, the tray menu opens, Settings opens, and after resume or session unlock.
-  Nothing runs while idle and locked.
-- **Keep:** Win+L, the shortcut, sign-out and exit locking; returning to the start screen when the last unlocked
-  folder is locked.
-- **External changes must still be caught (security; owner-approved refinement 1).** Today the 5 s refresh notices a
-  folder unlocked from outside (icacls/attrib) and auto-lock re-locks it. Replace with a `FileSystemWatcher` on
-  each latched folder's **parent**, `NotifyFilter = Security | Attributes | DirectoryName`, filtered to the folder
-  name (covers ACL and attribute changes, rename, delete). On an event, re-read only that folder (debounce ~250 ms) and
-  start its auto-lock deadline when it turns unlocked. Events arrive on thread-pool threads: marshal to the UI.
-  Handle `Error`/buffer overflow and removable drives (re-create on error and when the window/menu opens; a watcher
-  can't be created on a missing drive, so retry on open or device events). Dispose watchers on folder removal and exit.
-  Verify with icacls from outside: tray updates and auto-lock re-locks. Measure that the watchers add no idle CPU.
-- Consider letting `--lock` from a second process signal the running copy (the single-instance event) so its tray
-  icon updates.
-- Remaining trade-off for DESIGN: changes the watcher can't see show when the window or menu next opens.
-- Measure before/after: idle CPU and wake-ups (context switches) with everything locked, and with one folder
-  unlocked and auto-lock on. Update TESTING and the DESIGN decisions log.
-- Note: the soak's 70 s auto-lock wait still works with deadline timers.
-
-Measured so far: `GetState` costs ~0.04 ms per folder (BENCHMARKS §4); v1.0.0 idle CPU ~13 ms/min (§1). The gain is
-mainly no wake-ups and no allocations while idle, not raw CPU.
+Still open: `--lock` from a second process locks the folders but does not refresh the running copy's tray icon and window
+until the next event or when its window or menu opens.
 
 ### C. Audit everything else that runs without the user acting (owner)
 
@@ -82,8 +62,8 @@ mainly no wake-ups and no allocations while idle, not raw CPU.
 Goal: idle in the tray with everything locked, the process does **no periodic work at all**. For each item: trigger,
 how often, cost (CPU, context switches, wake-ups per minute idle), fix.
 
-- **Timers:** TrayContext refresh (B); one-shot memory-trim timer; `CodePromptForm` 500 ms countdown (run it only
-  while a wrong-code delay is active, not the whole time the prompt is open); any others.
+- **Timers:** TrayContext refresh (B); one-shot memory-trim timer; `CodePromptForm` `_countdown` timer (500 ms; still
+  started in the constructor and running the whole time the prompt is open; run it only while a wrong-code delay is active); any others.
 - **Repeated work:** `UpdateUi` re-setting tray text/icon/window texts when nothing changed; `MainForm.UpdateView` /
   `FillRows` re-setting rows and `ResumeLayout(true)` when visible; `ShellNotify` calls; `LatchIcons`/`Theme` lookups;
   owner-drawn controls repainting (hover invalidation, anti-aliased paths); `GetPreferredSize` measuring.
@@ -108,58 +88,27 @@ how often, cost (CPU, context switches, wake-ups per minute idle), fix.
   every Save rewrites the Run value and the settings file). **Done on `claude/lock-design`:** `StartupRegistration.Set`
   compares first, and `SettingsStoreV3.Save` skips the write when the bytes are equal (`9a90a7c`, found by the
   functional test, `docs/benchmarks/2026-12-02/functional-test.md`).
-- **No-op lock/unlock (owner-approved item 4):** `Latch.Lock` skips the ACL write when the rule exists but always sets
-  `Attributes |= Hidden | System`; `Latch.Unlock` always clears them. Write attributes only when they differ, so Win+L,
-  Lock all, lock on start and `--lock` touch nothing on disk for folders already in the target state. Return a
-  "changed" bool and call `ShellNotify.FolderChanged` only on a change. Core tests: locking a locked folder leaves its
-  attributes, ACL and LastWriteTime/ChangeTime unchanged. Keep the lock invariants in AGENTS.md intact.
+- **No-op lock/unlock:** done by design in v2. Locking a Locked folder only reads its state (no scan, no write); see `DESIGN.md` (Lock).
 - **Start-up:** least work at launch (lazy window, theme and fonts, no full refresh before it's needed). Measure
   launch-to-tray time and start-up memory.
 - **UI:** repaint and re-lay-out only when something visible changed.
 
-### E. Big folders (owner-approved item 5)
+### E. Big folders — superseded by lock v2
 
-**The owner's real latched folder `G:\1`: 1.45 TB, 527,427 files in 25,013 folders (~552k items), and growing.
-It is off-limits: never test, lock, unlock or even read the ACLs of `G:\1` or anything else of the owner's.** Use only
-throw-away synthetic trees, and say in the report how they were made.
+Lock takes 0.4 s or less in v2 (`LatchWorker` runs it off the UI thread), whatever the folder size; the shutdown-block
+and partial-lock repair ideas are not needed. The one-time conversion of a big 1.0-locked folder is covered by functional
+scenario `s6big` (552k items). Never test on `G:`. See `LOCK-V2-DESIGN.md` §9.
 
-Locking or unlocking propagates the inherited ACE to every file and folder (`SetNamedSecurityInfo`), which can take
-seconds to minutes for big trees, and today it blocks the UI thread.
+### F. Packaging: compression × ReadyToRun
 
-- **Scale:** measure lock and unlock on synthetic trees of ~50k, ~150k and ~500k items (empty files are fine; a drive
-  with space; clean up afterwards). Report time and disk I/O and extrapolate to ~552k. If 500k is impractical,
-  measure the trend and say so.
-- **No-op path:** locking an already-locked big tree must take only milliseconds (reads only the folder's own ACL and
-  attributes, never its children). Verify on the big tree.
-- **Off the UI thread:** run interactive lock, unlock and Lock all in the background with a visible
-  "Locking… / Unlocking…" state (that folder's buttons disabled, no double runs), then update on completion. Keep the
-  tray and window responsive. Prevent overlapping runs on the same folder; **lock wins** (e.g. Win+L arriving while an
-  unlock is still propagating).
-- **Sign-out and shutdown safety:** a lock interrupted mid-propagation leaves some deep files without the inherited
-  deny (the folder is hidden and can't be listed, but those files open by exact path). Use
-  `ShutdownBlockReasonCreate` / `ShutdownBlockReasonDestroy` on the main window ("FolderLatch is locking folders…") and
-  `SetProcessShutdownParameters` so FolderLatch is asked early. Keep the session-ending lock running until it is done,
-  and release the block only afterwards. Check how WM_QUERYENDSESSION/WM_ENDSESSION are handled (SystemEvents' window
-  vs the form) so Windows actually waits. Sign-out, shutdown and exit locking stay synchronous.
-- **Repair a partial lock:** after a crash or power loss mid-propagation, the next start or the next lock must finish
-  it. Detect a partially applied lock (the folder has the ACE, a sample of children lacks the inherited deny) with a
-  cheap check rather than a full scan, and re-apply. Write the trade-off and residual risk into DESIGN and RECOVERY.
-- **Defaults:** recommend whether auto-lock and Win+L defaults should differ for very large folders, based on the
-  measured cost per lock/unlock.
-
-### F. Packaging: compression × ReadyToRun (owner-approved item 6)
-
-Measure start-up (launch → tray ready, launch → window shown), idle memory and exe size for `PublishReadyToRun`
-on/off × `EnableCompressionInSingleFile` on/off. Known so far: compressed 46.9 MB / ~60 MB idle private;
-uncompressed 102.2 MB / ~21 MB private (from the 1.0.0 session, to re-measure). Recommend a combination with the
-numbers; **don't change the publish settings without the owner's OK.**
+Measured (`benchmarks/2026-12-02/packaging.md`); awaiting the owner's decision. Recommendation there: uncompressed
+without ReadyToRun. Don't change the publish settings without the owner's OK.
 
 ### G. Keep on purpose (record in the DESIGN decisions log)
 
 - **PBKDF2 at 600,000 iterations** (~0.3–0.5 s CPU per attempt) is intentional to slow code guessing. Don't optimise it
   away.
-- **5 s `GetState` cost** is tiny (~0.04 ms per folder); the reason to replace the poll is wake-ups and the principle,
-  not CPU.
+- (The 5 s refresh no longer exists in 2.0; its cost was ~0.04 ms per folder.)
 
 ### H. Out of scope / optional
 

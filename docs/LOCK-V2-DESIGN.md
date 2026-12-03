@@ -502,6 +502,8 @@ separate section.
 
 ## 12. Tests
 
+Status: all done; see the implementation notes below and `docs/benchmarks/2026-12-02/functional-test.md`.
+
 ### Core unit tests (in `%TEMP%`, like `TempFolder`)
 
 | Area | Tests |
@@ -549,6 +551,8 @@ multi-volume scan.
 ---
 
 ## 13. Effort, phases, version
+
+Status: all done; see the implementation notes below and `docs/benchmarks/2026-12-02/functional-test.md`.
 
 Each phase is a few small commits, tests green, owner tests before anything is pushed.
 
@@ -765,6 +769,9 @@ section R the owner's test with a second Windows account.
 ---
 
 ## Appendix A — changes DESIGN.md will need
+
+> **Appendices A–C: applied 2026-12-03 — historical. `docs/DESIGN.md` and `AGENTS.md` are authoritative.** Appendix B's
+> unlock order and class names are outdated (the code uses `JunctionLatch`, `DenyAce`, `DenyRecord`; unlock order is in DESIGN).
 
 - **Threat model:** add rows "Someone who knows the real store path and a file name: ❌ opens (gap)",
   "App-own recent lists that stored the real path: ❌", and change "double-clicks an old shortcut" to

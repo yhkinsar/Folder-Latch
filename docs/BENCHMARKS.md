@@ -1,5 +1,8 @@
 # Benchmarks and measurements
 
+> **Banner:** the measurements in §1–6 are from the 1.0-era builds. §7–8 and [`benchmarks/`](benchmarks/) cover lock v2
+> (2.0). The 5 s refresh these numbers mention was removed in 2.0.
+
 Measurements from the 1.0.0 review (branch `claude/full-review`). The raw CSV files are in
 [`benchmarks/`](benchmarks/), and the tools that produced them are in [`../tools/bench/`](../tools/bench/).
 
@@ -420,8 +423,7 @@ VS Code's own updater (`inno_updater`, versioned subfolder swap) was not run. Ot
 ### Not started
 
 - Soak test of the review build.
-- Idle and start-up of the uncompressed exe; start-up timing (launch → window, launch → tray) of compressed vs
-  uncompressed vs ReadyToRun.
+- ~~Idle and start-up of the uncompressed exe; start-up timing of compressed vs uncompressed vs ReadyToRun.~~ Done: [`benchmarks/2026-12-02/packaging.md`](benchmarks/2026-12-02/packaging.md).
 - Context switches / wake-ups per minute while idle.
 
 - Open latency of the status window and Settings, hidden-and-reused vs created on demand.

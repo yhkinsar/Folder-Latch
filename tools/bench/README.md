@@ -1,7 +1,7 @@
 # Bench tools
 
 Tools for measuring FolderLatch: leaks, idle CPU and memory, start-up and disk writes. Results go in
-[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md); the remaining plan is in [`docs/REVIEW-PLAN.md`](../../docs/REVIEW-PLAN.md).
+[`docs/BENCHMARKS.md`](../../docs/BENCHMARKS.md); what is still open is in [`docs/REVIEW-PLAN.md`](../../docs/REVIEW-PLAN.md).
 None of this is part of `FolderLatch.slnx`, `build.ps1` or CI.
 
 ## Safety rules (all tools)
@@ -11,6 +11,11 @@ None of this is part of `FolderLatch.slnx`, `build.ps1` or CI.
   (e.g. `G:\1`), not even read-only.
 - **One FolderLatch per Windows session** (single-instance mutex). If the owner's copy is running, ask them to exit it.
   **Never kill the owner's FolderLatch**; the harness only ends the process it started itself.
+- **2.0 note:** `New-BenchCopy.ps1` writes a v1-format settings file, which a 2.0 exe converts on its first start (the
+  folders are moved into a `.folderlatch-store` and the file becomes `folderlatch2.settings.json`).
+  `Remove-BenchCopy.ps1` only knows the v1 state, so it does not clean that up. Use the Reset logic in
+  [`tools/testenv`](../testenv/) or run [`tools/recovery/Recover-FolderLatch.ps1`](../recovery/) with `-Path <bench root>`.
+  `Measure-GetState.ps1` measures the v1 `Latch.GetState` path, not `JunctionLatch.GetState`.
 - Afterwards, run `Remove-BenchCopy.ps1` to unlock the test folders (and `-Delete` to remove them).
 
 ## Tools

@@ -335,7 +335,7 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-02 | ACL deny + Hidden/System instead of encryption | Owner requirement: no encryption; data must stay recoverable |
 | 2026-12-02 | Deny **Everyone**, not the current user | Also blocks other local accounts and survives OS reinstall |
 | 2026-12-02 | .NET 10 + WinForms over Rust | ACL, tray, hotkey and session events are built in → less code; LTS to Nov 2028 |
-| 2026-12-02 | Self-contained single-file exe | Runs on any Windows PC with nothing to install; size (~60–70 MB) accepted |
+| 2026-12-02 | Self-contained single-file exe | Runs on any Windows PC with nothing to install; size (~60–70 MB) accepted; measured 46.9 MB compressed |
 | 2026-12-02 | UI built in code, no designer files | Any text-based tool or AI can maintain it |
 | 2026-12-02 | Single folder per install | Simplicity for v1; multi-folder is a possible future change |
 | 2026-12-02 | Lock shortcut is changeable (default Ctrl+Alt+L) | Another app can own a global shortcut; Ctrl+Alt+L was taken on the owner's PC |
@@ -347,7 +347,7 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-02 | v1.0: modern look with custom-drawn WinForms controls, not WinUI 3/WPF | Same single self-contained exe, no new libraries, logic and tests untouched |
 | 2026-12-02 | v1.0: trim memory once after the window hides, no background GC | Idle working set ~133 MB → ~34 MB at no CPU cost; nothing runs on a timer |
 | 2026-12-02 | v1.0: system DPI mode (WinForms default) instead of per-monitor v2 | Per-monitor rescaling froze Settings ~0.4 s (status window ~80 ms) per move between monitors with different scaling; system DPI moves in ~3 ms. Cost: slightly soft text on a monitor whose scaling differs from the main one |
-| 2026-12-02 | v1.0: keep the compressed single-file exe — **revisit in the next review** | Uncompressed cuts idle private memory ~60 MB → ~21 MB but the exe grows 47 → 102 MB; owner chose to keep it for now |
+| 2026-12-02 | v1.0: keep the compressed single-file exe — measured 2026-12-02 (packaging.md); awaiting owner's choice | Uncompressed cuts idle private memory ~60 MB → ~21 MB but the exe grows 47 → 102 MB; owner chose to keep it for now |
 | 2026-12-02 | Release the new UI as **1.0.0**, not 0.3.0 | Core function is stable and owner-tested; first polished release |
 | 2026-12-02 | 2.0: per-file ACL lock rejected for big folders | `G:\1` (552k items, HDD): ~3.5 min lock / ~3 min unlock / ~3 GB written; a lock cut off at shutdown left files unlocked |
 | 2026-12-02 | 2.0: junction swap + targeted shortcut deny (option 1) | Lock 37–394 ms, unlock 3.4–68 ms, cost independent of folder size; shortcuts, Recent and jump lists still blocked |
