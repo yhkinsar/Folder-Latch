@@ -366,6 +366,33 @@ Finish: `Reset-TestEnv.ps1`.
 
 ---
 
+## JP. Japanese names
+
+The test folder `E:\FolderLatch-Test\プライベート 写真` (265 files) has kanji, hiragana, katakana, full-width letters and
+full-width spaces in its names, for example `写真 アルバム\旅行 2026\京都の写真.jpg`, `ひらがな の てがみ`,
+`ＦＵＬＬ　ＷＩＤＴＨ　フォルダ`, and one file in `長い名前 長長長…` whose full path is 240 characters (about 280 once
+it is inside the store). Automated scenario `s13` covers the same steps.
+
+Start: `Reset-TestEnv.ps1`.
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| JP1 | Start FolderLatch. Setup: add `E:\FolderLatch-Test\プライベート 写真` and `Private-Photos`, code test1234, Start. Enter the code. | Both added. The row shows **プライベート 写真** correctly (no `?` or boxes). The folder shows a link arrow in Explorer and opens. | Yes | |
+| JP2 | In Explorer open `写真 アルバム\旅行 2026` and double-click `京都の写真.jpg` (Photos app); open `ひらがな の てがみ\てがみ 01.txt` in Notepad; open the file in `長い名前 長長長…` in Notepad. Close them all. | They open. (Recent, Quick Access and jump lists now point into the folder.) | No | |
+| JP3 | Lock all. Try Quick Access, Recent (Win+R `shell:recent`) and the Notepad / Photos jump lists for the items of JP2. | `プライベート 写真` is gone from `E:\FolderLatch-Test`. Each Recent / jump-list item fails (not found or access denied). Tray tooltip and messages show no folder name. | Partly | |
+| JP4 | Unlock `プライベート 写真` with the code. Open the items of JP2 again, also the long-name file. | Everything opens, including the long-name file. | Partly | |
+| JP5 | Lock it with the row's lock button, unlock; lock with the tray menu Lock all, unlock; lock with the lock shortcut (if enabled), unlock. | Each way locks and unlocks it. | Partly | |
+| JP6 | While unlocked, delete its link in Explorer (Delete key). | Within a second it reads **Locked** by itself; nothing is lost (unlock: all files). | Yes | |
+| JP7 | Exit FolderLatch and start it again; enter the code. | The row still shows the Japanese name; Unlock works (settings and the saved storage id were read back). | Yes | |
+| JP8 | Lock all, exit. In **Windows PowerShell** (5.1, not PowerShell 7) do RECOVERY 2.1, 2.2, 2.3 A, 2.4 and 2.5 for it: `$store = 'E:\FolderLatch-Test\.folderlatch-store'`, the id from the 2.1 listing, `$old = 'E:\FolderLatch-Test\プライベート 写真'`. Paste each line. | The 2.1 listing shows the Japanese path (`icacls` messages may look garbled: only the display). The folder is back with all 265 files, no `(DENY)` in `icacls $old`, the long-name file opens. The store is gone (if `Private-Photos` is still latched on E:, 2.5 says "not empty": fine). | Yes | |
+| JP9 | Start FolderLatch. | `プライベート 写真` shows **Needs attention** ("A normal folder again"). Remove it in Settings: no message, the folder stays as it is. | Yes | |
+| JP10 | Migration: exit FolderLatch, `Reset-TestEnv.ps1`, `Lock-TestEnvV1.ps1 -WithJapanese`, copy `app-v1\folderlatch.settings.json` to `app-v2\`, start `app-v2\FolderLatch.exe`. | `プライベート 写真` is converted with the others ("Updating…"), never visible meanwhile. Afterwards it unlocks with all files. | Yes | |
+| JP11 | Remove `プライベート 写真` in Settings while it is locked. | It is moved back as a normal folder with all files. | Yes | |
+
+Finish: `Reset-TestEnv.ps1`.
+
+---
+
 ## K. Look and feel
 
 Start: app running with 3 folders.
