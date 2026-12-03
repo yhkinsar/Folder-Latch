@@ -5,6 +5,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+Version 2.0.2.
+
+### Fixed
+- If FolderLatch was stopped (for example by a power cut) at the exact moment it made a folder's link, an empty folder was left at the folder's path and the folder showed "Needs attention" until you deleted that empty folder. FolderLatch now removes the empty folder itself and locks the folder again (or finishes adding or unlocking it). A folder with anything in it is never removed.
+- A shortcut to a file that also has a second name elsewhere (a hard link) blocked that other name too, and unlocking could leave it blocked. Such files are now never blocked; unlocking also unblocks one that an earlier version blocked.
+- Lock all (in the tray menu and the window) could be greyed out while a hidden folder still needed its lock finished. It is now available until the lock is complete.
+- A hidden folder became visible once FolderLatch had taken it over (its link was not hidden). The link now has the folder's own Hidden setting, and removing the folder in Settings puts it back hidden.
+- Recovery script: a list of blocked files whose last line was cut off no longer counts as damaged, and a folder whose list is damaged is now checked item by item also when it is unlocked or half-converted, so no block is left behind.
+
+### Changed
+- A new copy of `FolderLatch.exe` in a folder you can write to now uses the settings in `%LOCALAPPDATA%\FolderLatch` if they are there, instead of starting Setup again. A settings file next to the exe still comes first.
+- When the settings file can't be read, Setup no longer saves over it: it is kept next to the new one as `folderlatch2.settings.damaged.json`.
+- Recovery script and `docs/RECOVERY.md`: the help now says that, without administrator rights, a storage folder's block is lifted for a moment while it is read during the scan, and put back.
+- `docs/DESIGN.md`: someone using the same Windows account who edits the settings file (for example to set a code they know) is out of scope, like `icacls`.
+
 ## [2.0.1] - 2026-12-03
 
 Bug fixes only.
