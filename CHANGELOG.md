@@ -5,7 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
-Version 2.0.1: bug fixes only.
+## [2.0.1] - 2026-12-03
+
+Bug fixes only.
 
 ### Fixed
 - `FolderLatch.exe --lock` run while FolderLatch is open now updates the tray icon and window at once, also for folders on drives FolderLatch does not watch (for example a removable drive). Before, they could show the old state until the next action.
