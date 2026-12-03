@@ -31,6 +31,7 @@ start-up and UI alike.
 | `docs/LOCK-V2-DESIGN.md` | The full lock v2 design: options, measurements, implementation notes (deviations from the plan). |
 | `docs/RECOVERY.md` | Manual unlock without the app. |
 | `docs/TESTING.md` | Manual test checklist (owner's full test). |
+| `tools/recovery/` | Last-resort recovery script `Recover-FolderLatch.ps1` (PowerShell 5.1/7, no app needed; puts every folder back and un-sets-up FolderLatch), its tests and test harness (not in the solution). Keep it in sync with the on-disk format. |
 | `tools/testenv/`, `tools/functest/` | Shared test environment on E:/H: and the automated functional test of the real exe. |
 | `docs/NEXT-STEPS.md` | **Start here for ongoing work:** current state, owner rules, open lock-design question, kickoff for the next session. |
 | `docs/REVIEW-PLAN.md` | Optimisation/bug review: what's done and the full remaining list. |
@@ -77,7 +78,8 @@ Rules:
 - Never write a deny to a file opened by ID unless its final path is inside the id folder.
 - `JunctionLatch.GetState` (v2 folders) and `FolderMigration.GetState` (any settings entry) are the only places that
   decide the state. Don't duplicate that logic in the UI.
-- Any change to the steps, ACEs or files needs `docs/DESIGN.md`, `docs/RECOVERY.md`, tests and the migration rule above.
+- Any change to the steps, ACEs or files needs `docs/DESIGN.md`, `docs/RECOVERY.md`, `tools/recovery/Recover-FolderLatch.ps1`
+  (and its tests), tests and the migration rule above.
 
 ## Safety rules
 

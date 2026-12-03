@@ -472,6 +472,50 @@ Finish: `Reset-TestEnv.ps1`.
 
 ---
 
+## S. Recovery script
+
+The last-resort script `tools/recovery/Recover-FolderLatch.ps1` (docs/RECOVERY.md, top section; details in
+`tools/recovery/README.md`) puts every hidden folder back and removes FolderLatch's settings. The automated test
+`tools/recovery/Test-RecoverFolderLatch.ps1` covers the same-account cases in both shells on throw-away folders; this
+section runs it on the test environment, and as administrator after an account was deleted. Allow 30 minutes (plus R1–R12
+for S11–S14).
+
+**Always give `-Path` with the two test roots.** Without `-Path` the script scans every drive, including `G:`, and would
+put your real folders back. The test runs also use the test-only switches `-TestSettingsFolder` (an empty folder instead
+of your real `%LOCALAPPDATA%\FolderLatch`) and `-TestSkipRunKey` (your real "start with Windows" entry is not touched),
+and `-AppFolder` for the test copy's settings. Set this once in each PowerShell window (repo folder):
+
+```powershell
+$rec = (Resolve-Path ./tools/recovery/Recover-FolderLatch.ps1).Path
+$t = @('-Path', 'E:\FolderLatch-Test,H:\FolderLatch-Test', '-AppFolder', 'E:\FolderLatch-Test\app-v2', '-TestSettingsFolder', 'E:\FolderLatch-Test\s-settings', '-TestSkipRunKey')
+```
+
+Each run below is `powershell -ExecutionPolicy Bypass -File $rec @t` (Windows PowerShell 5.1) unless it says `pwsh`.
+The script writes its log next to itself (`tools\recovery\FolderLatch-recovery-*.log`, ignored by git) and a settings
+backup in `%TEMP%\FolderLatch-settings-backup-*`.
+
+| ID | Steps | Expected | Auto | Pass/Fail/Notes |
+|---|---|---|---|---|
+| S1 | Exit FolderLatch. `Reset-TestEnv.ps1`. Start `app-v2\FolderLatch.exe`, Setup: Private-Big, Private-Photos, Private-Docs, code test1234, Start with Windows **off**. Open a file in each folder (Notepad / Photos) and close it. **Lock all**, then unlock only Private-Photos. | Private-Big and Private-Docs Locked, Private-Photos Unlocked. | No | |
+| S2 | With FolderLatch still running, run the script. | "FolderLatch is running. Exit it first …". Nothing changed. | Partly | |
+| S3 | End FolderLatch with Task Manager (as R7, so Private-Photos stays unlocked). `Get-TestEnvState.ps1`. | Private-Big, Private-Docs `Absent+store`; Private-Photos `Junction`. | No | |
+| S4 | Run the script with `-WhatIf` added. | Lists 3 folders: two "FolderLatch 2.0, locked (hidden)", Private-Photos "unlocked (a link at its path)" with its item count. Lines "-WhatIf: would put back: …". `Get-TestEnvState.ps1` unchanged; settings file in app-v2 still there. | Yes | |
+| S5 | Run the script; answer **N**. | "Nothing was changed." `Get-TestEnvState.ps1` unchanged. | Yes | |
+| S6 | Run the script; answer **Y**. | One question "Put all 3 folder(s) back?". Each folder "done (N item(s))". Summary: Put back 3, settings removed, "A copy of the settings is in: …\FolderLatch-settings-backup-…". Exit code 0 (`$LASTEXITCODE`). | Yes | |
+| S7 | `Get-TestEnvState.ps1 -Full`. `icacls` on a file you opened in S1. Open a few files. `Test-Path E:\FolderLatch-Test\app-v2\folderlatch2.settings.json`. Look in the backup folder. | All folders normal folders (no junction, no store), counts match. No `(DENY)` line. Files open. `False`. The backup holds the settings file and `where-from.txt`. | Yes | |
+| S8 | Run the script again (`pwsh -File $rec @t -TestAnswer N` also works). | "No folders hidden by FolderLatch were found." No question. Nothing changes. | Yes | |
+| S9 | **1.0 locks:** `Reset-TestEnv.ps1`, `Lock-TestEnvV1.ps1`, then run the script with `pwsh` and answer Y. | Folders listed as "FolderLatch 1.0 lock"; "Removing the 1.0 block …" with a progress bar (minutes for Private-Big). All back, visible, no `(DENY)`, counts match (`-Full`). | Yes | |
+| S10 | **Start-up entry** *(optional)*: `Reset-TestEnv.ps1`; in app-v2 Setup switch Start with Windows **on**; Lock all; Exit. Run `powershell -ExecutionPolicy Bypass -File $rec -Path 'E:\FolderLatch-Test,H:\FolderLatch-Test' -TestSettingsFolder E:\FolderLatch-Test\s-settings` (no `-TestSkipRunKey`, no `-AppFolder`), answer Y. Then `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v FolderLatch`, then `./tools/testenv/Restore-RunKey.ps1`. | Folders back; app-v2's settings removed (found through the start-up entry); `reg query` finds no FolderLatch value. Restore-RunKey puts your own entry back. | Partly | |
+| S11 | **Another account (as after a reinstall):** do R1–R12 of section R (FLOld sets up and locks, then is deleted). Do **not** do R13–R23. | As R12: stores owned by `S-1-5-21-…` (the deleted account). | No | |
+| S12 | Run the script normally (not as administrator). | Under "Will NOT be changed" each storage folder (`E:\FolderLatch-Test\.folderlatch-store`, `H:\…`) is listed as belonging to another (or a deleted) Windows account (the folder names inside can't be read yet); summary "N folder(s) belong to another (or a deleted) Windows account. Run this script again as administrator". Exit code 3. Nothing changed (R12 still true). | No | |
+| S13 | Start → `PowerShell` → right-click **Windows PowerShell** → **Run as administrator**. `cd` to the repo folder, set `$rec` and `$t` again, run the script, answer Y. | "Running as administrator". All four folders listed (including プライベート 写真), then put back. Summary: Put back 4. | No | |
+| S14 | In your normal account: `Get-TestEnvState.ps1 -Full`; `(Get-Acl E:\FolderLatch-Test\Private-Big).Owner`; open files from each folder, also the files FLOld opened in R5. | All normal folders, counts match, no store. Private-Big's owner is now **you**; files inside may still show the deleted account as owner (only what FolderLatch blocked was changed) but open normally. Then R24–R26 to clean up. | No | |
+
+Finish: `Reset-TestEnv.ps1`; delete `E:\FolderLatch-Test\s-settings` and the `FolderLatch-settings-backup-*` folders in
+`%TEMP%` if you like.
+
+---
+
 ## K. Look and feel
 
 Start: app running with 3 folders.

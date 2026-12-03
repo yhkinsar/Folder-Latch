@@ -3,6 +3,46 @@
 Use this if the app won't start, the settings file was lost, the code is forgotten, or Windows was reinstalled.
 You only need tools that come with Windows. Nothing is encrypted, so nothing can be lost by following these steps.
 
+## Last resort: the recovery script
+
+If nothing else works, or you simply want every folder back and FolderLatch gone, use the script
+`Recover-FolderLatch.ps1` (in FolderLatch's source code, folder `tools\recovery`; it is a single file). It needs no app, no settings
+file and no unlock code. It finds every folder FolderLatch has hidden, on all your drives, and puts each one back where
+it was as a normal folder. Your files are not changed.
+
+1. Exit FolderLatch if it runs (tray icon, Exit). The script refuses to run while it does.
+2. Copy `Recover-FolderLatch.ps1` to any folder (for example your Desktop or a USB stick).
+3. Right-click the file, **Run with PowerShell**. If Windows asks about the execution policy, answer **Y**.
+   Or open **Windows PowerShell** (Start, type `PowerShell`) and type this (change the folder to where you put it):
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "$HOME\Desktop\Recover-FolderLatch.ps1"
+   ```
+
+4. The script looks through your drives (a big drive takes a few minutes) and lists what it found. Nothing is changed
+   yet. Then it asks **once**: `Put all N folders back? [Y/N]`. Type `Y` and press Enter.
+5. It puts the folders back, then removes FolderLatch's settings and its "start with Windows" entry, so nothing of
+   FolderLatch is left. It keeps a copy of the settings in your TEMP folder and tells you where. At the end it shows a
+   summary and where its log file is.
+
+Good to know:
+
+- To look only at one drive or folder, add `-Path`, e.g. `... -File "...\Recover-FolderLatch.ps1" -Path 'D:\'`. Give the
+  folder that **contained** the hidden folder (or the drive). To see what it would do without changing anything, add
+  `-WhatIf`.
+- A folder is **left where it is** when something else is now at its old path, or FolderLatch's note of its old path is
+  missing or damaged. The script never guesses: it tells you where the folder is, so you can move it by hand
+  (section 2 below).
+- After a Windows reinstall, or when the folders belong to another Windows account, the script says
+  **run it as administrator**: Start, type `PowerShell`, right-click **Windows PowerShell**, **Run as administrator**, then
+  type the line from step 3. As administrator it only makes you the owner of FolderLatch's own storage folders and of the
+  few files FolderLatch blocked one by one.
+- If FolderLatch is still installed and you start it afterwards, it runs Setup as on a new PC. If the script kept the
+  settings (because a folder was left behind), FolderLatch shows the folders that were put back as **Needs attention**:
+  remove them in Settings, or delete its settings file to start fresh (section 5).
+
+The rest of this page does the same by hand, one folder at a time.
+
 ## What FolderLatch 2.0 does on disk
 
 Example: you latched `D:\Private`.
