@@ -11,7 +11,8 @@ namespace FolderLatch.Core;
 /// <item><see cref="Analyze"/>: for each store in the parent of such an entry, list the <c>&lt;id&gt;.origin</c> files
 /// (the store's deny is lifted for the listing and put back at once; only possible when this user owns the store), and
 /// match each entry to the ONE origin that names exactly its path (<see cref="RecoveryPaths"/>). The store, the id folder
-/// and every target in the record must belong to this user; otherwise the entry needs the elevated helper
+/// and every target in the record must belong to this user (its SID or an enabled group of its token, see
+/// <see cref="Ownership.CurrentOwners"/>); otherwise the entry needs the elevated helper
 /// (<see cref="OwnershipRepair"/>) first.</item>
 /// <item><see cref="Apply"/>: protect the matched ids again with DPAPI for this user and save the settings once. Status,
 /// code, shortcut, auto-lock and every other option stay as they are; the state (Locked, Unlocked, ...) is whatever
@@ -40,12 +41,13 @@ public static class FolderRecovery
     }
 
     /// <summary>Finds the ids of every entry that needs recovery. Writes nothing but the store's own deny (lifted, put back).</summary>
-    public static RecoveryPlan Analyze(LatchSettings settings) => Analyze(settings, Ownership.CurrentUser);
+    public static RecoveryPlan Analyze(LatchSettings settings) => Analyze(settings, Ownership.CurrentOwners);
 
-    internal static RecoveryPlan Analyze(LatchSettings settings, SecurityIdentifier user)
+    /// <param name="owners">The SIDs whose ownership this process can use (<see cref="Ownership.CurrentOwners"/>).</param>
+    internal static RecoveryPlan Analyze(LatchSettings settings, IReadOnlySet<SecurityIdentifier> owners)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(owners);
         var matches = new List<RecoveryMatch>();
         var needOwnership = new List<string>();
         var unmatched = new List<string>();
@@ -60,7 +62,7 @@ public static class FolderRecovery
                 continue;
             }
 
-            AnalyzeStore(group.Key, entries, user, matches, needOwnership, unmatched);
+            AnalyzeStore(group.Key, entries, owners, matches, needOwnership, unmatched);
         }
 
         // Two entries can't claim the same id (paths are unique), but never let one id serve two folders.
@@ -116,7 +118,7 @@ public static class FolderRecovery
         return new RecoveryResult(changed.Count, settings.Folders.Count(NeedsRecovery));
     }
 
-    private static void AnalyzeStore(string store, List<FolderEntry> entries, SecurityIdentifier user, List<RecoveryMatch> matches,
+    private static void AnalyzeStore(string store, List<FolderEntry> entries, IReadOnlySet<SecurityIdentifier> owners, List<RecoveryMatch> matches,
         List<string> needOwnership, List<string> unmatched)
     {
         var paths = entries.Select(e => e.Path).ToList();
@@ -129,7 +131,7 @@ public static class FolderRecovery
         Dictionary<string, List<string>> origins;
         try
         {
-            if (!Ownership.GetOwner(store).Equals(user))
+            if (!owners.Contains(Ownership.GetOwner(store)))
             {
                 needOwnership.AddRange(paths);
                 return;
@@ -165,7 +167,7 @@ public static class FolderRecovery
                     continue;
                 }
 
-                if (OwnedBy(folder, user))
+                if (OwnedBy(folder, owners))
                 {
                     matches.Add(new RecoveryMatch(entry.Path, folder.Id));
                 }
@@ -268,11 +270,11 @@ public static class FolderRecovery
         return !attributes.HasFlag(FileAttributes.ReparsePoint) || Junction.PointsTo(folder.Path, folder.IdFolder);
     }
 
-    /// <summary>True if <paramref name="user"/> owns the id folder and every recorded target that is still inside it.</summary>
-    private static bool OwnedBy(AdoptedFolder folder, SecurityIdentifier user)
+    /// <summary>True if one of <paramref name="owners"/> owns the id folder and every recorded target that is still inside it.</summary>
+    private static bool OwnedBy(AdoptedFolder folder, IReadOnlySet<SecurityIdentifier> owners)
     {
         using var hint = Ownership.OpenNoFollow(folder.IdFolder, writeOwner: false);
-        if (!Ownership.GetOwner(hint).Equals(user))
+        if (!owners.Contains(Ownership.GetOwner(hint)))
         {
             return false;
         }
@@ -289,7 +291,7 @@ public static class FolderRecovery
             try
             {
                 using var handle = Ownership.OpenByIdNoFollow(hint, target.FileId, writeOwner: false);
-                if (JunctionLatch.IsInside(FileIds.GetFinalPath(handle), root) && !Ownership.GetOwner(handle).Equals(user))
+                if (JunctionLatch.IsInside(FileIds.GetFinalPath(handle), root) && !owners.Contains(Ownership.GetOwner(handle)))
                 {
                     return false;
                 }

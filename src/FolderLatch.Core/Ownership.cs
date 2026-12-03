@@ -62,6 +62,30 @@ internal static partial class Ownership
     }
 
     /// <summary>
+    /// Every SID whose ownership gives this process the owner's implicit rights (WRITE_DAC): the user and each ENABLED group
+    /// of the token (deny-only groups are left out, as Windows does). An account whose token has BUILTIN\Administrators
+    /// enabled (the built-in Administrator, UAC turned off, or the app run as administrator) creates files owned by that
+    /// group, not by the user's own SID, and can still change their permissions without anything more.
+    /// </summary>
+    public static HashSet<SecurityIdentifier> CurrentOwners
+    {
+        get
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var owners = new HashSet<SecurityIdentifier> { identity.User ?? throw new InvalidOperationException("The current Windows user has no SID.") };
+            foreach (var group in identity.Groups ?? [])
+            {
+                if (group is SecurityIdentifier sid)
+                {
+                    owners.Add(sid); // WindowsIdentity.Groups lists only enabled, non-deny-only, non-logon groups
+                }
+            }
+
+            return owners;
+        }
+    }
+
+    /// <summary>
     /// Opens a file or folder ITSELF (a junction or symbolic link is opened as the link, never followed), with backup
     /// semantics, for its attributes and owner; <paramref name="writeOwner"/> also asks for WRITE_OWNER.
     /// </summary>

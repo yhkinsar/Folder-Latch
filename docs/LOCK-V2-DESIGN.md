@@ -765,6 +765,13 @@ section R the owner's test with a second Windows account.
   outside the id folder and files with a second hard link are skipped; bad SIDs, files, settings and arguments are
   refused). Functional: `s14` (same account, no elevation requested, recorded through the Debug-only seam
   `FOLDERLATCH_TEST_ELEVATION_LOG`). The elevated path itself (UAC, another account's SID) is only in TESTING R.
+- **Tests on an elevated runner (CI, 2026-12-03).** The GitHub-hosted runner runs as the built-in Administrator with UAC
+  off. Two things broke 38 tests there that pass non-elevated: (1) new files are owned by BUILTIN\Administrators, not the
+  user's SID, and `FolderRecovery` accepted only the user's SID: a real bug for such accounts (needless elevation), now
+  any enabled SID of the token counts (`Ownership.CurrentOwners`); (2) `OwnershipRepair.Run` turns on the backup and
+  restore privileges for the whole process, so every later or parallel test listed through its denies. The test
+  assembly's module initializer `NonElevatedToken` removes both privileges and makes the user's SID the default owner,
+  so the tests always run as the non-elevated app does (a no-op on a normal run).
 
 ---
 

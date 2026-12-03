@@ -73,16 +73,22 @@ public sealed class OwnershipRepairTests : IDisposable
 
         var report = OwnershipRepair.Run(settings, Me, [AppDir]); // the real listing: denied to a non-elevated user
 
-        if (Ownership.EnableBackupAndRestore())
-        {
-            Assert.Equal(0, report.Errors); // the tests run elevated: the backup listing works
-        }
-        else
-        {
-            Assert.Equal(new OwnershipReport(Changed: 0, Unchanged: 1, Skipped: 0, Errors: 1), report);
-        }
-
+        Assert.Equal(new OwnershipReport(Changed: 0, Unchanged: 1, Skipped: 0, Errors: 1), report);
         Assert.Equal(before, Snapshot(folder));
+    }
+
+    [Fact]
+    public void TheTestProcess_NeverHoldsBackupRights_SoDeniesHoldForEveryTest()
+    {
+        // Regression (CI on an elevated runner): Run turns the backup and restore privileges on for the whole process, and
+        // every test running at the same time or later then listed straight through the denies it checks.
+        // NonElevatedToken removes both from the test process's token, so this holds even when the runner is elevated.
+        Assert.False(Ownership.EnableBackupAndRestore());
+        var folder = _v2.Locked();
+        OwnershipRepair.Run(SaveSettings(folder.Path), Me, [AppDir], Listing(folder));
+        _v2.AssertLocked(folder);
+        using var file = File.Create(Path.Combine(_v2.Root, "new.txt"));
+        Assert.Equal(Me, Ownership.GetOwner(file.SafeFileHandle)); // the user's own SID, also when the runner is an administrator
     }
 
     [Fact]

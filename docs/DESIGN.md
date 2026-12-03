@@ -294,7 +294,9 @@ account's SID, so the new user can't change their denies without admin. With the
 shows those folders as **Needs attention** and offers **Recover folders** (status window, and Settings):
 
 1. It asks for the code in the settings (the old code). No code, no recovery. A wrong code changes nothing.
-2. `FolderRecovery.Analyze` (no elevation): for each store in the parent of such a folder, if the user owns it, its
+2. `FolderRecovery.Analyze` (no elevation): for each store in the parent of such a folder, if the user owns it (its own SID or
+   an enabled group of its token, e.g. BUILTIN\Administrators for the built-in Administrator or with UAC off: Windows
+   gives the owner's rights to both; a deny-only group of a filtered token doesn't count), its
    deny is lifted, the `<id>.origin` files are listed and read, and the deny is put back at once. Each entry is matched
    to the ONE origin that names **exactly** its path (`RecoveryPaths`: full path, no trailing separator, compared
    case-insensitively; no Unicode folding, no short names; several origins for one path, a missing id folder or a

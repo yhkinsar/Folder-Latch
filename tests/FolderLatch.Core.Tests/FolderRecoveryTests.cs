@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 
 namespace FolderLatch.Core.Tests;
@@ -216,6 +217,43 @@ public sealed class FolderRecoveryTests : IDisposable
             File.Delete(ghost.OriginPath);
             File.WriteAllBytes(locked.OriginPath, origin);
         }
+    }
+
+    [Fact]
+    public void ItemsOwnedByAGroupTheTokenCanUse_AreMatched_ElseTheyNeedTheHelper()
+    {
+        // Regression (CI on an elevated runner): an administrator whose token has BUILTIN\Administrators enabled creates
+        // files owned by that group, not by the user's SID. Windows gives the owner's rights to every enabled SID of the
+        // token, so such a store is the user's to recover without the elevated helper. Here the test user's own SID
+        // stands in for that group, next to a "user" SID that owns nothing.
+        var locked = _v2.Locked();
+        var entry = Entry(locked);
+        entry.Id = null;
+        var settings = new LatchSettings { Folders = [entry] };
+        var owner = Ownership.GetOwner(locked.Store);
+        var someoneElse = new SecurityIdentifier("S-1-5-21-1-2-3-1001");
+
+        var plan = FolderRecovery.Analyze(settings, new HashSet<SecurityIdentifier> { someoneElse, owner });
+        Assert.Equal([new RecoveryMatch(locked.Path, locked.Id)], plan.Matches);
+        Assert.Empty(plan.NeedOwnership);
+
+        plan = FolderRecovery.Analyze(settings, new HashSet<SecurityIdentifier> { someoneElse });
+        Assert.Empty(plan.Matches);
+        Assert.Equal([locked.Path], plan.NeedOwnership);
+        _v2.AssertLocked(locked);
+    }
+
+    [Fact]
+    public void CurrentOwners_AreTheUserAndTheEnabledGroups_NotADenyOnlyAdministrators()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var owners = Ownership.CurrentOwners;
+
+        Assert.Contains(identity.User!, owners);
+        // Elevated (or the built-in Administrator, UAC off): Administrators is enabled and its files are the user's. A
+        // filtered token (UAC on, not elevated) has it deny-only: a store owned by Administrators needs the helper.
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        Assert.Equal(new WindowsPrincipal(identity).IsInRole(administrators), owners.Contains(administrators));
     }
 
     [Fact]
