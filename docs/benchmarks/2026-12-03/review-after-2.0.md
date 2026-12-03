@@ -231,3 +231,49 @@ change visible behaviour, publish settings, the lock design or the security mode
 | O6 | InvariantGlobalization / TieredPGO; source-generated JSON | — | Owner decision (publish settings). Source-generated JSON not done (settings are written rarely; byte-identical output would need its own test) |
 | O7 | Recovery script: `CountItems` full walk; one thread per drive | CONFIRMED | Owner decision (output) / list only |
 | O8 | Dead code | CONFIRMED | `LatchQueue.HasLock` removed `c15ad6d`. Test-only helpers (`FolderList.LockAll`, `LatchQueue.Snapshot`, `FolderMigration.HasPendingWork`/`CompleteMigration`, `SettingsStore` v1 writer) kept: tests and the v1 migration tests use them. Publish/PostView skip and theme init before `--lock`: not done (small, UI-visible timing) |
+
+## Gate 2 (after independent review fixes)
+
+Run `2.0.1-gate2`, 17:39–19:16 on 2026-12-03: Debug build of the branch after the 16 fix commits since `9777f5a` (head
+`cab7f90`), published by `Run-FuncTest.ps1`, `-Scenarios all` (s1–s15 and s6, every scenario except `s6big` and `tray`),
+idle 30 min, soak 45 min. `./build.ps1` before it: **420 Core tests passed**, Release exe published. The test environment
+was reset before (all folders Unlocked, no stores on E:/H:) and the driver reset it between scenarios. The App-only fixes
+(M1 adopt error keeps the entry Pending, M5 deferred unlock re-queued / `LockNow` epoch) have no unit tests; they are
+exercised by s7 (remove), s6 (migration, including restart mid-conversion), s2 (lock, sign-out and exit simulation), s11
+(kill during adopt/lock/unlock) and s15 (`WM_CLOSE` / taskkill lock-all).
+
+**217 checks: 214 PASS, 0 FAIL, 3 SKIP.** (Gate 1: 213 PASS, 1 FAIL, 3 SKIP.)
+
+| Scenario | PASS | FAIL | SKIP |
+|---|---:|---:|---:|
+| s1 setup | 37 | | |
+| s2 lock / unlock | 33 | | |
+| s3 shortcuts | 9 | | |
+| s4 outside changes | 12 | | |
+| s5 drives | 8 | | |
+| s6 migration | 16 | | 3 |
+| s7 remove | 17 | | |
+| s8 privacy | 8 | | |
+| s9 delete | 11 | | |
+| s10 resources | 7 | | |
+| s11 kill | 4 | | |
+| s12 put back | 10 | | |
+| s13 Japanese | 21 | | |
+| s14 recover | 12 | | |
+| s15 review | 9 | | |
+
+- SKIP: the same three s6 checks as in every run on the 50k copy (conversion finished 8 s after the first start;
+  `s6big` covers them).
+- Idle 30 min, all locked: **16 ms CPU, 317 context switches in 1,741 s (0.182/s) PASS** (gate 1: 31 ms, 0.30/s FAIL),
+  0 writes, private 29.6 → 26.1 MB, GDI 134 flat, USER 88 → 79. The 0.30/s failure of gate 1 did not repeat: this run had
+  7 `WM_DEVICECHANGE` broadcasts (one at 476 s, a burst of 3 at 545 s and 3 at 548 s) against 16 in gate 1, which supports
+  the earlier attribution to Windows device-change broadcasts, not to the app. Per-thread data:
+  `functest-idle-threads-gate2.csv`, broadcasts: `functest-idle-broadcasts-gate2.csv`. The threshold was not changed.
+  The 5-minute unlocked + auto-lock idle: 0 ms CPU, 18 context switches in 300 s.
+- Soak 45 min, 682 cycles, 0 failed cycles: handles +0.7, GDI +0.0, USER +0.3; private floor 33.2 → 33.9 MB, peak
+  40.1 → 41.2 MB (gate 1: floor 33.2 → 34.7, peak 41.0 → 40.5; peaks 40–41 MB as before). No sign of the slow creep
+  seen in gate 1's floors (33.2 → 35.2 MB).
+- s15 start-up / latency numbers: `review-windows-gate2.csv`. The HKCU Run value was absent after every scenario; no path
+  outside the two test roots was used (G: untouched).
+- Not verified: unchanged from "Not verified" above (real tray, real Win+L / sign-out, Release exe with folders,
+  `s6big`); the PC's CPU load was not recorded during this run.
