@@ -86,7 +86,7 @@ adoption didn't happen, drop `Pending`; old path absent and id folder present �
 | L3 | Check the old path is **our** junction, then remove it (the link only). `SHChangeNotify(SHCNE_RMDIR)`. | 0.2–0.6 ms (<1 ms on E:) |
 | L4 | Scan shortcut sources (once for all folders in a Lock all; §5). | 19–312 ms for 10–1,000 links |
 | L5 | Append new targets (file ID + kind + path) to the record (flush). | in §8 totals |
-| L6 | Deny each recorded target (non-inherited; file `ReadData|ExecuteFile`, folder `ReadData`), opened by file ID; **check its final path is inside the id folder before writing**. | 7–78 ms for 10–1,000 |
+| L6 | Deny each recorded target (non-inherited; file `ReadData|ExecuteFile`, folder `ReadData`), opened by file ID; **check its final path is inside the id folder before writing**. Since 2.0.2 (independent review L7) a file with more than one hard link is neither recorded (L5) nor denied: the deny would also block its names outside the folder. | 7–78 ms for 10–1,000 |
 | L7 | Append `state locked`. | — |
 
 Locking a folder that is already `Locked` does nothing (no scan, no write). Lock all scans only if at least one
@@ -98,7 +98,7 @@ locked. This makes Win+L with everything locked a no-op (today the prototype res
 | Step | What |
 |---|---|
 | U1 | Append `state unlocking`. |
-| U2 | Remove each recorded target deny (opened by file ID, path checked). Missing files are skipped. |
+| U2 | Remove each recorded target deny (opened by file ID, path checked). Missing files are skipped. A hard-linked file recorded by 2.0.0/2.0.1 whose final path is its outside name still gets its deny removed when one of its names is inside the id folder (removal only; never added). |
 | U3 | Delete the record, but only if U2 had no errors (so a retry finds it). |
 | U4 | Create the junction (fails if something else is at the old path → Conflict). `SHChangeNotify(SHCNE_MKDIR)`. |
 | U5 | Remove the id-folder deny. |

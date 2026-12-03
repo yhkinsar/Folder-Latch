@@ -74,7 +74,9 @@ Rules:
 - `JunctionLatch.Unlock` and migration must still remove locks made by **every earlier version**: explicit inherited
   (`ContainerInherit|ObjectInherit`) Deny Everyone `ReadData|ExecuteFile` + Hidden/System (v0.1–v1.0, `Latch.cs`),
   removed with forced propagation.
-- Never write a deny to a file opened by ID unless its final path is inside the id folder.
+- Never write a deny to a file opened by ID unless its final path is inside the id folder, and never to a file with more
+  than one hard link (2.0.2). The only exception is removing a deny: a hard-linked file one of whose names is inside the
+  id folder (recorded by 2.0.0/2.0.1) gets its deny removed even when its final path is the outside name.
 - `JunctionLatch.GetState` (v2 folders) and `FolderMigration.GetState` (any settings entry) are the only places that
   decide the state. Don't duplicate that logic in the UI.
 - Any change to the steps, ACEs or files needs `docs/DESIGN.md`, `docs/RECOVERY.md`, `tools/recovery/Recover-FolderLatch.ps1`

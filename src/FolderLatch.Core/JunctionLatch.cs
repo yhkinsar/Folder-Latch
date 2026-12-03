@@ -727,10 +727,19 @@ public static class JunctionLatch
             }
 
             report.Targets++;
-            if (known.Add(target.FileId))
+            if (known.Contains(target.FileId))
             {
-                add.Add(new RecordedTarget(target.FileId, target.IsDirectory, target.Path));
+                continue;
             }
+
+            if (!target.IsDirectory && HasOtherHardLinks(hint, target.FileId))
+            {
+                report.SkippedHardLinks++; // its deny would also block its names outside the folder: never recorded
+                continue;
+            }
+
+            known.Add(target.FileId);
+            add.Add(new RecordedTarget(target.FileId, target.IsDirectory, target.Path));
         }
 
         DenyRecord.AppendTargets(folder.RecordPath, volume, add); // flushed before any deny is written
@@ -763,13 +772,25 @@ public static class JunctionLatch
         try
         {
             using var handle = FileIds.OpenById(hint, target.FileId, writeDac: true);
-            if (!IsInside(FileIds.GetFinalPath(handle), root))
+            var isDirectory = FileIds.IsDirectory(handle);
+            var linked = !isDirectory && Ownership.LinkCount(handle) > 1;
+            var finalPath = FileIds.GetFinalPath(handle);
+            if (!IsInside(finalPath, root) && !(linked && !add && HasNameInside(finalPath, root)))
             {
-                report.SkippedOutside++; // the ID now names something else (restore, clone, moved out): never touch it
+                // The ID now names something else (restore, clone, moved out): never touch it. Exception: REMOVING the
+                // deny of a hard-linked file one of whose names is inside the id folder (recorded by 2.0.1 or earlier;
+                // its final path may be the outside name).
+                report.SkippedOutside++;
                 return;
             }
 
-            if (DenyAce.Set(handle, DenyAce.MaskFor(FileIds.IsDirectory(handle)), add))
+            if (linked && add)
+            {
+                report.SkippedHardLinks++; // independent review L7: a deny would also block its names outside the folder
+                return;
+            }
+
+            if (DenyAce.Set(handle, DenyAce.MaskFor(isDirectory), add))
             {
                 report.DeniesWritten++;
                 step?.Invoke(stepPrefix + report.DeniesWritten);
@@ -794,6 +815,24 @@ public static class JunctionLatch
             report.Errors++;
         }
     }
+
+    /// <summary>True if the file with this ID has more than one hard link. False if it can't be opened (decided later).</summary>
+    private static bool HasOtherHardLinks(Microsoft.Win32.SafeHandles.SafeFileHandle hint, UInt128 fileId)
+    {
+        try
+        {
+            using var handle = FileIds.OpenById(hint, fileId, writeDac: false);
+            return !FileIds.IsDirectory(handle) && Ownership.LinkCount(handle) > 1;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True if one of the names (hard links) of the file at <paramref name="finalPath"/> is inside <paramref name="root"/>.</summary>
+    private static bool HasNameInside(string finalPath, string root) =>
+        FileIds.GetHardLinkNames(finalPath).Any(name => IsInside(name, root));
 
     /// <summary>
     /// For a target that can't be opened for WRITE_DAC: opens it read-only by file ID and checks whether its v2 deny is

@@ -78,8 +78,8 @@ A crash in between is finished on the next start.
 | L2 | Deny `ReadData` on the id folder. |
 | L3 | Remove the junction (the link only) and any extra junction in the parent that points to the id folder. |
 | L4 | Scan the shortcut sources once for all folders being locked (below). |
-| L5 | Append new targets (file ID, kind, path) to the record (flushed). |
-| L6 | Deny each recorded target, opened **by file ID**; written only if its final path is inside the id folder. |
+| L5 | Append new targets (file ID, kind, path) to the record (flushed). Since 2.0.2 a file with more than one hard link is never recorded (its deny would also block its other names outside the folder). |
+| L6 | Deny each recorded target, opened **by file ID**; written only if its final path is inside the id folder and (files) it has one hard link. |
 | L7 | Append `state locked`, or `scan incomplete <n>` if some source files could not be read (the next lock rescans). |
 
 The folder is hidden after L3 (about a millisecond), so Win+L, sign-out and shutdown are covered even when the scan is
@@ -401,3 +401,4 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
 | 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
 | 2026-12-03 | 2.0.2: an empty real folder at the path of a folder whose id folder holds the data is an interrupted junction: NeedsRepair, repaired toward Locked (owner) | Independent review L5: a kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) left the folder "needs attention" until the owner deleted the empty folder. Only an empty folder is removed (non-recursive); anything inside it stays a Conflict |
+| 2026-12-03 | 2.0.2: shortcut targets with more than one hard link are never recorded or denied (owner) | Independent review L7: the deny also blocked the file's other names outside the folder, and unlock could skip it when the final path was the outside name. Unlock removes such a deny when one of the file's names is inside the id folder (removal only) |

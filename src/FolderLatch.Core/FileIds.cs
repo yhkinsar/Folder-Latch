@@ -163,6 +163,46 @@ public static partial class FileIds
         return Marshal.GetLastPInvokeError() is 2 or 3 ? null : File.GetAttributes(path);
     }
 
+    /// <summary>
+    /// Every name (hard link) of the file at <paramref name="path"/>, as full paths on the same drive (FindFirstFileNameW /
+    /// FindNextFileNameW; the names come volume-relative and get <paramref name="path"/>'s drive root). Empty if they can't
+    /// be read.
+    /// </summary>
+    internal static IReadOnlyList<string> GetHardLinkNames(string path)
+    {
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root))
+        {
+            return [];
+        }
+
+        var names = new List<string>();
+        var buffer = new char[1024];
+        var length = (uint)buffer.Length;
+        var find = FindFirstFileNameW(LongPath(path), 0, ref length, buffer);
+        if (find == InvalidHandle)
+        {
+            return [];
+        }
+
+        try
+        {
+            do
+            {
+                var name = new string(buffer, 0, (int)Math.Min(length, (uint)buffer.Length)).TrimEnd('\0');
+                names.Add(Path.Combine(root, name.TrimStart('\\')));
+                length = (uint)buffer.Length;
+            }
+            while (FindNextFileNameW(find, ref length, buffer));
+        }
+        finally
+        {
+            FindClose(find);
+        }
+
+        return names;
+    }
+
     /// <summary>True if nothing is at <paramref name="path"/> (error 2 or 3); false if something is, or on any other error.</summary>
     internal static bool IsMissing(string path) =>
         GetFileAttributesW(LongPath(path)) == InvalidFileAttributes && Marshal.GetLastPInvokeError() is 2 or 3;
@@ -354,6 +394,19 @@ public static partial class FileIds
 
     [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint GetFileAttributesW(string path);
+
+    private static readonly IntPtr InvalidHandle = new(-1);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr FindFirstFileNameW(string fileName, uint flags, ref uint length, [Out] char[] linkName);
+
+    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FindNextFileNameW(IntPtr find, ref uint length, [Out] char[] linkName);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FindClose(IntPtr find);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeFileHandle OpenFileById(SafeFileHandle hint, ref FILE_ID_DESCRIPTOR id, uint access, uint share,
