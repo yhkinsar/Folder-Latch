@@ -15,6 +15,7 @@ $script:RunSubKey    = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $script:RunValueName = 'FolderLatch'   # StartupRegistration.cs: HKCU\...\Run\FolderLatch
 $script:DefaultERoot = 'E:\FolderLatch-Test'
 $script:DefaultHRoot = 'H:\FolderLatch-Test'
+$script:JapaneseName = 'プライベート 写真'
 
 function Get-FullPathSafe([string]$Path) { [IO.Path]::GetFullPath($Path).TrimEnd('\') }
 
@@ -63,6 +64,9 @@ function Get-EnvLayout([string]$ERoot, [string]$HRoot) {
             [pscustomobject]@{ Name = 'Private-Docs';   Root = $HRoot; Path = Join-Path $HRoot 'Private-Docs' }
         )
         Control = [pscustomobject]@{ Name = 'Not-Latched'; Root = $ERoot; Path = Join-Path $ERoot 'Not-Latched' }
+        # Japanese names (functional-test s13, TESTING section JP). Not in the v1.0 settings unless asked
+        # (Lock-TestEnvV1.ps1 -WithJapanese), so the other scenarios keep their three folders.
+        Japanese = [pscustomobject]@{ Name = $script:JapaneseName; Root = $ERoot; Path = Join-Path $ERoot $script:JapaneseName }
     }
 }
 
@@ -241,6 +245,7 @@ function Get-KnownFiles([string]$Name) {
         'Private-Photos' { 'Readme-Private.txt', 'Trip\img-0001.jpg', 'Family\img-0001.jpg' }
         'Private-Docs'   { 'Readme-Private.txt', 'Letters\letter1.txt', 'Taxes\2025\summary.txt' }
         'Not-Latched'    { 'Readme-Control.txt', 'public.txt' }
+        'プライベート 写真' { 'メモ.txt', '写真 アルバム\旅行 2026\京都の写真.jpg', 'ＦＵＬＬ　ＷＩＤＴＨ　フォルダ\全角　ファイル　１.txt' }
         default          { @() }
     }
 }
@@ -278,6 +283,24 @@ function New-RealFiles([string]$Name, [string]$Dir) {
             New-TextFile "$Dir\Taxes\2025\summary.txt" 'Fake tax summary.'
             1..40 | ForEach-Object { New-TextFile ("$Dir\Misc\doc-{0:00}.txt" -f $_) "Document $_" }
             return [pscustomobject]@{ Files = 45; Folders = 4 }
+        }
+        'プライベート 写真' {
+            # Kanji, hiragana, katakana, full-width letters and the ideographic space U+3000, and one file whose full
+            # path is 240 characters here (about 280 once it is inside the store).
+            New-TextFile "$Dir\メモ.txt" 'プライベート 写真: 日本語の名前のテスト用フォルダ。Throw-away data.'
+            $trip = Join-Path $Dir '写真 アルバム\旅行 2026'
+            New-Item -ItemType Directory -Force -Path $trip | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $trip '京都の写真.jpg'), (New-JpegLikeBytes 30000 7))
+            1..120 | ForEach-Object { [IO.File]::WriteAllBytes((Join-Path $trip ('京都の写真 {0:000}.jpg' -f $_)), (New-JpegLikeBytes (6000 + ($_ % 7) * 500) (1000 + $_))) }
+            1..60 | ForEach-Object { New-TextFile (Join-Path $Dir ('ひらがな の てがみ\てがみ {0:00}.txt' -f $_)) "てがみ $_" }
+            1..60 | ForEach-Object { New-TextFile (Join-Path $Dir ('カタカナ フォルダ\ファイル {0:00}.txt' -f $_)) "ファイル $_" }
+            $wide = Join-Path $Dir 'ＦＵＬＬ　ＷＩＤＴＨ　フォルダ'
+            New-TextFile (Join-Path $wide '全角　ファイル　１.txt') '全角のファイル'
+            1..20 | ForEach-Object { New-TextFile (Join-Path $wide ('全角　{0:00}.txt' -f $_)) "全角 $_" }
+            $fileName = '長いファイル名.txt'
+            $pad = 240 - (Join-Path $Dir '長い名前 ').Length - 1 - $fileName.Length
+            New-TextFile (Join-Path (Join-Path $Dir ('長い名前 ' + ('長' * $pad))) $fileName) 'long'
+            return [pscustomobject]@{ Files = 265; Folders = 6 }   # incl. marker
         }
         'Not-Latched' {
             New-TextFile "$Dir\Readme-Control.txt" 'Control folder: never latched, must stay untouched and always visible.'

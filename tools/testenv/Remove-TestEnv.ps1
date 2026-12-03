@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $te = Get-ValidatedEnv $ERoot $HRoot
 if ($te.ExistingRoots.Count -eq 0) { Write-Host 'Nothing to remove.'; return }
 Assert-NoFolderLatchRunning
-$allFolders = @($te.Folders) + @($te.Control)
+$allFolders = @($te.Folders) + @($te.Control) + @($te.Japanese)
 
 foreach ($root in $te.ExistingRoots) {
     foreach ($l in (Invoke-Unwind $root $allFolders)) { Write-Host "  $l" }

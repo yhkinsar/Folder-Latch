@@ -14,7 +14,8 @@
 param(
     [string]$ERoot = 'E:\FolderLatch-Test',
     [string]$HRoot = 'H:\FolderLatch-Test',
-    [int]$TimeoutSeconds = 1800
+    [int]$TimeoutSeconds = 1800,
+    [switch]$WithJapanese   # also lock the Japanese-named folder (rewrites app-v1's settings with four folders first)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +27,10 @@ Assert-NoFolderLatchRunning
 $exe = Join-Path $te.ERoot 'app-v1\FolderLatch.exe'
 $settingsFile = Join-Path $te.ERoot 'app-v1\folderlatch.settings.json'
 if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $settingsFile)) { throw "v1 copy or its settings missing in $($te.ERoot)\app-v1." }
+if ($WithJapanese) {
+    Write-V1Settings (Split-Path $settingsFile) (@($te.Folders.Path) + $te.Japanese.Path)
+    Write-Host "app-v1: v1.0 settings rewritten with $($te.Japanese.Path) (4 folders)."
+}
 $s = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
 foreach ($f in $s.Folders) {
     Assert-NotForbiddenPath $f.Path

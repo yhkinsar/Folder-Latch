@@ -101,7 +101,7 @@ function Get-StoreReport($root) {
 
 $v3Status = Read-V3Status (Join-Path $te.ERoot 'app-v2\folderlatch2.settings.json')
 $reports = @()
-foreach ($f in @($te.Folders) + @($te.Control)) {
+foreach ($f in @($te.Folders) + @($te.Control) + @($te.Japanese)) {
     if (Test-Exists $f.Root) {
         $rep = Get-FolderReport $f
         if ($v3Status) { $rep.Status = $(if ($v3Status.ContainsKey((Get-FullPathSafe $f.Path))) { $v3Status[(Get-FullPathSafe $f.Path)] } else { '(not in app-v2 settings)' }) }

@@ -65,7 +65,7 @@ Write-Host ("Run key HKCU Run\FolderLatch saved to {0}: {1}" -f $backup, $(if ($
 
 $layout = Get-EnvLayout $ERoot $HRoot
 $manifestFolders = @()
-foreach ($f in @($layout.Folders) + @($layout.Control)) {
+foreach ($f in @($layout.Folders) + @($layout.Control) + @($layout.Japanese)) {
     New-Item -ItemType Directory -Force -Path $f.Path | Out-Null
     $real = New-RealFiles $f.Name $f.Path
     $files = $real.Files; $folders = $real.Folders

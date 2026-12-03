@@ -42,7 +42,7 @@ if ($DryRun) {
     return
 }
 $manifest = Read-Manifest $te.ERoot
-$allFolders = @($te.Folders) + @($te.Control)
+$allFolders = @($te.Folders) + @($te.Control) + @($te.Japanese)
 
 foreach ($root in $te.ExistingRoots) {
     $log = Invoke-Unwind $root $allFolders
@@ -62,6 +62,17 @@ foreach ($f in $allFolders) {
             [void](New-BulkTree $f.Path $items)
         }
     }
+}
+# The Japanese-named folder came after the first environments: add it to the manifest once (expected counts).
+if ($manifest -and (Test-Exists $te.Japanese.Path) -and -not @($manifest.Folders | Where-Object Name -eq $te.Japanese.Name).Count) {
+    $all = @(Get-ChildItem -LiteralPath $te.Japanese.Path -Recurse -Force)
+    $manifest.Folders += [pscustomobject]@{
+        Name = $te.Japanese.Name; Root = $te.Japanese.Root; Path = $te.Japanese.Path
+        ExpectedFiles = @($all | Where-Object { -not $_.PSIsContainer }).Count; ExpectedFolders = @($all | Where-Object PSIsContainer).Count
+        KnownFiles = @(Get-KnownFiles $te.Japanese.Name)
+    }
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $te.ERoot 'testenv.json') -Encoding utf8
+    Write-Host "testenv.json: added $($te.Japanese.Path)"
 }
 foreach ($root in $te.ExistingRoots) {
     New-RootShortcuts $root @($te.Folders | Where-Object { (Get-FullPathSafe $_.Root) -eq $root })
