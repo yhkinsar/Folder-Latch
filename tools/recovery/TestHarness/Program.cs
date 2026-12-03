@@ -9,6 +9,10 @@
 //   RecoveryTestHarness migrating-before-move <folder>     1.0 lock, store + origin written, folder not moved yet
 //   RecoveryTestHarness state     <folder> <id>            JunctionLatch.GetState
 //   RecoveryTestHarness damage-record <folder> <id>        overwrite <id>.denies with garbage (store deny lifted and put back)
+//   RecoveryTestHarness tear-record   <folder> <id>        append a target line cut inside a multi-byte character, no line end
+//                                                          (store deny lifted and put back)
+//   RecoveryTestHarness relink        <folder> <id>        make the junction at the path again (a locked folder whose lock or
+//                                                          unlock was cut off: v2 kind "unlocked", record and denies still there)
 //   RecoveryTestHarness drop-origin   <folder> <id>        delete <id>.origin (store deny lifted and put back)
 //   RecoveryTestHarness write-origin  <folder> <id>        write <id>.origin again (UTF-8, no BOM, CR LF)
 //
@@ -92,6 +96,26 @@ internal static class Program
                 {
                     var folder = new AdoptedFolder(path, args[2]);
                     WithStoreOpen(folder.Store, () => File.WriteAllBytes(folder.RecordPath, [0xFF, 0xFE, 0x00, 0x41, 0x0A, 0x54, 0x20, 0x3F]));
+                    return 0;
+                }
+
+                case "tear-record":
+                {
+                    var folder = new AdoptedFolder(path, args[2]);
+                    var torn = new List<byte>(System.Text.Encoding.ASCII.GetBytes("T F " + new string('0', 31) + "1 " + path + @"\"));
+                    torn.AddRange([0xE5, 0x86]); // the first two bytes of a three-byte UTF-8 character
+                    WithStoreOpen(folder.Store, () =>
+                    {
+                        using var stream = new FileStream(folder.RecordPath, FileMode.Append, FileAccess.Write);
+                        stream.Write(torn.ToArray());
+                    });
+                    return 0;
+                }
+
+                case "relink":
+                {
+                    var folder = new AdoptedFolder(path, args[2]);
+                    Junction.Create(folder.Path, folder.IdFolder);
                     return 0;
                 }
 

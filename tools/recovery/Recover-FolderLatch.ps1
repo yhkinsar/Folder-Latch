@@ -14,7 +14,9 @@
        - folders that were half-way through the conversion from 1.0 to 2.0.
        First a quick check of the places FolderLatch's settings name (seconds), then a full scan of the folders (only
        folders, never files) of every drive at the same time; a progress bar per drive shows the folder being scanned.
-    2. Lists what it found and asks ONCE: "Put all N folders back? [Y/N]". Nothing is changed before you answer Y.
+    2. Lists what it found and asks ONCE: "Put all N folders back? [Y/N]". Nothing is changed before you answer Y
+       (without administrator rights a storage folder's block is lifted for a moment to read it during scanning, and
+       put back).
     3. Puts every folder back at its old path as a normal folder: removes FolderLatch's blocks (Deny rules), its links
        and its storage folders. It never deletes or overwrites your files.
     4. Removes FolderLatch's settings (folderlatch2.settings.json, folderlatch.settings.json) and its "start with
@@ -54,7 +56,8 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\Recover-FolderLatch.ps1 -WhatIf
-  Lists what it found and what it would do; changes nothing.
+  Lists what it found and what it would do; changes nothing (a storage folder's block is lifted for a moment to read
+  it during scanning, and put back).
 #>
 [CmdletBinding(SupportsShouldProcess = $true, PositionalBinding = $false)]
 param(
@@ -1218,14 +1221,16 @@ function ConvertFrom-Origin([byte[]]$Bytes) {
 }
 
 # The deny record <id>.denies: returns @{ Ok; FileIds; LastState }. Ok is $false if it is missing or damaged.
+# Decoded leniently: the file ids and keywords are ASCII, so a path line torn in the middle of a multi-byte character (a
+# write cut off, or a sharing flicker) never marks the whole record damaged; an invalid byte becomes U+FFFD in that path.
 function Read-DenyRecord([string]$RecordPath) {
     $result = @{ Exists = $false; Ok = $false; FileIds = @(); LastState = $null }
     if ([FolderLatchRecovery.Native]::GetAttributes($RecordPath) -lt 0) { return $result }
     $result.Exists = $true
     try { $bytes = [FolderLatchRecovery.Native]::ReadSmallFile($RecordPath, 64MB) } catch { return $result }
     if ($null -eq $bytes) { return $result }
-    $strict = New-Object System.Text.UTF8Encoding($false, $true)
-    try { $text = $strict.GetString($bytes) } catch { return $result }
+    $lenient = New-Object System.Text.UTF8Encoding($false, $false)
+    $text = $lenient.GetString($bytes).TrimStart([char]0xFEFF)
     $lines = $text -split "`r?`n"
     if ($lines.Count -eq 0 -or $lines[0] -ne 'FLDENY 1') { return $result }
     $ids = New-Object System.Collections.Generic.List[string]
@@ -1418,7 +1423,7 @@ if ($Path) {
     }
 }
 Say ('Scanning: ' + ($roots -join ', '))
-Say '(A big drive takes a while. Nothing is changed while scanning.)'
+Say '(A big drive takes a while. Nothing is changed while scanning; a storage folder''s block is lifted for a moment to read it, and put back.)'
 
 # ------------------------------------------------------------------------------------------------ scan
 
@@ -1642,7 +1647,9 @@ foreach ($store in $stores) {
             elseif ($at -eq 'OurJunction') { $item.Kind = 'V2Unlocked' }
             else { $item.Kind = 'V2Locked' }
             $item.Record = Read-DenyRecord $recordPath
-            if ($item.Kind -eq 'V2Locked' -and -not $item.Record.Ok) {
+            # Sweep (check every item inside) when the list of blocked files can't be used: any 2.0 kind whose record
+            # exists but is damaged, and a locked folder without one. The record is deleted only after the sweep.
+            if (-not $item.Record.Ok -and ($item.Record.Exists -or $item.Kind -eq 'V2Locked')) {
                 $item.Sweep = $true
                 $item.Note = 'its list of blocked files is ' + $(if ($item.Record.Exists) { 'damaged' } else { 'missing' }) + '; every item inside will be checked (slower)'
             }

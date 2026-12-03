@@ -36,9 +36,13 @@ entry are always checked), `-Force` (run although FolderLatch.exe runs), `-WhatI
    One progress bar per drive shows the folder being scanned; each drive's time and folder count are printed. Item
    counts in the report are computed afterwards, only for the folders found. The scans find:
    - **v2 stores** `.folderlatch-store`. Without administrator rights it lifts the store's Deny Everyone ReadData to
-     list it and puts it back right after reading (the store is unchanged afterwards); as administrator it lists and
+     list it and puts it back right after reading (the store is unchanged afterwards; the script's help, its scanning
+     line and RECOVERY.md say so, also for `-WhatIf`); as administrator it lists and
      reads with backup privilege and changes nothing. For each id folder it reads `<id>.origin` (strict: UTF-8, one line,
-     a full path next to the store, no `.`/`..`) and `<id>.denies`.
+     a full path next to the store, no `.`/`..`) and `<id>.denies` (lenient since 2.0.2: file ids and keywords are ASCII,
+     so a path line torn inside a multi-byte character does not make the whole record damaged). A 2.0 folder of any kind
+     (locked, unlocked, mid-conversion) whose record exists but is damaged, and a locked one without a record, gets a sweep
+     of every item inside before the record is deleted.
    - **v1.0 locks**: a folder whose DACL holds exactly the ACE `Latch.cs` writes — explicit Deny Everyone,
      mask `ReadData|ExecuteFile` (0x21), flags exactly `ContainerInherit|ObjectInherit`. Any other deny is ignored.
    - **mid-conversion** folders: an id folder that still carries the 1.0 ACE (M1 done), a 1.0-locked folder that already
@@ -108,7 +112,8 @@ pwsh -File tools/recovery/Test-RecoverFolderLatch.ps1            # both shells
   targets; settings removed with a backup; a second run finds and changes nothing; an old path of 250 characters (files
   inside longer than 260); a 1.0 lock; mid-conversion (M1 done, and cut off before the move); an occupied old path
   (refused, nothing changed, then put back once freed); a missing origin (left where it is, never guessed; put back
-  once the origin is there); a damaged deny record (every item checked, all target denies gone); a duplicate origin;
+  once the origin is there); a damaged deny record (every item checked, all target denies gone), also on a folder with a link at its path (2.0.2);
+  a record whose last line is torn inside a multi-byte character (read, not "damaged"; 2.0.2); a duplicate origin;
   the quick check (a settings file naming a v2 folder and a 1.0 folder in scope and a locked folder outside `-Path`, plus
   a damaged settings file: both found once, the outside folder left locked, the time per drive reported);
   `-WhatIf` and answer N change nothing. After every recovery: same file list and SHA-256 hashes, no Deny Everyone ACE

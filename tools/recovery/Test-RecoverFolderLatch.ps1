@@ -361,6 +361,43 @@ function Test-DamagedRecord([string]$Exe, [string]$Tag) {
     Check ((Get-Stores $parent).Count -eq 0) 'no store left'
 }
 
+function Test-TornRecord([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag torn record"
+    Write-Host '  case: deny record whose last line is cut inside a multi-byte character (read leniently, no sweep)' -ForegroundColor Cyan
+    $parent = Join-Path $RootH "$Tag\torn"
+    $old = Join-Path $parent 'Torn list'
+    New-Tree $old @('t1.txt', 'keep.txt', 'td\t2.txt')
+    $before = Get-Snapshot $old
+    $idFolder = Invoke-Harness locked $old 't1.txt' 'td'
+    $id = Split-Path -Leaf $idFolder
+    [void](Invoke-Harness tear-record $old $id)
+    Reset-FakeSettings
+    $r = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
+    Check (-not ($r.Output -match 'list of blocked files is damaged')) 'the torn record is not reported as damaged'
+    Assert-Restored $old $before 'folder'
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
+function Test-DamagedRecordUnlocked([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag damaged record, unlocked"
+    Write-Host '  case: deny record damaged on a folder with a link at its path (swept before the record is deleted)' -ForegroundColor Cyan
+    $parent = Join-Path $RootE "$Tag\damaged-unlocked"
+    $old = Join-Path $parent 'Link and denies'
+    New-Tree $old @('t1.txt', 'keep.txt', 'td\t2.txt')
+    $before = Get-Snapshot $old
+    $idFolder = Invoke-Harness locked $old 't1.txt' 'td'
+    $id = Split-Path -Leaf $idFolder
+    [void](Invoke-Harness relink $old $id)
+    [void](Invoke-Harness damage-record $old $id)
+    Reset-FakeSettings
+    $r = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
+    Check ($r.Output -match 'list of blocked files is damaged') 'reports the damaged record'
+    Assert-Restored $old $before 'folder'
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
 function Test-MigratingBeforeMove([string]$Exe, [string]$Tag) {
     $script:Case = "$Tag mid-conversion before the move"
     Write-Host '  case: conversion from 1.0 cut off after the origin file, before the move' -ForegroundColor Cyan
@@ -484,7 +521,7 @@ foreach ($exe in $shells) {
     Write-Host "== $exe ($version)" -ForegroundColor Cyan
     foreach ($r in $Roots) { $d = Join-Path $r $tag; if (Test-Path -LiteralPath $d) { Remove-CaseFolder $d } }
     $p0 = $script:Pass; $f0 = $script:Fail
-    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
+    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-TornRecord', 'Test-DamagedRecordUnlocked', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
         try {
             & $case $exe $tag
         } catch {
