@@ -19,8 +19,11 @@ it was as a normal folder. Your files are not changed.
    powershell -ExecutionPolicy Bypass -File "$HOME\Desktop\Recover-FolderLatch.ps1"
    ```
 
-4. The script looks through your drives (a big drive takes a few minutes) and lists what it found. Nothing is changed
-   yet. Then it asks **once**: `Put all N folders back? [Y/N]`. Type `Y` and press Enter.
+4. The script first checks the places FolderLatch's settings name (a few seconds), then looks through all your drives
+   at the same time, folders only, never files (the slowest drive sets the time; each drive's time is shown; on the test
+   PC six drives with about 1.1 million folders took about 25 seconds, more the first time after a restart). It lists
+   what it found. Nothing is changed yet. Then it asks
+   **once**: `Put all N folders back? [Y/N]`. Type `Y` and press Enter.
 5. It puts the folders back, then removes FolderLatch's settings and its "start with Windows" entry, so nothing of
    FolderLatch is left. It keeps a copy of the settings in your TEMP folder and tells you where. At the end it shows a
    summary and where its log file is.

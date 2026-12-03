@@ -428,6 +428,13 @@ VS Code's own updater (`inno_updater`, versioned subfolder swap) was not run. Ot
 
 - Open latency of the status window and Settings, hidden-and-reused vs created on demand.
 
+## Recovery script, whole PC (2026-12-03)
+
+Six drives (~1.12 M folders), no `-Path`, Windows PowerShell 5.1: scan 596 s with the old sequential scan (cold cache)
+vs ~22–27 s with the folder-only parallel scan (warm cache; slowest drive H:). Same-cache comparison per drive: the new
+listing is 1.4–1.8 times faster with identical findings. Five test folders put back and verified (hashes, no Deny ACE,
+no store). Details: [`benchmarks/2026-12-03/recovery-script-run.md`](benchmarks/2026-12-03/recovery-script-run.md).
+
 ## Other findings from the harness
 
 - **WM_CLOSE bug (fixed in the review):** posting a plain `WM_CLOSE` to the status window (close reason
