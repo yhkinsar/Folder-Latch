@@ -297,7 +297,9 @@ public static class JunctionLatch
             {
                 case AtOldPath.OurJunction:
                     return;
+                case AtOldPath.RealFolder when IsEmptyFolder(folder.Path) && !IsEmptyFolder(folder.IdFolder):
                 case AtOldPath.Nothing:
+                    RemoveInterruptedJunction(folder); // A5 cut off between CreateDirectoryW and the reparse write
                     EnsureStore(folder.Store);
                     if (!File.Exists(folder.OriginPath))
                     {
@@ -457,8 +459,15 @@ public static class JunctionLatch
         if (at is AtOldPath.RealFolder or AtOldPath.Other)
         {
             // A real folder at the path and an EMPTY id folder: put back by hand by moving the contents (RECOVERY 2.3 A).
-            // Any content left in the id folder (or an unlistable one) is a conflict: never decided for the owner.
-            return at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder) ? LatchState.NotAdopted : LatchState.Conflict;
+            if (at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder))
+            {
+                return LatchState.NotAdopted;
+            }
+
+            // An EMPTY real folder at the path while the id folder holds the data (or can't be listed): a junction whose
+            // creation was cut off between CreateDirectoryW and the reparse write (A5, U3, Release roll-back; independent
+            // review L5). The next lock removes the empty folder. Anything else is a conflict: never decided for the owner.
+            return at == AtOldPath.RealFolder && IsEmptyFolder(folder.Path) ? LatchState.NeedsRepair : LatchState.Conflict;
         }
 
         var idDeny = DenyAce.Has(folder.IdFolder, DenyAce.FolderMask);
@@ -630,9 +639,14 @@ public static class JunctionLatch
         step?.Invoke("L1");
         DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
         step?.Invoke("L2");
-        if (Probe(folder) == AtOldPath.OurJunction)
+        switch (Probe(folder))
         {
-            Junction.Remove(folder.Path); // the link only
+            case AtOldPath.OurJunction:
+                Junction.Remove(folder.Path); // the link only
+                break;
+            case AtOldPath.RealFolder:
+                RemoveInterruptedJunction(folder); // GetState read NeedsRepair: an empty folder left by a cut-off junction
+                break;
         }
 
         foreach (var extra in FindExtraJunctions(folder))
@@ -862,9 +876,15 @@ public static class JunctionLatch
             File.SetAttributes(folder.IdFolder, File.GetAttributes(folder.IdFolder) & ~(FileAttributes.Hidden | FileAttributes.System));
         }
 
-        if (Probe(folder) == AtOldPath.Nothing)
+        switch (Probe(folder))
         {
-            Junction.Create(folder.Path, folder.IdFolder);
+            case AtOldPath.Nothing:
+                Junction.Create(folder.Path, folder.IdFolder);
+                break;
+            case AtOldPath.RealFolder:
+                RemoveInterruptedJunction(folder); // a junction cut off at an earlier U3: make it again
+                Junction.Create(folder.Path, folder.IdFolder);
+                break;
         }
 
         step?.Invoke("U3");
@@ -1006,6 +1026,34 @@ public static class JunctionLatch
         catch (Exception ex) when (IsFileSystemError(ex))
         {
             // An empty store left behind is harmless.
+        }
+    }
+
+    /// <summary>
+    /// Removes an EMPTY real folder at the old path: what a junction leaves when its creation is cut off between
+    /// CreateDirectoryW and the reparse write (independent review L5). Non-recursive: a folder with anything in it is never
+    /// deleted (conflict). Nothing at the path: nothing to do.
+    /// </summary>
+    /// <exception cref="IOException">Something other than an empty real folder is at the path.</exception>
+    private static void RemoveInterruptedJunction(AdoptedFolder folder)
+    {
+        if (Probe(folder) == AtOldPath.Nothing)
+        {
+            return;
+        }
+
+        if (Probe(folder) != AtOldPath.RealFolder || !IsEmptyFolder(folder.Path))
+        {
+            throw new IOException(ConflictMessage);
+        }
+
+        try
+        {
+            Directory.Delete(folder.Path, recursive: false); // RemoveDirectory: fails if anything appeared inside
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException(ConflictMessage, ex);
         }
     }
 

@@ -125,7 +125,8 @@ The only places that decide the state. They read disk only (a few metadata reads
 | nothing | deny, record `locked` or none, store denied, no extra junction | **Locked** |
 | our junction | deny or record | **NeedsRepair** (a lock or unlock was cut off) |
 | nothing | no deny, or record `locking`/`unlocking`, or store listable, or an extra junction | **NeedsRepair** (cut off, or changed from outside, e.g. the junction deleted to the Recycle Bin) |
-| a real folder, a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** ("Something else is now at this path"; also a folder only partly put back by hand) |
+| an EMPTY real folder | id folder present and not empty (or not listable) | **NeedsRepair** (2.0.2: a junction cut off between `CreateDirectoryW` and the reparse write at adopt A5, unlock U3 or the release roll-back; the next lock removes the empty folder, non-recursively; adopt and unlock make the junction again) |
+| a real folder with something in it, a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** ("Something else is now at this path"; also a folder only partly put back by hand) |
 | a real folder | id folder absent or empty | **NotAdopted** (v1 entry or an adoption that never ran: read with the old rules; an Adopted entry put back by hand: "needs attention") |
 | — | volume or id folder gone | **Missing** |
 | any | the settings entry's id can't be read on this Windows account | **NeedsRecovery** (`FolderMigration.GetState` only; "needs attention", Recover folders) |
@@ -399,3 +400,4 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: sign-out/exit lock wins over an unlock already taken from the queue (checked once the unlock holds the store gate) | Independent review M5: the unlock ran right after the lock |
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
 | 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
+| 2026-12-03 | 2.0.2: an empty real folder at the path of a folder whose id folder holds the data is an interrupted junction: NeedsRepair, repaired toward Locked (owner) | Independent review L5: a kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) left the folder "needs attention" until the owner deleted the empty folder. Only an empty folder is removed (non-recursive); anything inside it stays a Conflict |

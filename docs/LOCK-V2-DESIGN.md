@@ -171,7 +171,8 @@ read only when it exists.
 | none | deny | `locking` / `unlocking` | **NeedsRepair** | locked | lock (rescan) |
 | our junction | no deny | `locking`/`unlocking` | **NeedsRepair** | unlocked | lock |
 | none | no deny | any | **NeedsRepair** — junction deleted from outside (e.g. Recycle Bin) or id deny removed with icacls | locked | lock (adds the id deny; safe) |
-| real folder / file / junction elsewhere | present | any | **Conflict** | needs attention | none; after the code: "Something else is now at this path. Move or rename it, then try again." |
+| EMPTY real folder | present, not empty or not listable | any | **NeedsRepair** (2.0.2, independent review L5: `Junction.Create` cut off between `CreateDirectoryW` and the reparse write at A5, U3 or the release roll-back) | unlocked until repaired | lock: L3 removes the empty folder (non-recursive; anything inside → Conflict). Adopt (resume) and unlock (U3) remove it and make the junction |
+| real folder with something in it / file / junction elsewhere | present | any | **Conflict** | needs attention | none; after the code: "Something else is now at this path. Move or rename it, then try again." |
 | real folder, entry `Pending` or v1 entry | absent | — | **NotAdopted** (v1 entry or adoption pending) | as v1: locked/unlocked by O | migration (§7) |
 
 Rules:

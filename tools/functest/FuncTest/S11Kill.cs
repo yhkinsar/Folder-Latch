@@ -139,7 +139,10 @@ internal static partial class Scenarios
                 Thread.Sleep(500);
                 after = (shown is { } sh && Win.Title(sh) == Flows.SetupTitle ? "Setup again (no folder saved yet): " : "") + string.Join(",", App.Folders.Select(Disk.State)) + " status " + Disk.StatusText();
                 var st = Disk.SettingsStatus();
+                // 2.0.2 (independent review L5): an empty folder left by a junction cut off at A5 is never "needs attention"
+                // any more: the resumed adopt replaces it with the junction, or a repair locks the folder (toward Locked).
                 var ok = App.Folders.All(f => (Disk.State(f) == "Unlocked" && st.GetValueOrDefault(f) == "Adopted")
+                                              || (CleanState(f) == "Locked" && st.GetValueOrDefault(f) is "Adopted" or "Pending")
                                               || (Disk.State(f) == "RealFolder" && !st.ContainsKey(f))
                                               || (Disk.State(f) == "RealFolder" && st.GetValueOrDefault(f) is "NotAdopted"));
                 adoptOk &= ok;
@@ -151,12 +154,12 @@ internal static partial class Scenarios
                 adoptOk &= App.Folders.All(f => Disk.State(f) == "RealFolder");
             }
 
-            var counts = App.Folders.All(f => Disk.Exists(f) && CountOk(f));
+            var counts = App.Folders.All(f => (Disk.Exists(f) && CountOk(f)) || CleanState(f) == "Locked"); // Locked: hidden in the store
             adoptOk &= counts;
             adoptResults.Add($"{d}{(hit ? "" : " (not hit)")}: cut [{cut}] → [{after}] files ok {counts}");
         }
 
-        Check(sc, "kill during adopt (Setup Start, 6 cut moments) → restart", "each folder adopted (junction, Adopted) or untouched; all files reachable",
+        Check(sc, "kill during adopt (Setup Start, 6 cut moments) → restart", "each folder adopted (junction, Adopted; or cleanly Locked after a repair) or untouched; no empty folder left at a path; all files reachable",
             adoptOk, string.Join(" | ", adoptResults));
         App.Kill();
     }
