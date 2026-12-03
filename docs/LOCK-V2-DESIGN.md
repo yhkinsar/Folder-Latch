@@ -71,7 +71,7 @@ Each line: the decision, then my recommendation.
 | A2 | Save settings with the entry marked `Pending` + protected id (atomic write). | Settings not writable |
 | A3 | Write `<id>.origin` (old path, UTF-8). | — |
 | A4 | Rename old path → id folder (same volume, instant; measured 10 ms–5.0 s on E:, 17–49 ms on H:). | Anything inside is open (measured), incl. **assumption:** a process whose current directory is inside |
-| A5 | Create the junction old path → id folder (no admin). | — |
+| A5 | Create the junction old path → id folder (no admin). Since 2.0.2 it gets the id folder's Hidden attribute (also at U4 and the release roll-back). | — |
 | A6 | Save settings with the entry marked `Adopted`. | — |
 
 A crash between A2 and A6 is repaired on the next start: old path is a real folder and the id folder is absent →

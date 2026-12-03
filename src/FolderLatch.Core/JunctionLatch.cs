@@ -296,6 +296,7 @@ public static class JunctionLatch
             switch (Probe(folder))
             {
                 case AtOldPath.OurJunction:
+                    CopyHidden(folder.IdFolder, folder.Path); // a junction made by 2.0.1 or earlier
                     return;
                 case AtOldPath.RealFolder when IsEmptyFolder(folder.Path) && !IsEmptyFolder(folder.IdFolder):
                 case AtOldPath.Nothing:
@@ -306,7 +307,7 @@ public static class JunctionLatch
                         WriteOrigin(folder);
                     }
 
-                    Junction.Create(folder.Path, folder.IdFolder);
+                    CreateJunction(folder);
                     step?.Invoke("A5");
                     return;
                 default:
@@ -339,7 +340,7 @@ public static class JunctionLatch
         }
 
         step?.Invoke("A4");
-        Junction.Create(folder.Path, folder.IdFolder);
+        CreateJunction(folder);
         step?.Invoke("A5");
     }
 
@@ -371,7 +372,7 @@ public static class JunctionLatch
             Junction.Remove(extra);
         }
 
-        Junction.Remove(folder.Path);
+        Junction.Remove(folder.Path); // the id folder keeps the folder's own Hidden (independent review L18): kept by the move
         step?.Invoke("R1");
         try
         {
@@ -379,7 +380,7 @@ public static class JunctionLatch
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Junction.Create(folder.Path, folder.IdFolder);
+            CreateJunction(folder);
             throw new IOException(OpenInsideMessage, ex);
         }
 
@@ -918,11 +919,11 @@ public static class JunctionLatch
         switch (Probe(folder))
         {
             case AtOldPath.Nothing:
-                Junction.Create(folder.Path, folder.IdFolder);
+                CreateJunction(folder);
                 break;
             case AtOldPath.RealFolder:
                 RemoveInterruptedJunction(folder); // a junction cut off at an earlier U3: make it again
-                Junction.Create(folder.Path, folder.IdFolder);
+                CreateJunction(folder);
                 break;
         }
 
@@ -1093,6 +1094,32 @@ public static class JunctionLatch
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new IOException(ConflictMessage, ex);
+        }
+    }
+
+    /// <summary>
+    /// Creates the junction at the old path and gives it the folder's own Hidden attribute (independent review L18). The id
+    /// folder IS the original folder, so it keeps its attributes through adopt, lock and release; nothing else is stored
+    /// (stores of 2.0.0/2.0.1 work the same way, and their junctions get it at the next unlock). Hidden set or cleared on
+    /// the junction itself while unlocked is not copied back: the id folder stays the folder's own attributes.
+    /// </summary>
+    private static void CreateJunction(AdoptedFolder folder)
+    {
+        Junction.Create(folder.Path, folder.IdFolder);
+        CopyHidden(folder.IdFolder, folder.Path);
+    }
+
+    /// <summary>
+    /// Sets or clears Hidden on <paramref name="to"/> (the junction or the id folder itself, never followed) to match
+    /// <paramref name="from"/>. Writes only when it differs. System and the other attributes are left as they are.
+    /// </summary>
+    private static void CopyHidden(string from, string to)
+    {
+        var hidden = File.GetAttributes(from).HasFlag(FileAttributes.Hidden);
+        var attributes = File.GetAttributes(to);
+        if (attributes.HasFlag(FileAttributes.Hidden) != hidden)
+        {
+            File.SetAttributes(to, hidden ? attributes | FileAttributes.Hidden : attributes & ~FileAttributes.Hidden);
         }
     }
 

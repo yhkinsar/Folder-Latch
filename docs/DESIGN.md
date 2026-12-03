@@ -68,7 +68,10 @@ v0.1–v1.0 ACEs always carry `ContainerInherit | ObjectInherit`; that is how th
 Checks (`JunctionLatch.CheckAdoptable`, see Path safety), save the entry as `Pending` with its DPAPI-protected id,
 create the store if needed, write `<id>.origin`, **rename** the folder to the id folder (same volume: instant; fails
 while anything inside is open, nothing changes then), create a junction at the old path, save the entry as `Adopted`.
-A crash in between is finished on the next start.
+A crash in between is finished on the next start. Every junction FolderLatch makes (adopt, unlock, the release
+roll-back) gets the folder's own **Hidden** attribute, read from the id folder (the original folder keeps its
+attributes in the store, so nothing else is stored and release moves it back with them; 2.0.2, independent review L18).
+Hidden set or cleared on the junction itself while unlocked is not kept.
 
 ### Lock ("hide first")
 
@@ -406,6 +409,7 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
 | 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
 | 2026-12-03 | 2.0.2: an empty real folder at the path of a folder whose id folder holds the data is an interrupted junction: NeedsRepair, repaired toward Locked (owner) | Independent review L5: a kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) left the folder "needs attention" until the owner deleted the empty folder. Only an empty folder is removed (non-recursive); anything inside it stays a Conflict |
+| 2026-12-03 | 2.0.2: the junction gets the folder's own Hidden attribute (owner) | Independent review L18: a hidden folder became visible once adopted. The id folder already keeps the attribute (a rename), so it is the only copy: works with 2.0.0/2.0.1 stores, no format change |
 | 2026-12-03 | 2.0.2: Setup keeps a settings file it could not read as `folderlatch2.settings.damaged.json` (owner) | Independent review L17: Setup saved over the damaged file, so its paths (needed by RECOVERY) were lost |
 | 2026-12-03 | 2.0.2: Lock all stays enabled while a folder that shows as Locked needs a repair (owner) | Independent review L11: a hidden folder whose lock was cut off (e.g. targets without their deny after a scan failure) showed Locked with Lock all greyed out; the shortcut, Win+L and `--lock` locked it, the menu and button did not |
 | 2026-12-03 | 2.0.2: shortcut targets with more than one hard link are never recorded or denied (owner) | Independent review L7: the deny also blocked the file's other names outside the folder, and unlock could skip it when the final path was the outside name. Unlock removes such a deny when one of the file's names is inside the id folder (removal only) |
