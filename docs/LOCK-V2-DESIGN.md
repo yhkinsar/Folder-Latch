@@ -293,6 +293,7 @@ counting files only, with OK).
 | Someone who learned the id (shown by `dir` while unlocked: `<JUNCTION> 1 [G:\.folderlatch-store\<id>]`) and a file or subfolder name | **No** — opens / lists by exact path |
 | Thumbnail cache, Windows Search index entries made while unlocked | Not changed (as today) |
 | `icacls`, `takeown`, admin, other OS, reading this repo | Out of scope (as today) |
+| Editing the settings file on the same account (e.g. another `CodeSalt`/`CodeHash`, so a known code unlocks) | Out of scope, like `icacls` (2.0.2, independent review M2) |
 
 ---
 
