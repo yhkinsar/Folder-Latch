@@ -46,10 +46,10 @@ internal static class Program
             return 0;
         }
 
-        var settings = LoadSettings(store);
+        var settings = LoadSettings(store, out var damaged);
         if (settings is null || !settings.IsConfigured)
         {
-            settings = RunSetup(store, settings);
+            settings = RunSetup(store, settings, damaged);
             if (settings is null)
             {
                 return 0;
@@ -136,9 +136,13 @@ internal static class Program
         }
     }
 
-    /// <summary>Loads settings. A damaged file is treated like a missing one (setup still refuses latched folders).</summary>
-    private static LatchSettings? LoadSettings(SettingsStoreV3 store)
+    /// <summary>
+    /// Loads settings. A damaged file is treated like a missing one (setup still refuses latched folders); Setup keeps it
+    /// as <c>folderlatch2.settings.damaged.json</c> before its first save (<paramref name="damaged"/>).
+    /// </summary>
+    private static LatchSettings? LoadSettings(SettingsStoreV3 store, out bool damaged)
     {
+        damaged = false;
         try
         {
             var settings = store.Load();
@@ -153,9 +157,11 @@ internal static class Program
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
                                        or FormatException)
         {
+            damaged = true;
             MessageBox.Show(
                 $"The settings file can't be read:\n{store.SettingsPath}\n\n{ex.Message}\n\n" +
-                "Setup will start. A folder that is still latched can't be chosen again until it is " +
+                "Setup will start. When Setup saves, the damaged file is kept next to it as " +
+                $"{Path.GetFileName(store.DamagedPath)}. A folder that is still latched can't be chosen again until it is " +
                 "unlocked manually (see docs/RECOVERY.md).",
                 "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return null;
@@ -165,9 +171,10 @@ internal static class Program
     /// <summary>
     /// First run: the folders and code from Setup. Each folder is adopted right away (moved into FolderLatch's storage,
     /// a link left in its place); its entry is saved before the move. A folder that can't be adopted (something inside is
-    /// open) is left out and named; if none could be adopted, Setup opens again.
+    /// open) is left out and named; if none could be adopted, Setup opens again. Settings that could not be read
+    /// (<paramref name="damaged"/>) are renamed to <see cref="SettingsStoreV3.DamagedPath"/> before the first save.
     /// </summary>
-    private static LatchSettings? RunSetup(SettingsStoreV3 store, LatchSettings? existing)
+    private static LatchSettings? RunSetup(SettingsStoreV3 store, LatchSettings? existing, bool damaged)
     {
         while (true)
         {
@@ -187,6 +194,12 @@ internal static class Program
             Cursor.Current = Cursors.WaitCursor;
             try
             {
+                if (damaged)
+                {
+                    store.SetAsideDamaged(); // independent review L17: never save over the damaged file
+                    damaged = false;
+                }
+
                 store.Save(settings); // options and code first; each folder is added by Convert below
                 foreach (var path in paths)
                 {

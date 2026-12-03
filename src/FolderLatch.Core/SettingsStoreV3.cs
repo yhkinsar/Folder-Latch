@@ -143,6 +143,40 @@ public sealed class SettingsStoreV3
         }
     }
 
+    /// <summary>Where <see cref="SetAsideDamaged"/> keeps a damaged v3 file: <c>folderlatch2.settings.damaged.json</c>.</summary>
+    public string DamagedPath => Path.Combine(SettingsDirectory, Path.GetFileNameWithoutExtension(FileName) + ".damaged.json");
+
+    /// <summary>Where <see cref="SetAsideDamaged"/> keeps a damaged v0.1–v1.0 file: <c>folderlatch.settings.damaged.json</c>.</summary>
+    public string LegacyDamagedPath =>
+        Path.Combine(SettingsDirectory, Path.GetFileNameWithoutExtension(SettingsStore.FileName) + ".damaged.json");
+
+    /// <summary>
+    /// Before Setup's first save over settings that could not be read (independent review L17): renames the v3 file (or,
+    /// if there is none, the v0.1–v1.0 file) to <see cref="DamagedPath"/> (<see cref="LegacyDamagedPath"/>), so the damaged
+    /// file is kept for the owner and RECOVERY. An older damaged copy is replaced only when it differs (the current one is
+    /// newer); an identical one is kept and the current file deleted. Returns the kept copy, or null if there was no file.
+    /// </summary>
+    /// <exception cref="IOException">The file could not be renamed (nothing was lost; Setup must not save over it).</exception>
+    public string? SetAsideDamaged()
+    {
+        var (source, target) = File.Exists(SettingsPath) ? (SettingsPath, DamagedPath)
+            : File.Exists(LegacySettingsPath) ? (LegacySettingsPath, LegacyDamagedPath)
+            : (null, null);
+        if (source is null || target is null)
+        {
+            return null;
+        }
+
+        if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(source)))
+        {
+            File.Delete(source); // the same bytes are already kept
+            return target;
+        }
+
+        File.Move(source, target, overwrite: true);
+        return target;
+    }
+
     /// <summary>Deletes the settings (used when the last folder is removed), and a leftover v1 file. No error if missing.</summary>
     public void Delete()
     {

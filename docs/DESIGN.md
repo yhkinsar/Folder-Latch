@@ -290,7 +290,10 @@ a v1 deny on the folder (an unreadable ACL counts), a junction into a `.folderla
 the parent that no folder of the current settings shares (a locked v2 folder has no path to choose, so the store is the
 sign). Otherwise anyone could delete the settings file and set a new code. The same applies to every folder added later
 in Settings. Setup also starts with an empty folder list when an unfinished settings file exists (for example one whose
-code was deleted). A settings file with a damaged code is treated like a damaged file.
+code was deleted). A settings file with a damaged code is treated like a damaged file. Since 2.0.2 Setup renames a
+settings file it could not read to `folderlatch2.settings.damaged.json` (a v1 file: `folderlatch.settings.damaged.json`)
+before its first save, so the damaged file is never overwritten; an older damaged copy is replaced only by a different
+file. If the rename fails, Setup does not save.
 
 First-run Setup ticks **Start with Windows** by default: the tray icon reminds the owner that folders are
 latched, and auto-lock and the shortcut only work while the app runs. Setup refuses Start while the chosen lock
@@ -403,5 +406,6 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
 | 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
 | 2026-12-03 | 2.0.2: an empty real folder at the path of a folder whose id folder holds the data is an interrupted junction: NeedsRepair, repaired toward Locked (owner) | Independent review L5: a kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) left the folder "needs attention" until the owner deleted the empty folder. Only an empty folder is removed (non-recursive); anything inside it stays a Conflict |
+| 2026-12-03 | 2.0.2: Setup keeps a settings file it could not read as `folderlatch2.settings.damaged.json` (owner) | Independent review L17: Setup saved over the damaged file, so its paths (needed by RECOVERY) were lost |
 | 2026-12-03 | 2.0.2: Lock all stays enabled while a folder that shows as Locked needs a repair (owner) | Independent review L11: a hidden folder whose lock was cut off (e.g. targets without their deny after a scan failure) showed Locked with Lock all greyed out; the shortcut, Win+L and `--lock` locked it, the menu and button did not |
 | 2026-12-03 | 2.0.2: shortcut targets with more than one hard link are never recorded or denied (owner) | Independent review L7: the deny also blocked the file's other names outside the folder, and unlock could skip it when the final path was the outside name. Unlock removes such a deny when one of the file's names is inside the id folder (removal only) |

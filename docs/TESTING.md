@@ -332,7 +332,7 @@ Start: Reset, Setup with 3 folders, Lock all. Use the app only with the mouse as
 | I11 | After code, wait for the list to stay; how long? | It stays until one of the above. (Not on a timer.) | Partly | |
 | I12 | Open `E:\FolderLatch-Test\app-v2\folderlatch2.settings.json` in Notepad. | Paths are plain text (this is expected). The folder ids are **not** readable (an encoded block). | Yes | |
 | I13 | Exit, edit the settings: remove the `CodeHash` value. Start. | Setup opens with an empty list. Adding a folder that is latched is refused. Restore with `Reset-TestEnv.ps1`. | Yes | |
-| I14 | Exit, damage `CodeSalt` (e.g. `"!!"`). Start. | Message "The settings file can't be read ..." then Setup. `Reset-TestEnv.ps1`. | Yes | |
+| I14 | Exit, damage `CodeSalt` (e.g. `"!!"`). Start. Then add one folder in Setup and Start. | Message "The settings file can't be read ..." (it names `folderlatch2.settings.damaged.json`) then Setup. After Setup's Start, `app-v2` holds `folderlatch2.settings.damaged.json` with the damaged `CodeSalt` next to the new settings file (2.0.2). `Reset-TestEnv.ps1`. | Yes | |
 | I15 | Delete the settings file while folders are locked. Start. | Setup runs; adding a locked folder is refused (the old path does not exist; the store folder is recognised). `Reset-TestEnv.ps1`. | Yes | |
 
 ---

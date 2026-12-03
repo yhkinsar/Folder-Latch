@@ -212,6 +212,61 @@ public sealed class SettingsStoreV3Tests : IDisposable
         Assert.Equal(LegacyPath, store.LegacySettingsPath);
     }
 
+    /// <summary>Independent review L17: Setup kept no copy of a settings file it could not read before saving over it.</summary>
+    [Fact]
+    public void SetAsideDamaged_KeepsTheDamagedFile_BeforeTheFirstSave()
+    {
+        File.WriteAllText(Store.SettingsPath, "{ damaged");
+        Assert.Throws<InvalidDataException>(() => Store.Load());
+
+        var kept = Store.SetAsideDamaged();
+        Store.Save(new LatchSettings());
+
+        Assert.Equal(Path.Combine(_dir, "folderlatch2.settings.damaged.json"), kept);
+        Assert.Equal("{ damaged", File.ReadAllText(kept!));
+        Assert.NotNull(Store.Load());
+    }
+
+    [Fact]
+    public void SetAsideDamaged_ReplacesAnOlderDifferentCopy_AndKeepsAnIdenticalOne()
+    {
+        File.WriteAllText(Store.DamagedPath, "older");
+        File.WriteAllText(Store.SettingsPath, "newer");
+        Store.SetAsideDamaged();
+        Assert.Equal("newer", File.ReadAllText(Store.DamagedPath));
+        Assert.False(File.Exists(Store.SettingsPath));
+
+        File.WriteAllText(Store.SettingsPath, "newer");
+        Store.SetAsideDamaged();
+        Assert.Equal("newer", File.ReadAllText(Store.DamagedPath));
+        Assert.False(File.Exists(Store.SettingsPath));
+    }
+
+    [Fact]
+    public void SetAsideDamaged_ADamagedV1File_IsKeptUnderItsOwnName_AndNothingThereIsNull()
+    {
+        Assert.Null(Store.SetAsideDamaged());
+
+        File.WriteAllText(LegacyPath, "{ damaged v1");
+        var kept = Store.SetAsideDamaged();
+
+        Assert.Equal(Path.Combine(_dir, "folderlatch.settings.damaged.json"), kept);
+        Assert.False(File.Exists(LegacyPath));
+        Assert.Equal("{ damaged v1", File.ReadAllText(kept!));
+    }
+
+    [Fact]
+    public void SetAsideDamaged_WhenTheRenameFails_Throws_AndTheFileStays()
+    {
+        File.WriteAllText(Store.SettingsPath, "{ damaged");
+        using (new FileStream(Store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read)) // no delete sharing
+        {
+            Assert.ThrowsAny<IOException>(() => Store.SetAsideDamaged());
+        }
+
+        Assert.Equal("{ damaged", File.ReadAllText(Store.SettingsPath));
+    }
+
     [Fact]
     public void CreateDefault_UsesTheWritableExeFolder_WhenNoSettingsExistAnywhere()
     {
