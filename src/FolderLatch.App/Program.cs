@@ -46,7 +46,12 @@ internal static class Program
             return 0;
         }
 
-        var settings = LoadSettings(store, out var damaged);
+        var settings = LoadSettings(store, out var damaged, out var unreadable);
+        if (unreadable)
+        {
+            return 1; // the file may be intact: never Setup over it
+        }
+
         if (settings is null || !settings.IsConfigured)
         {
             settings = RunSetup(store, settings, damaged);
@@ -138,12 +143,15 @@ internal static class Program
     }
 
     /// <summary>
-    /// Loads settings. A damaged file is treated like a missing one (setup still refuses latched folders); Setup keeps it
-    /// as <c>folderlatch2.settings.damaged.json</c> before its first save (<paramref name="damaged"/>).
+    /// Loads settings. A damaged file (it can't be parsed, or its data is invalid) is treated like a missing one (setup
+    /// still refuses latched folders); Setup keeps it as <c>folderlatch2.settings.damaged.json</c> before its first save
+    /// (<paramref name="damaged"/>). A file that can't be READ (in use, access denied: maybe for a moment) is not damaged:
+    /// the app says so and ends (<paramref name="unreadable"/>), so the file is never set aside or saved over.
     /// </summary>
-    private static LatchSettings? LoadSettings(SettingsStoreV3 store, out bool damaged)
+    private static LatchSettings? LoadSettings(SettingsStoreV3 store, out bool damaged, out bool unreadable)
     {
         damaged = false;
+        unreadable = false;
         try
         {
             var settings = store.Load();
@@ -155,8 +163,16 @@ internal static class Program
 
             return settings;
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
-                                       or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            unreadable = true;
+            MessageBox.Show(
+                $"The settings file can't be read right now:\n{store.SettingsPath}\n\n{ex.Message}\n\n" +
+                "Nothing was changed. Close programs that may use it, then start FolderLatch again.",
+                "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return null;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or FormatException)
         {
             damaged = true;
             MessageBox.Show(

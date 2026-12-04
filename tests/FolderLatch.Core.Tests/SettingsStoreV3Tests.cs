@@ -228,18 +228,43 @@ public sealed class SettingsStoreV3Tests : IDisposable
     }
 
     [Fact]
-    public void SetAsideDamaged_ReplacesAnOlderDifferentCopy_AndKeepsAnIdenticalOne()
+    public void SetAsideDamaged_NeverOverwritesAnOlderDifferentCopy_AndKeepsAnIdenticalOne()
     {
+        // Review 2.0.2 B4: an older, different damaged copy was overwritten.
+        var second = Path.Combine(_dir, "folderlatch2.settings.damaged-2.json");
         File.WriteAllText(Store.DamagedPath, "older");
         File.WriteAllText(Store.SettingsPath, "newer");
-        Store.SetAsideDamaged();
-        Assert.Equal("newer", File.ReadAllText(Store.DamagedPath));
+        Assert.Equal(second, Store.SetAsideDamaged());
+        Assert.Equal("older", File.ReadAllText(Store.DamagedPath));
+        Assert.Equal("newer", File.ReadAllText(second));
         Assert.False(File.Exists(Store.SettingsPath));
 
         File.WriteAllText(Store.SettingsPath, "newer");
-        Store.SetAsideDamaged();
-        Assert.Equal("newer", File.ReadAllText(Store.DamagedPath));
+        Assert.Equal(second, Store.SetAsideDamaged());
+        Assert.Equal("newer", File.ReadAllText(second));
         Assert.False(File.Exists(Store.SettingsPath));
+        Assert.False(File.Exists(Path.Combine(_dir, "folderlatch2.settings.damaged-3.json")));
+    }
+
+    [Fact]
+    public void DeleteDamagedCopies_RemovesEveryKeptCopy_AndNothingElse()
+    {
+        // Review 2.0.2 B3: the kept copies hold plain-text paths and an old code hash; removing the last folder deletes them.
+        Store.Save(new LatchSettings());
+        File.WriteAllText(Store.DamagedPath, "a");
+        File.WriteAllText(Path.Combine(_dir, "folderlatch2.settings.damaged-2.json"), "b");
+        File.WriteAllText(Store.LegacyDamagedPath, "c");
+        var other = Path.Combine(_dir, "folderlatch2.settings.damaged-notes.json");
+        File.WriteAllText(other, "not ours");
+
+        Assert.Equal(3, Store.DamagedCopies().Count);
+        Store.Delete();
+        Store.DeleteDamagedCopies();
+
+        Assert.Empty(Store.DamagedCopies());
+        Assert.True(File.Exists(other));
+        Assert.False(File.Exists(Store.SettingsPath));
+        Store.DeleteDamagedCopies();
     }
 
     [Fact]

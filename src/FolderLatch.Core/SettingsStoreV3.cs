@@ -153,28 +153,59 @@ public sealed class SettingsStoreV3
     /// <summary>
     /// Before Setup's first save over settings that could not be read (independent review L17): renames the v3 file (or,
     /// if there is none, the v0.1–v1.0 file) to <see cref="DamagedPath"/> (<see cref="LegacyDamagedPath"/>), so the damaged
-    /// file is kept for the owner and RECOVERY. An older damaged copy is replaced only when it differs (the current one is
-    /// newer); an identical one is kept and the current file deleted. Returns the kept copy, or null if there was no file.
+    /// file is kept for the owner and RECOVERY. An older damaged copy is never overwritten (2.0.2): a different one goes to
+    /// the next free name <c>….damaged-2.json</c>, <c>-3</c>, …; an identical one is kept and the current file deleted.
+    /// Returns the kept copy, or null if there was no file.
     /// </summary>
     /// <exception cref="IOException">The file could not be renamed (nothing was lost; Setup must not save over it).</exception>
     public string? SetAsideDamaged()
     {
-        var (source, target) = File.Exists(SettingsPath) ? (SettingsPath, DamagedPath)
+        var (source, first) = File.Exists(SettingsPath) ? (SettingsPath, DamagedPath)
             : File.Exists(LegacySettingsPath) ? (LegacySettingsPath, LegacyDamagedPath)
             : (null, null);
-        if (source is null || target is null)
+        if (source is null || first is null)
         {
             return null;
         }
 
-        if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(source)))
+        var bytes = File.ReadAllBytes(source);
+        for (var n = 1; ; n++)
         {
-            File.Delete(source); // the same bytes are already kept
-            return target;
+            var target = n == 1 ? first : Path.Combine(SettingsDirectory, $"{Path.GetFileNameWithoutExtension(first)}-{n}.json");
+            if (!File.Exists(target))
+            {
+                File.Move(source, target, overwrite: false);
+                return target;
+            }
+
+            if (File.ReadAllBytes(target).AsSpan().SequenceEqual(bytes))
+            {
+                File.Delete(source); // the same bytes are already kept
+                return target;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The damaged copies kept by <see cref="SetAsideDamaged"/> (v3 and v0.1–v1.0, every number). They hold folder paths
+    /// in plain text and an old code hash.
+    /// </summary>
+    public IReadOnlyList<string> DamagedCopies()
+    {
+        if (!Directory.Exists(SettingsDirectory))
+        {
+            return [];
         }
 
-        File.Move(source, target, overwrite: true);
-        return target;
+        var v3 = Path.GetFileNameWithoutExtension(DamagedPath);
+        var v1 = Path.GetFileNameWithoutExtension(LegacyDamagedPath);
+        return Directory.EnumerateFiles(SettingsDirectory, "*.json")
+            .Where(f => IsCopyName(Path.GetFileNameWithoutExtension(f), v3) || IsCopyName(Path.GetFileNameWithoutExtension(f), v1))
+            .ToList();
+
+        static bool IsCopyName(string name, string stem) =>
+            string.Equals(name, stem, StringComparison.OrdinalIgnoreCase)
+            || (name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase) && int.TryParse(name.AsSpan(stem.Length + 1), out _));
     }
 
     /// <summary>Deletes the settings (used when the last folder is removed), and a leftover v1 file. No error if missing.</summary>
@@ -183,6 +214,15 @@ public sealed class SettingsStoreV3
         File.Delete(SettingsPath);
         File.Delete(SettingsPath + ".tmp");
         DeleteLegacy();
+    }
+
+    /// <summary>Deletes every <see cref="DamagedCopies"/> (the last folder was removed in Settings). No error if there is none.</summary>
+    public void DeleteDamagedCopies()
+    {
+        foreach (var copy in DamagedCopies())
+        {
+            File.Delete(copy);
+        }
     }
 
     private static LatchSettings Parse(string path)

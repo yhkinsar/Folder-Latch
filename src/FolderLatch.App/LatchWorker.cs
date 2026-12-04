@@ -576,6 +576,7 @@ internal sealed class LatchWorker : IDisposable
             try
             {
                 _store.Delete();
+                _store.DeleteDamagedCopies(); // plain-text paths and an old code hash (review 2.0.2 B3)
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
