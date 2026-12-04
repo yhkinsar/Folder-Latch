@@ -9,7 +9,7 @@
   back to their .origin path, delete .origin/.denies, remove the empty store. For v1: remove the inherited Deny
   Everyone (icacls /remove:d *S-1-1-0) and attrib -s -h. Nothing is deleted through a junction and nothing outside
   the marked roots is touched. Refuses while any FolderLatch is running (never kills it).
-  Then: app-v1 gets fresh v1.0 settings (3 folders, code test1234), app-v2's settings (folderlatch*.settings.json)
+  Then: app-v1 gets fresh v1.0 settings (3 folders, code test1234), app-v2's settings (folderlatch*.settings*.json*, also a .damaged copy)
   are deleted (plus %LOCALAPPDATA%\FolderLatch\folderlatch2.settings.json if it lists only test-root folders) so Setup runs again, known real files and shortcuts are recreated if missing, and app-v2's exe is
   refreshed from -V2Exe (default artifacts\publish\FolderLatch.exe) if that exists.
 .PARAMETER DryRun
@@ -36,7 +36,7 @@ Assert-NoFolderLatchRunning
 if ($DryRun) {
     Write-Host "DryRun: roots validated: $($te.ExistingRoots -join ', ')"
     $v2Dir = Join-Path $te.ERoot 'app-v2'
-    foreach ($f in @(Get-ChildItem -LiteralPath $v2Dir -Force -Filter 'folderlatch*.settings.json*' -ErrorAction SilentlyContinue)) { Write-Host "DryRun: would delete $($f.FullName)" }
+    foreach ($f in @(Get-ChildItem -LiteralPath $v2Dir -Force -Filter 'folderlatch*.settings*.json*' -ErrorAction SilentlyContinue)) { Write-Host "DryRun: would delete $($f.FullName)" }
     $localSettings = Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch2.settings.json'
     foreach ($d in @(Remove-TestSettingsIfOnlyTestFolders $localSettings $te.ExistingRoots -DryRun)) { Write-Host "DryRun: would delete $d" }
     return
@@ -91,7 +91,7 @@ if (Test-Path -LiteralPath $V2Exe) {
     Write-Host "app-v2: exe refreshed from $V2Exe"
 }
 if (Test-Path -LiteralPath $v2Dir) {
-    Get-ChildItem -LiteralPath $v2Dir -Force -Filter 'folderlatch*.settings.json*' | Remove-Item -Force
+    Get-ChildItem -LiteralPath $v2Dir -Force -Filter 'folderlatch*.settings*.json*' | Remove-Item -Force
     Write-Host 'app-v2: settings removed (Setup will run).'
 }
 # v2 settings in %LOCALAPPDATA%\FolderLatch (used when the exe folder is not writable): may be the owner's real file,
@@ -99,6 +99,12 @@ if (Test-Path -LiteralPath $v2Dir) {
 $localSettings = Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch2.settings.json'
 foreach ($d in @(Remove-TestSettingsIfOnlyTestFolders $localSettings $te.ExistingRoots)) {
     Write-Host "  deleted $d"
+}
+# Since 2.0.2 an existing %LOCALAPPDATA% file wins over a writable exe folder without settings: app-v2 started by hand would
+# use it. The functional test always sets FOLDERLATCH_TEST_SETTINGS_DIR (Debug builds) and is not affected.
+if ((Test-Path -LiteralPath $localSettings) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'FolderLatch\folderlatch.settings.json'))) {
+    Write-Warning ("A FolderLatch settings file is in $env:LOCALAPPDATA\FolderLatch. app-v2 started by hand would use it (2.0.2 rule). " +
+        "Start the Debug test copy with `$env:FOLDERLATCH_TEST_SETTINGS_DIR = '$v2Dir' set, or move that file away first.")
 }
 
 Restore-RunKeyFromBackup $te.ERoot $te.ExistingRoots

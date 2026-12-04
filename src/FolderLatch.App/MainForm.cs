@@ -26,7 +26,7 @@ internal sealed class MainForm : Form
     private bool _scaled;
 
     // What the window shows now (after OnLoad): UpdateView with the same content does nothing (no re-layout, no repaint).
-    private (string Title, LatchState Overall, string Detail, string Shortcut, bool Problem, bool Recover)? _shown;
+    private (string Title, LatchState Overall, string Detail, string Shortcut, bool Problem, bool Recover, bool CanLockAll)? _shown;
     private IReadOnlyList<FolderRow>? _shownRows;
 
     public MainForm()
@@ -110,15 +110,16 @@ internal sealed class MainForm : Form
     public bool AllowClose { get; set; }
 
     /// <param name="overall">
-    /// Unlocked (any unlocked), a "needs attention" state (Conflict, NotAdopted, NeedsRepair), Locked (all present folders
-    /// locked) or Missing (none found).
+    /// Before the code only Unlocked (any unlocked), Locked or Missing (<see cref="WorkerView.PublicOverall"/>); after the
+    /// code (list shown) the real state, which can be "needs attention" (Conflict, NotAdopted, NeedsRecovery).
     /// </param>
     /// <param name="folders">The folder list, or null to keep it hidden (code not entered).</param>
-    /// <param name="offerRecover">Show "Recover folders…" (some folder's storage can't be opened on this account; no names).</param>
+    /// <param name="offerRecover">Show "Recover folders…" (after the code only: some folder's storage can't be opened on this account).</param>
+    /// <param name="canLockAll">Enable Lock all (<see cref="WorkerView.PublicCanLockAll"/> before the code, <see cref="WorkerView.CanLockAll"/> after).</param>
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
-        string shortcutText, bool shortcutProblem, bool offerRecover)
+        string shortcutText, bool shortcutProblem, bool offerRecover, bool canLockAll)
     {
-        var content = (title, overall, detail, shortcutText, shortcutProblem, offerRecover);
+        var content = (title, overall, detail, shortcutText, shortcutProblem, offerRecover, canLockAll);
         if (_scaled && _shown == content && SameRows(_shownRows, folders))
         {
             return; // nothing visible changed (e.g. a re-read that found the same states, or the row timer within a minute)
@@ -148,7 +149,7 @@ internal sealed class MainForm : Form
         _unlockButton.Visible = !revealed;
         _listCard.Visible = revealed;
         _recoverButton.Visible = offerRecover;
-        _lockAllButton.Enabled = overall is not (LatchState.Locked or LatchState.Missing); // also "needs attention": Lock all repairs or reports
+        _lockAllButton.Enabled = canLockAll; // after the code also "needs attention" and a folder that needs a repair
 
         if (revealed)
         {

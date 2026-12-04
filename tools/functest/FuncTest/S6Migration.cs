@@ -64,11 +64,14 @@ internal static partial class Scenarios
         var main = App.WaitMain(30_000);
         var v1Gone = WaitFor(() => !File.Exists(Path.Combine(App.ExeDir, "folderlatch.settings.json")) && File.Exists(App.Settings), 15_000);
         Check(sc, "settings migrated", "folderlatch2.settings.json written, v1 copy deleted", v1Gone, $"v3 {File.Exists(App.Settings)}; status {Disk.StatusText()}");
-        var updating = WaitFor(() => App.Header(main).Contains("Updating"), 15_000);
+        // 2.0.2: the conversion shows only on the folder's row after the code; before the code just Locked.
+        var converting = WaitFor(() => Disk.SettingsStatus().GetValueOrDefault(App.Big) == "Migrating", 15_000);
+        Thread.Sleep(500);
         var hdr = App.Header(main);
-        Check(sc, "status window while converting (no code)", "'… Updating… This can take a few minutes. Locked folders stay locked meanwhile.', no names",
-            updating && Leaks(Win.AllTexts(main)).Count == 0, hdr);
-        Check(sc, "tooltip while converting", "'FolderLatch (locked, updating…)'", WaitFor(() => App.UiLogText().Contains("updating…"), 5000), Env.Tail(App.UiLogText(), 200));
+        Check(sc, "status window while converting (no code)", "'Locked. Enter your code to see your folders.', nothing about updating, no names",
+            converting && hdr == "Locked. Enter your code to see your folders." && Leaks(Win.AllTexts(main)).Count == 0, hdr);
+        Check(sc, "tooltip while converting", "'FolderLatch (locked)', never 'updating'",
+            !App.UiLogText().Contains("updating") && App.UiLogText().Contains("FolderLatch (locked)"), Env.Tail(App.UiLogText(), 200));
         var st = Disk.SettingsStatus();
         Check(sc, "Private-Big Migrating, folders hidden", "Big=Migrating; all three old paths absent",
             st.GetValueOrDefault(App.Big) == "Migrating" && App.Folders.All(f => !Disk.Exists(f)), Disk.StatusText() + "; " + Disk.States());
@@ -80,8 +83,8 @@ internal static partial class Scenarios
         var killedAt = sw.Elapsed;
         var statusAtKill = Disk.StatusText();
         main = Restart();
-        var resumed = WaitFor(() => App.Header(main).Contains("Updating"), 15_000);
-        Check(sc, "restart mid-conversion resumes", "Big still Migrating and hidden, Updating again",
+        var resumed = WaitFor(() => App.Header(main).StartsWith("Locked.", StringComparison.Ordinal), 15_000);
+        Check(sc, "restart mid-conversion resumes", "Big still Migrating and hidden, window Locked (the row after the code says Updating…)",
             resumed && Disk.SettingsStatus().GetValueOrDefault(App.Big) == "Migrating" && !Disk.Exists(App.Big),
             $"killed at {killedAt.TotalSeconds:F0} s ({progress}); status {statusAtKill}; after restart {Disk.StatusText()}");
 
@@ -111,6 +114,16 @@ internal static partial class Scenarios
 
         App.EnterCodeFromMain(main);
         var row = App.Row(main, "Private-Big") ?? "";
+        if (!Converting() && !row.Contains("Updating…"))
+        {
+            // 50,000 items convert in seconds: it may finish while the code is entered.
+            var why = $"conversion finished while the code was entered, {sw.Elapsed.TotalSeconds:F0} s after the first start (covered by s6big)";
+            Results.Skip(sc, "row while converting (after the code)", "'Updating… N items'", why + "; row: " + row);
+            Results.Skip(sc, "Remove refused while converting", "'is being updated'", why);
+            Results.Skip(sc, "unlock during conversion waits", "'unlocks when done'", why);
+            goto finished;
+        }
+
         Check(sc, "row while converting (after the code)", "'Updating… N items'", row.Contains("Updating…") && !row.Contains("did not finish"), row);
         var sf = App.OpenSettings(main);
         var rem = Win.Children(Win.Children(sf).FirstOrDefault(c => Win.AccName(c).StartsWith("Private-Big,"))).FirstOrDefault(c => Win.AccName(c) == "Remove from FolderLatch");
@@ -157,7 +170,7 @@ internal static partial class Scenarios
             }
 
             var r = App.Main() is { } mw ? App.Row(mw, "Private-Big") ?? "" : "";
-            if (r.Contains("did not finish") || App.UiLogText().Contains("could not finish updating"))
+            if (r.Contains("did not finish")) // 2.0.2: on the row after the code only, no tray message
             {
                 failedNote = r + " / " + Env.Tail(App.UiLogText(), 200);
                 return true;

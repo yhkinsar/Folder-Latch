@@ -47,7 +47,7 @@ internal static partial class Scenarios
 
     /// <summary>
     /// 14. Recover folders, same Windows account (TESTING R is the reinstall case with a second account): the ids in the
-    /// settings are damaged, missing or not DPAPI data; the app shows "needs attention" without names, Recover asks for the
+    /// settings are damaged, missing or not DPAPI data; before the code the app shows only Locked/Unlocked, after it the rows say so and Recover asks for the
     /// code (a wrong one changes nothing), never asks for elevation (the user owns everything), matches only exact origins
     /// (a changed origin is left unmatched), and every folder comes back in its state with the options unchanged. The hidden
     /// helper refuses a foreign SID or file, and run non-elevated changes nothing.
@@ -102,19 +102,20 @@ internal static partial class Scenarios
         File.WriteAllText(App.Settings, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         var damaged = File.ReadAllBytes(App.Settings);
 
-        // c. Start: needs attention, Recover offered, no names; nothing on disk changed.
+        // c. Start: before the code only Locked/Unlocked (2.0.2: Photos' junction is there, so Unlocked), no Recover button,
+        // no names; nothing on disk changed. After the code: the rows say so and Recover folders… is offered.
         main = Restart();
         Thread.Sleep(800);
         var hdr = App.Header(main);
         var leaks = Leaks(Win.AllTexts(main).Concat([App.UiLogText()]));
-        Check(sc, "ids unreadable → needs attention, Recover offered, no names", "'Needs attention. Enter your code…', Recover folders… button, no leak",
-            hdr == "Needs attention. Enter your code to see what needs attention." && Win.Child(main, RecoverButton) is not null && leaks.Count == 0,
+        Check(sc, "ids unreadable → before the code only Unlocked, no Recover button, no names", "'Unlocked. …', no Recover folders… button, no leak",
+            hdr.StartsWith("Unlocked.", StringComparison.Ordinal) && !hdr.Contains("attention") && Win.Child(main, RecoverButton) is null && leaks.Count == 0,
             hdr, string.Join("; ", leaks));
         Check(sc, "start changes nothing on disk", before, Disk.States() == before, Disk.States());
         App.EnterCodeFromMain(main);
         var rows = App.Rows(main);
-        Check(sc, "rows say the storage can't be opened", "3 rows 'can't open its storage'",
-            rows.Count == 3 && rows.All(r => r.Contains("can't open its storage")), string.Join(" / ", rows));
+        Check(sc, "rows say the storage can't be opened, Recover offered after the code", "3 rows 'can't open its storage', Recover folders… button",
+            rows.Count == 3 && rows.All(r => r.Contains("can't open its storage")) && Win.Child(main, RecoverButton) is not null, string.Join(" / ", rows));
 
         // d. A wrong code changes nothing and asks for nothing.
         var prompt = RecoverWithCode(main, "wrong-999");

@@ -30,6 +30,35 @@ internal static partial class Scenarios
         };
     }
 
+    /// <summary>
+    /// A kill between CreateDirectoryW and the reparse write (adopt A5, unlock U3) leaves an EMPTY real folder at the path.
+    /// Since 2.0.2 FolderLatch never removes it (a Conflict; before the code it shows Locked) and locks the folder's data
+    /// where it is. If <paramref name="folder"/> is in that state: checks the data is locked (when its id folder is known),
+    /// deletes the empty folder as the owner would (the list after the code says so) and waits for the folder to read
+    /// Locked. False if the folder is not in that state.
+    /// </summary>
+    private static bool ResolveEmptyAtPath(string folder, out string note)
+    {
+        note = "";
+        if (!Directory.Exists(folder) || Disk.IsJunction(folder) || Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            return false;
+        }
+
+        var dataLocked = true;
+        if (Disk.IdFolders.TryGetValue(folder, out var id))
+        {
+            var rec = id + ".denies";
+            var last = File.Exists(rec) ? File.ReadAllLines(rec).LastOrDefault(l => l.StartsWith("state") || l.StartsWith("scan")) : null;
+            dataLocked = Disk.HasReadDeny(id) && last is null or "state locked";
+        }
+
+        Directory.Delete(folder);
+        var locked = WaitFor(() => CleanState(folder) == "Locked", 10_000, 100);
+        note = $"empty folder at the path left alone, data locked {dataLocked}; deleted by the test → {CleanState(folder)}";
+        return dataLocked && locked;
+    }
+
     /// <summary>11. Kill the app (own process only) during lock, unlock and adopt; restart → repaired, nothing lost.</summary>
     private static void S11Kill()
     {
@@ -87,6 +116,12 @@ internal static partial class Scenarios
             Thread.Sleep(2500);
             var after = CleanState(App.Big);
             var ok = after is "Locked" or "Unlocked";
+            if (!ok && ResolveEmptyAtPath(App.Big, out var note))
+            {
+                ok = true; // cut at U3 between CreateDirectoryW and the reparse write (2.0.2: never removed by FolderLatch)
+                after += " (" + note + ")";
+            }
+
             unlockOk &= ok;
             unlockResults.Add($"{d} ms: {cut} → {after}");
         }
@@ -139,7 +174,18 @@ internal static partial class Scenarios
                 Thread.Sleep(500);
                 after = (shown is { } sh && Win.Title(sh) == Flows.SetupTitle ? "Setup again (no folder saved yet): " : "") + string.Join(",", App.Folders.Select(Disk.State)) + " status " + Disk.StatusText();
                 var st = Disk.SettingsStatus();
+                // 2.0.2: an empty folder left by a junction cut off at A5 is never removed by FolderLatch (Conflict; the
+                // folder's data is locked where it is). The test deletes it like the owner would; then the folder reads Locked.
+                foreach (var f in App.Folders)
+                {
+                    if (st.GetValueOrDefault(f) is "Pending" or "Adopted" && ResolveEmptyAtPath(f, out var note))
+                    {
+                        after += $" [{Path.GetFileName(f)}: {note}]";
+                    }
+                }
+
                 var ok = App.Folders.All(f => (Disk.State(f) == "Unlocked" && st.GetValueOrDefault(f) == "Adopted")
+                                              || (CleanState(f) == "Locked" && st.GetValueOrDefault(f) is "Adopted" or "Pending")
                                               || (Disk.State(f) == "RealFolder" && !st.ContainsKey(f))
                                               || (Disk.State(f) == "RealFolder" && st.GetValueOrDefault(f) is "NotAdopted"));
                 adoptOk &= ok;
@@ -151,12 +197,12 @@ internal static partial class Scenarios
                 adoptOk &= App.Folders.All(f => Disk.State(f) == "RealFolder");
             }
 
-            var counts = App.Folders.All(f => Disk.Exists(f) && CountOk(f));
+            var counts = App.Folders.All(f => (Disk.Exists(f) && CountOk(f)) || CleanState(f) == "Locked"); // Locked: hidden in the store
             adoptOk &= counts;
             adoptResults.Add($"{d}{(hit ? "" : " (not hit)")}: cut [{cut}] → [{after}] files ok {counts}");
         }
 
-        Check(sc, "kill during adopt (Setup Start, 6 cut moments) → restart", "each folder adopted (junction, Adopted) or untouched; all files reachable",
+        Check(sc, "kill during adopt (Setup Start, 6 cut moments) → restart", "each folder adopted (junction, Adopted; or cleanly Locked after a repair; an empty folder left at a path is never removed by FolderLatch) or untouched; all files reachable",
             adoptOk, string.Join(" | ", adoptResults));
         App.Kill();
     }

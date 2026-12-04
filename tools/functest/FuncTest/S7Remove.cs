@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace FuncTest;
 
@@ -98,8 +98,15 @@ internal static partial class Scenarios
             LockAllUi(App.ShowMain());
         }
 
+        // First an EMPTY folder at the path (2.0.2: a Conflict too, never removed; before the code it shows Locked).
         Directory.CreateDirectory(App.Big);
         main = App.ShowMain();
+        Thread.Sleep(2500);
+        var emptyHdr = App.Header(main);
+        Check(sc, "an empty folder at a locked path is left alone and shows Locked before the code", "still there and empty; header 'Locked.'",
+            Directory.Exists(App.Big) && !File.GetAttributes(App.Big).HasFlag(FileAttributes.ReparsePoint) && !Directory.EnumerateFileSystemEntries(App.Big).Any()
+            && emptyHdr.StartsWith("Locked.", StringComparison.Ordinal), $"{Disk.State(App.Big)}; header '{emptyHdr}'");
+        File.WriteAllText(Path.Combine(App.Big, "conflict.txt"), "x");
         Thread.Sleep(800);
         sf = App.OpenSettings(main);
         var bigRow = Flows.FolderRows(sf).FirstOrDefault(r => r.StartsWith("Private-Big")) ?? "";
@@ -115,7 +122,7 @@ internal static partial class Scenarios
         Win.WaitGone(sf);
         Check(sc, "remove refused for a conflict", "'Something else is now at the path of “Private-Big”...'", conflict.Text.Contains("Something else is now at the path"),
             conflict.Text, "row: " + bigRow);
-        Directory.Delete(App.Big);
+        Directory.Delete(App.Big, true);
         Thread.Sleep(800);
 
         // Add a folder in Settings (adopted on Save), change the code and the tray name

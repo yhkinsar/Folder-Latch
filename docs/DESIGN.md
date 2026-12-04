@@ -27,6 +27,7 @@ discontinued folder-lock tools, no static archives.
 | During the one-time conversion of a 1.0-locked folder (M2) | ❌ Shortcuts to a subfolder can open it until the conversion ends (same window as the id folder, see Migration) |
 | Thumbnail cache, Windows Search entries made while unlocked | Not changed |
 | Someone deliberately using `icacls`, `attrib`, `takeown`, a Linux USB, or reading this repo | ❌ Out of scope — cannot be stopped without encryption or separate accounts |
+| Someone on the same Windows account who edits the settings file, e.g. pastes another `CodeSalt`/`CodeHash` to set a code they know | ❌ Out of scope, like `icacls`: the file must stay writable by the account (it is the owner's own file), and the account can remove the blocks directly anyway (independent review M2) |
 | Malware running as the user | ❌ Out of scope |
 
 Consequence: **every lock must be reversible by the owner with built-in Windows tools** (`RECOVERY.md`).
@@ -68,7 +69,10 @@ v0.1–v1.0 ACEs always carry `ContainerInherit | ObjectInherit`; that is how th
 Checks (`JunctionLatch.CheckAdoptable`, see Path safety), save the entry as `Pending` with its DPAPI-protected id,
 create the store if needed, write `<id>.origin`, **rename** the folder to the id folder (same volume: instant; fails
 while anything inside is open, nothing changes then), create a junction at the old path, save the entry as `Adopted`.
-A crash in between is finished on the next start.
+A crash in between is finished on the next start. Every junction FolderLatch makes (adopt, unlock, the release
+roll-back) gets the folder's own **Hidden** attribute, read from the id folder (the original folder keeps its
+attributes in the store, so nothing else is stored and release moves it back with them; 2.0.2, independent review L18).
+Hidden set or cleared on the junction itself while unlocked is not kept.
 
 ### Lock ("hide first")
 
@@ -78,8 +82,8 @@ A crash in between is finished on the next start.
 | L2 | Deny `ReadData` on the id folder. |
 | L3 | Remove the junction (the link only) and any extra junction in the parent that points to the id folder. |
 | L4 | Scan the shortcut sources once for all folders being locked (below). |
-| L5 | Append new targets (file ID, kind, path) to the record (flushed). |
-| L6 | Deny each recorded target, opened **by file ID**; written only if its final path is inside the id folder. |
+| L5 | Append new targets (file ID, kind, path) to the record (flushed). Since 2.0.2 a file with more than one hard link is never recorded (its deny would also block its other names outside the folder). |
+| L6 | Deny each recorded target, opened **by file ID**; written only if its final path is inside the id folder and (files) it has one hard link. |
 | L7 | Append `state locked`, or `scan incomplete <n>` if some source files could not be read (the next lock rescans). |
 
 The folder is hidden after L3 (about a millisecond), so Win+L, sign-out and shutdown are covered even when the scan is
@@ -103,9 +107,11 @@ clone) is never touched.
 
 ### Unlock
 
-U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files skipped, and
-targets whose permissions the user can't change but that carry no deny; if one can't be removed, stop here and stay
-hidden — a retry finishes), U3 recreate the junction, U4 delete the record (if that fails the unlock reports a
+First the old path must be free (nothing, or our junction): anything else there refuses the unlock before any change
+(2.0.2). U1 append `state unlocking` (only if a record exists), U2 remove every recorded target deny (missing files
+skipped, and targets whose permissions the user can't change but that carry no deny; if one can't be removed, stop here
+and stay hidden — a retry finishes), U3 recreate the junction (if something appeared at the path meanwhile, it is left
+alone and the unlock stops; the folder stays hidden), U4 delete the record (if that fails the unlock reports a
 failure instead of "Unlocked"; a retry finishes),
 U5 remove the id-folder deny. A v0.1–v1.0 lock still on the id folder is removed (forced propagation) before U3, so a
 folder never becomes visible with the old deny inside. Unlocking never opens File Explorer.
@@ -125,7 +131,7 @@ The only places that decide the state. They read disk only (a few metadata reads
 | nothing | deny, record `locked` or none, store denied, no extra junction | **Locked** |
 | our junction | deny or record | **NeedsRepair** (a lock or unlock was cut off) |
 | nothing | no deny, or record `locking`/`unlocking`, or store listable, or an extra junction | **NeedsRepair** (cut off, or changed from outside, e.g. the junction deleted to the Recycle Bin) |
-| a real folder, a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** ("Something else is now at this path"; also a folder only partly put back by hand) |
+| a real folder (an EMPTY one too), a file, a junction elsewhere | id folder present (and not empty, for a real folder) | **Conflict** (after the code: "Something else is now at this path", for an empty folder "An empty folder is now at this path. Delete it"; also a folder only partly put back by hand, or a junction cut off between `CreateDirectoryW` and the reparse write at adopt A5, unlock U3 or the release roll-back). Nothing at the path is ever removed or changed |
 | a real folder | id folder absent or empty | **NotAdopted** (v1 entry or an adoption that never ran: read with the old rules; an Adopted entry put back by hand: "needs attention") |
 | — | volume or id folder gone | **Missing** |
 | any | the settings entry's id can't be read on this Windows account | **NeedsRecovery** (`FolderMigration.GetState` only; "needs attention", Recover folders) |
@@ -136,8 +142,27 @@ Rules:
 - Repairs go **toward Locked only**; the app never unlocks on its own. The worker repairs a NeedsRepair folder once
   (lock), and tries again only after the folder read Locked or Unlocked in between, or at the next lock event. A
   folder whose record says `scan incomplete` is not repaired in a loop; the next lock rescans.
-- The UI shows NeedsRepair as Locked while the folder is hidden and as Unlocked while the junction exists. "Needs
-  attention" is shown for Conflict and NotAdopted.
+- A Conflict's data is still locked where it is, silently and toward Locked only (2.0.2): if the id folder lacks its
+  deny, the record is not `locked`, the store is listable or an extra junction exists (e.g. after one of the cut-offs
+  above), the repair (and Lock all) runs L1, L2, the extra-junction removal and L4–L7 **without touching the path**
+  (`JunctionLatch.NeedsHiding`). A Conflict whose data is already locked writes nothing. Once the item at the path is
+  moved away, the folder reads Locked.
+- A link that is not ours placed at the path (a symbolic link, or a junction to anywhere but this folder's id folder, also
+  to another place in the store) is a Conflict and is left alone like anything else there; the store stays denied, but such a link is not
+  removed. Junctions are removed only after checking, right before, that they point to this folder's id folder.
+- **Before the code** (tray icon, tooltip, tray menu, balloons, the status window's start screen, Lock all enabled)
+  every folder shows only **Locked** or **Unlocked** (`EntryLatch.ToPublic`, 2.0.2): Unlocked if its data is reachable at
+  its path (our junction, a folder put back by hand, a NeedsRepair or NeedsRecovery folder with its junction there),
+  Locked otherwise (a Conflict and a hidden NeedsRecovery folder included); Missing (drive not there) stays "not found".
+  Before the code there is no "needs attention", no warning colour and no other count. Lock all is enabled exactly when
+  a folder shows Unlocked; Lock all, Exit and `--lock` report only failures of folders that still show Unlocked. Repairs
+  still run in the background. Auto-lock follows the same state: every folder that shows Unlocked locks after the
+  auto-lock time (a folder put back by hand is set up again by that lock), so "Unlocked folders lock automatically
+  after N min" holds for all of them. A one-time update ("Updating…") shows only on its row after the code.
+- **After the code** (the folder list after Unlock…, Settings) the real state shows (`EntryLatch.ToDisplay`): NeedsRepair
+  as Locked while the folder is hidden and as Unlocked while the junction exists; "Needs attention", in the warning
+  colour with the fix text, for Conflict, NotAdopted and NeedsRecovery. There Lock all also stays enabled while any
+  folder's raw state is NeedsRepair, also when it shows as Locked (`WorkerView.NeedsRepair`, `EntryLatch.CanLockAll`).
 - A folder put back by hand (RECOVERY 2.3 A) while it is still listed reads NotAdopted. Remove forgets it and cleans up
   only FolderLatch's own files (record, origin, empty id folder, empty store, any FolderLatch deny on it or on files in
   it); it never moves or deletes the user's files. Locking or unlocking it from the app adopts it again first.
@@ -145,8 +170,8 @@ Rules:
   id folder still holds something) is a Conflict: Remove is refused and nothing is touched (docs/LOCK-V2-DESIGN.md,
   implementation notes 2026-12-03).
 - Without a readable id (DPAPI lost after a Windows reinstall or from another account, or the id missing or damaged
-  in the settings file) an adopted entry reads **NeedsRecovery**: "needs attention" with the row text "This Windows
-  account can't open its storage". Nothing is repaired or locked automatically for it (a hidden one stays as it is;
+  in the settings file) an adopted entry reads **NeedsRecovery**: after the code "needs attention" with the row text
+  "This Windows account can't open its storage" (before the code Locked, or Unlocked while its junction is there). Nothing is repaired or locked automatically for it (a hidden one stays as it is;
   Lock all still tries an unlocked one through its junction). **Recover folders** brings it back (below).
 
 ### Shortcut scan (`ShortcutScanner`)
@@ -235,14 +260,17 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   (`TreeResetNamedSecurityInfo`; the one tree walk, about the old unlock time: 44 s for 552,000 items with a warm cache,
   up to ~3 min cold), puts the id deny and the folder-target denies back, then saves `Adopted`. During the walk the id
   folder and folder targets can be listed **by their exact store path** (the walk needs List; the id was never shown
-  anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The window and rows show
-  "Updating… N items" (no names before the code; tooltip "…, updating…"); an unlock of that folder waits for it, Lock
+  anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The folder's row shows
+  "Updating… N items" after the code (2.0.2: nothing about it before the code: no tooltip or start-screen text); an unlock of that folder waits for it, Lock
   all skips it, Remove is refused.
 - An item inside whose permissions the user can't change (e.g. created by an administrator) is skipped by the walk; it
   counts as a failure only if it still carries the old deny (2.0.1: before, one such item kept the folder "Updating"
   and locked for ever). The same rule applies when Unlock removes an old lock.
 - A folder that can't be converted (something open inside) stays a v1 entry, is locked the old way (fails closed) and is
-  tried again at the next start; a balloon gives the count, no names.
+  tried again at the next start. Since 2.0.2 there is no tray message for it (nothing that signals a problem shows
+  before the code): after the code its row says "Not updated to the new lock yet (FolderLatch tries again at the next
+  start): …". A one-time conversion (M2) that did not finish likewise shows only on its row ("Updating this folder did
+  not finish; it stays locked …").
 - **Downgrade to 1.0** is not supported and fails safe: 1.0 finds no `folderlatch.settings.json` and runs Setup; a
   locked v2 folder can't be chosen (its path doesn't exist). Lock all folders before going back, then use RECOVERY.
 
@@ -251,20 +279,30 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
 People who don't know the code must not learn which folders are latched:
 
 - The **tray** menu (Open FolderLatch · Unlock… · Lock all · Settings… · Exit), tooltip and balloons never show folder
-  names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found* / *needs attention*, plus
-  *, updating…* during a conversion.
+  names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found* (2.0.2: no *, updating…*;
+  a conversion shows on its row after the code). The tray icon is the locked, unlocked or not-found padlock only.
+- Before the code every folder counts only as **Locked** or **Unlocked** (2.0.2, `EntryLatch.ToPublic`; see State):
+  the tray icon, tooltip, menu (Lock all enabled exactly when a folder shows Unlocked), balloons and the status window's
+  start screen show nothing else. Details, the warning colour and the fixes show after the code.
 - The **status window** shows only the overall state until Unlock… and the code. Then it lists the folders
   (folder name, state, location). The list hides again when the window is closed or minimized, on Lock all and on
   Windows lock. Settings also asks for the code first.
-- Error messages reachable without the code (Lock all, `--lock`, conversion balloons) give counts of failures, not names.
-- **Recover folders…** is shown without the code while some folder needs recovery (like "needs attention", no names or
-  counts); it asks for the code before anything else. Its result is a message box with counts only, never a balloon.
+- Error messages reachable without the code (Lock all, Exit, `--lock`) give counts of failures, not names, and count
+  only folders that still show Unlocked. Conversion problems have no tray message (2.0.2); they show on the folder's
+  row after the code.
+- **Recover folders…** is offered after the code (2.0.2): in the folder list after Unlock… and in Settings, while some
+  folder needs recovery. It asks for the code again before anything else. Its result is a message box with counts only,
+  never a balloon.
 - The settings file holds the old paths in plain text (RECOVERY needs them) but never the store id in plain text.
 
 ## Settings
 
-`folderlatch2.settings.json` next to the exe if a settings file is already there or the folder is writable (portable,
-survives an OS reinstall when the exe is on a non-system drive), else `%LOCALAPPDATA%\FolderLatch\`. Written
+`folderlatch2.settings.json`, first match wins (2.0.2): next to the exe if a settings file is already there; in
+`%LOCALAPPDATA%\FolderLatch\` if a settings file is already there; next to the exe if that folder is writable (portable,
+survives an OS reinstall when the exe is on a non-system drive); else `%LOCALAPPDATA%\FolderLatch\`. (Until 2.0.1 a
+writable exe folder won over an existing `%LOCALAPPDATA%` file, so a new copy of the exe in a writable folder ran Setup
+again.) Debug builds only: `FOLDERLATCH_TEST_SETTINGS_DIR` puts the settings in that folder (test copies never touch the
+owner's real file; compiled out of the Release exe like the other `FOLDERLATCH_TEST_*` switches). Written
 atomically (temp file flushed to disk, then moved), and **only when something changed** (Save without a change writes
 nothing).
 
@@ -283,7 +321,13 @@ a v1 deny on the folder (an unreadable ACL counts), a junction into a `.folderla
 the parent that no folder of the current settings shares (a locked v2 folder has no path to choose, so the store is the
 sign). Otherwise anyone could delete the settings file and set a new code. The same applies to every folder added later
 in Settings. Setup also starts with an empty folder list when an unfinished settings file exists (for example one whose
-code was deleted). A settings file with a damaged code is treated like a damaged file.
+code was deleted). A settings file with a damaged code is treated like a damaged file. Since 2.0.2 Setup renames a
+settings file it could not parse to `folderlatch2.settings.damaged.json` (a v1 file: `folderlatch.settings.damaged.json`)
+before its first save, so the damaged file is never overwritten; an older, different damaged copy is kept and the new
+one goes to the next free name (`…damaged-2.json`, `-3`, …). If the rename fails, Setup does not save. A settings file
+that can't be **read** (in use, access denied) is not damaged: the app says so and ends without changing anything.
+Removing the last folder in Settings also deletes the kept damaged copies (they hold folder paths in plain text and an
+old code hash).
 
 First-run Setup ticks **Start with Windows** by default: the tray icon reminds the owner that folders are
 latched, and auto-lock and the shortcut only work while the app runs. Setup refuses Start while the chosen lock
@@ -310,8 +354,9 @@ own folder and the settings folder. `JunctionLatch.CheckAdoptable` then refuses:
 
 The folder **stays locked**: the ACEs use the universal Everyone SID. After a reinstall (or from another account) the
 DPAPI ids in the settings file can't be read, and the store, the id folders and the denied targets belong to the old
-account's SID, so the new user can't change their denies without admin. With the old settings file in place the app
-shows those folders as **Needs attention** and offers **Recover folders** (status window, and Settings):
+account's SID, so the new user can't change their denies without admin. With the old settings file in place, after
+Unlock… and the code the folder list shows those folders as **Needs attention** and offers **Recover folders** (there,
+and in Settings; before the code they show as Locked):
 
 1. It asks for the code in the settings (the old code). No code, no recovery. A wrong code changes nothing.
 2. `FolderRecovery.Analyze` (no elevation): for each store in the parent of such a folder, if the user owns it (its own SID or
@@ -394,3 +439,12 @@ never sees a v2 ACE. The 5 s state poll of v0.2–v1.0 was replaced by the paren
 | 2026-12-03 | 2.0.1: items whose permissions the user can't change (no WRITE_DAC): unlock skips a recorded target that carries no deny, the 1.0 walk counts such an item only if it still has the old deny, and adopting such a folder is refused | Independent review H1/H2/L3: one administrator-owned file made a folder impossible to unlock, remove or finish converting; a folder the user can't WRITE_DAC could never be hidden |
 | 2026-12-03 | 2.0.1: sign-out/exit lock wins over an unlock already taken from the queue (checked once the unlock holds the store gate) | Independent review M5: the unlock ran right after the lock |
 | 2026-12-03 | 2.0.1: Lock all hides every v2 folder before any 1.0 lock; a lock waits at most 5 s in total for busy stores | Independent review M3/L4: sign-out could end before the v2 folders were hidden |
+| 2026-12-03 | 2.0.2: an existing `%LOCALAPPDATA%\FolderLatch` settings file wins over a writable exe folder without one (owner) | Independent review M4: a new copy of the exe in a writable folder ignored the settings and ran Setup. Test copies use the Debug-only `FOLDERLATCH_TEST_SETTINGS_DIR`, so they never pick up the owner's real file |
+| 2026-12-04 | 2.0.2: FolderLatch never removes or changes anything at a latched folder's path, an empty folder included: it is a Conflict; the folder's data is still locked silently where it is, and after the code the list says what is at the path and what to do (owner; replaces the automatic removal of an empty folder added earlier in 2.0.2 for independent review L5) | A kill between `CreateDirectoryW` and the reparse write (adopt, unlock, release roll-back) leaves an empty folder at the path; the owner deletes it when the list asks. The recovery script, run on purpose to put everything back, may remove such an empty folder after listing it |
+| 2026-12-04 | 2.0.2: before the code every folder shows only Locked or Unlocked (tray icon, tooltip, menu, balloons, start screen, Lock all enabled); "needs attention", the warning colour, the fixes and Recover folders… show after the code (owner) | The tray and the start screen are visible without the code; details are for the owner |
+| 2026-12-03 | 2.0.2: shortcut targets with more than one hard link are never recorded or denied (owner) | Independent review L7: the deny also blocked the file's other names outside the folder, and unlock could skip it when the final path was the outside name. Unlock removes such a deny when one of the file's names is inside the id folder (removal only) |
+| 2026-12-03 | 2.0.2: Lock all stays enabled while a folder that shows as Locked needs a repair (owner) | Independent review L11: a hidden folder whose lock was cut off (e.g. targets without their deny after a scan failure) showed Locked with Lock all greyed out; the shortcut, Win+L and `--lock` locked it, the menu and button did not |
+| 2026-12-03 | 2.0.2: Setup keeps a settings file it could not read as `folderlatch2.settings.damaged.json` (owner) | Independent review L17: Setup saved over the damaged file, so its paths (needed by RECOVERY) were lost |
+| 2026-12-03 | 2.0.2: the junction gets the folder's own Hidden attribute (owner) | Independent review L18: a hidden folder became visible once adopted. The id folder already keeps the attribute (a rename), so it is the only copy: works with 2.0.0/2.0.1 stores, no format change |
+| 2026-12-03 | 2.0.2: the recovery script reads `<id>.denies` leniently and sweeps any 2.0 folder whose record exists but is damaged; its help says a store's block is lifted for a moment while scanning (owner) | Independent review L14/L15: a path line torn inside a multi-byte character made the whole record "damaged", and only locked folders were swept, so an unlocked or mid-conversion folder with a damaged record could keep target denies. "Nothing is changed" was not exact for a non-administrator scan (also `-WhatIf`) |
+| 2026-12-03 | 2.0.2: replacing `CodeSalt`/`CodeHash` in the settings file is out of scope, no code change (owner) | Independent review M2: anyone using the shared account can edit the file, just as they can run `icacls`; signing or protecting it would need a secret the same account can't read |

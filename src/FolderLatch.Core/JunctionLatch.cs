@@ -296,6 +296,7 @@ public static class JunctionLatch
             switch (Probe(folder))
             {
                 case AtOldPath.OurJunction:
+                    CopyHidden(folder.IdFolder, folder.Path); // a junction made by 2.0.1 or earlier
                     return;
                 case AtOldPath.Nothing:
                     EnsureStore(folder.Store);
@@ -304,9 +305,22 @@ public static class JunctionLatch
                         WriteOrigin(folder);
                     }
 
-                    Junction.Create(folder.Path, folder.IdFolder);
+                    // Hidden since the cut (a repair locked it, e.g. while something else was at the path): adopted and
+                    // Locked as it is. A junction now would only show it until the next repair.
+                    if (File.Exists(folder.RecordPath) || DenyAce.Has(folder.IdFolder, DenyAce.FolderMask))
+                    {
+                        return;
+                    }
+
+                    CreateJunction(folder);
                     step?.Invoke("A5");
                     return;
+                case AtOldPath.RealFolder when IsEmptyFolder(folder.IdFolder):
+                    // The folder is at its path and our id folder is EMPTY (an empty folder whose adoption was cut off at
+                    // A5, or a folder put back by hand): only FolderLatch's own leftovers go (empty id folder, record,
+                    // origin, its denies; never anything at the path), then it is adopted as a new one (2.0.2).
+                    ForgetPutBack(folder);
+                    break;
                 default:
                     throw new IOException(ConflictMessage);
             }
@@ -337,7 +351,7 @@ public static class JunctionLatch
         }
 
         step?.Invoke("A4");
-        Junction.Create(folder.Path, folder.IdFolder);
+        CreateJunction(folder);
         step?.Invoke("A5");
     }
 
@@ -366,10 +380,10 @@ public static class JunctionLatch
 
         foreach (var extra in FindExtraJunctions(folder))
         {
-            Junction.Remove(extra);
+            Junction.Remove(extra, folder.IdFolder);
         }
 
-        Junction.Remove(folder.Path);
+        Junction.Remove(folder.Path, folder.IdFolder); // the id folder keeps the folder's own Hidden (independent review L18): kept by the move
         step?.Invoke("R1");
         try
         {
@@ -377,7 +391,7 @@ public static class JunctionLatch
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Junction.Create(folder.Path, folder.IdFolder);
+            CreateJunction(folder);
             throw new IOException(OpenInsideMessage, ex);
         }
 
@@ -457,30 +471,49 @@ public static class JunctionLatch
         if (at is AtOldPath.RealFolder or AtOldPath.Other)
         {
             // A real folder at the path and an EMPTY id folder: put back by hand by moving the contents (RECOVERY 2.3 A).
-            // Any content left in the id folder (or an unlistable one) is a conflict: never decided for the owner.
+            // Anything else (also an EMPTY folder while the id folder holds the data, e.g. a junction whose creation was
+            // cut off between CreateDirectoryW and the reparse write) is a conflict: FolderLatch never removes or changes
+            // anything at the path; after the code the folder list says what is there and what to do.
             return at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder) ? LatchState.NotAdopted : LatchState.Conflict;
         }
 
-        var idDeny = DenyAce.Has(folder.IdFolder, DenyAce.FolderMask);
-        var record = DenyRecord.Read(folder.RecordPath);
         if (at == AtOldPath.OurJunction)
         {
-            return !idDeny && record is null ? LatchState.Unlocked : LatchState.NeedsRepair;
+            return !DenyAce.Has(folder.IdFolder, DenyAce.FolderMask) && DenyRecord.Read(folder.RecordPath) is null
+                ? LatchState.Unlocked
+                : LatchState.NeedsRepair;
         }
 
-        if (!idDeny || record is { LastState: not DenyRecord.Locked })
-        {
-            return LatchState.NeedsRepair;
-        }
+        return IsDataHidden(folder) ? LatchState.Locked : LatchState.NeedsRepair;
+    }
 
-        // Hidden and unlistable. Still repair a store that can be listed, or an extra junction to the folder
-        // (e.g. a Recycle Bin restore with "rename on collision", docs/BENCHMARKS.md section 8a).
-        if (!DenyAce.Has(folder.Store, DenyAce.FolderMask) || FindExtraJunctions(folder).Count > 0)
-        {
-            return LatchState.NeedsRepair;
-        }
+    /// <summary>
+    /// True if the id folder is fully locked, whatever is at the old path: id-folder deny, record finished (or none),
+    /// store unlistable, no extra junction to the folder (e.g. a Recycle Bin restore with "rename on collision",
+    /// docs/BENCHMARKS.md section 8a).
+    /// </summary>
+    private static bool IsDataHidden(AdoptedFolder folder) =>
+        DenyAce.Has(folder.IdFolder, DenyAce.FolderMask)
+        && DenyRecord.Read(folder.RecordPath) is null or { LastState: DenyRecord.Locked }
+        && DenyAce.Has(folder.Store, DenyAce.FolderMask)
+        && FindExtraJunctions(folder).Count == 0;
 
-        return LatchState.Locked;
+    /// <summary>
+    /// True if the folder is a <see cref="LatchState.Conflict"/> whose data is not fully locked (e.g. an adoption, an
+    /// unlock or a release roll-back cut off while making the junction, or the lock was removed from outside). The silent
+    /// repair (<see cref="Repair"/>, Lock all) then locks the id folder and its targets without touching the path.
+    /// </summary>
+    public static bool NeedsHiding(AdoptedFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return GetState(folder) == LatchState.Conflict && !IsDataHidden(folder);
+    }
+
+    /// <summary>True if <see cref="GetState"/> reads Conflict because of an EMPTY real folder at the path (after the code the list says so).</summary>
+    public static bool IsEmptyFolderAtPath(AdoptedFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return Probe(folder) == AtOldPath.RealFolder && IsEmptyFolder(folder.Path);
     }
 
     /// <summary>
@@ -522,6 +555,18 @@ public static class JunctionLatch
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(scanner);
         var state = GetState(folder);
+        if (state == LatchState.Conflict)
+        {
+            // Never touches the path. The data is locked where it is (if it is not yet); the owner moves the item away.
+            if (!IsDataHidden(folder))
+            {
+                var hidden = Hide(folder, step);
+                DenyTargets(folder, hidden, Scan(scanner, [folder], cancellationToken), step);
+            }
+
+            throw new IOException(ConflictMessage);
+        }
+
         ThrowIfUnusable(state);
         if (state == LatchState.Locked)
         {
@@ -533,6 +578,11 @@ public static class JunctionLatch
         step?.Invoke("L4");
         var report = DenyTargets(folder, volume, scan, step);
         ThrowIfScanFailed(scan.Error);
+        if (GetState(folder) == LatchState.Conflict)
+        {
+            throw new IOException(ConflictMessage); // something appeared at the path meanwhile (left alone; data hidden)
+        }
+
         return report;
     }
 
@@ -562,8 +612,8 @@ public static class JunctionLatch
                     case LatchState.Locked or LatchState.Missing:
                         results[i] = new LockResult(folder.Path, state, null);
                         break;
-                    case LatchState.Conflict:
-                        results[i] = new LockResult(folder.Path, state, ConflictMessage);
+                    case LatchState.Conflict when IsDataHidden(folder):
+                        results[i] = new LockResult(folder.Path, state, ConflictMessage); // nothing written
                         break;
                     case LatchState.NotAdopted:
                         results[i] = new LockResult(folder.Path, state, NotAdoptedMessage);
@@ -592,10 +642,12 @@ public static class JunctionLatch
             try
             {
                 var report = DenyTargets(folder, volume, scan, step);
-                var error = scan.Error is not null ? ScanFailedMessage
+                var state = GetState(folder);
+                var error = state == LatchState.Conflict ? ConflictMessage // data locked; the path is left alone
+                    : scan.Error is not null ? ScanFailedMessage
                     : report.Errors > 0 ? $"{report.Errors} file(s) could not be blocked; locking again retries."
                     : report.SkippedSources > 0 ? ScanIncompleteMessage : null;
-                results[index] = new LockResult(folder.Path, GetState(folder), error);
+                results[index] = new LockResult(folder.Path, state, error);
             }
             catch (Exception ex) when (IsFileSystemError(ex))
             {
@@ -606,20 +658,36 @@ public static class JunctionLatch
         return results;
     }
 
-    /// <summary>Repairs toward Locked only: locks a <see cref="LatchState.NeedsRepair"/> folder, else does nothing. Returns the state afterwards.</summary>
+    /// <summary>
+    /// Repairs toward Locked only: locks a <see cref="LatchState.NeedsRepair"/> folder; locks the data of a
+    /// <see cref="LatchState.Conflict"/> folder that is not fully hidden (<see cref="NeedsHiding"/>) without touching the
+    /// path; else does nothing. Returns the state afterwards.
+    /// </summary>
     public static LatchState Repair(AdoptedFolder folder, IShortcutScanner scanner, CancellationToken cancellationToken = default)
     {
-        if (GetState(folder) == LatchState.NeedsRepair)
+        var state = GetState(folder);
+        if (state == LatchState.NeedsRepair || (state == LatchState.Conflict && !IsDataHidden(folder)))
         {
-            Lock(folder, scanner, cancellationToken);
+            try
+            {
+                Lock(folder, scanner, cancellationToken);
+            }
+            catch (IOException) when (GetState(folder) == LatchState.Conflict)
+            {
+                // Expected: the data is locked, the item at the path stays where it is.
+            }
         }
 
         return GetState(folder);
     }
 
-    /// <summary>L1–L3. Returns the id folder's volume GUID path.</summary>
+    /// <summary>
+    /// L1–L3. Returns the id folder's volume GUID path. Reads the path first and removes only OUR junction there: anything
+    /// else at the path (a conflict) is never touched, but the data is still hidden (L1, L2), the safe direction.
+    /// </summary>
     private static string Hide(AdoptedFolder folder, Action<string>? step)
     {
+        var at = Probe(folder);
         var volume = FileIds.GetVolumeGuidPath(folder.IdFolder);
         EnsureStore(folder.Store);
         if (DenyRecord.Read(folder.RecordPath)?.LastState != DenyRecord.Locking)
@@ -630,14 +698,14 @@ public static class JunctionLatch
         step?.Invoke("L1");
         DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
         step?.Invoke("L2");
-        if (Probe(folder) == AtOldPath.OurJunction)
+        if (at == AtOldPath.OurJunction)
         {
-            Junction.Remove(folder.Path); // the link only
+            Junction.Remove(folder.Path, folder.IdFolder); // the link only
         }
 
         foreach (var extra in FindExtraJunctions(folder))
         {
-            Junction.Remove(extra);
+            Junction.Remove(extra, folder.IdFolder);
         }
 
         step?.Invoke("L3");
@@ -713,10 +781,19 @@ public static class JunctionLatch
             }
 
             report.Targets++;
-            if (known.Add(target.FileId))
+            if (known.Contains(target.FileId))
             {
-                add.Add(new RecordedTarget(target.FileId, target.IsDirectory, target.Path));
+                continue;
             }
+
+            if (!target.IsDirectory && HasOtherHardLinks(hint, target.FileId))
+            {
+                report.SkippedHardLinks++; // its deny would also block its names outside the folder: never recorded
+                continue;
+            }
+
+            known.Add(target.FileId);
+            add.Add(new RecordedTarget(target.FileId, target.IsDirectory, target.Path));
         }
 
         DenyRecord.AppendTargets(folder.RecordPath, volume, add); // flushed before any deny is written
@@ -749,13 +826,25 @@ public static class JunctionLatch
         try
         {
             using var handle = FileIds.OpenById(hint, target.FileId, writeDac: true);
-            if (!IsInside(FileIds.GetFinalPath(handle), root))
+            var isDirectory = FileIds.IsDirectory(handle);
+            var linked = !isDirectory && Ownership.LinkCount(handle) > 1;
+            var finalPath = FileIds.GetFinalPath(handle);
+            if (!IsInside(finalPath, root) && !(linked && !add && HasNameInside(finalPath, root)))
             {
-                report.SkippedOutside++; // the ID now names something else (restore, clone, moved out): never touch it
+                // The ID now names something else (restore, clone, moved out): never touch it. Exception: REMOVING the
+                // deny of a hard-linked file one of whose names is inside the id folder (recorded by 2.0.1 or earlier;
+                // its final path may be the outside name).
+                report.SkippedOutside++;
                 return;
             }
 
-            if (DenyAce.Set(handle, DenyAce.MaskFor(FileIds.IsDirectory(handle)), add))
+            if (linked && add)
+            {
+                report.SkippedHardLinks++; // independent review L7: a deny would also block its names outside the folder
+                return;
+            }
+
+            if (DenyAce.Set(handle, DenyAce.MaskFor(isDirectory), add))
             {
                 report.DeniesWritten++;
                 step?.Invoke(stepPrefix + report.DeniesWritten);
@@ -780,6 +869,38 @@ public static class JunctionLatch
             report.Errors++;
         }
     }
+
+    /// <summary>True if the file with this ID has more than one hard link. False if it can't be opened (decided later).</summary>
+    private static bool HasOtherHardLinks(Microsoft.Win32.SafeHandles.SafeFileHandle hint, UInt128 fileId)
+    {
+        try
+        {
+            using var handle = FileIds.OpenById(hint, fileId, writeDac: false);
+            return !FileIds.IsDirectory(handle) && Ownership.LinkCount(handle) > 1;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True if one of the names (hard links) of the file at <paramref name="finalPath"/> is inside <paramref name="root"/>.</summary>
+    /// <exception cref="IOException">The names could not be read (any reason, not-found included): the caller counts an
+    /// error and keeps the record, never "deleted since it was recorded" (the file is open, so it exists).</exception>
+    private static bool HasNameInside(string finalPath, string root)
+    {
+        try
+        {
+            return FileIds.GetHardLinkNames(finalPath).Any(name => IsInside(name, root));
+        }
+        catch (Win32Exception ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>Test seam: <see cref="HasNameInside"/>.</summary>
+    internal static bool HasNameInsideForTest(string finalPath, string root) => HasNameInside(finalPath, root);
 
     /// <summary>
     /// For a target that can't be opened for WRITE_DAC: opens it read-only by file ID and checks whether its v2 deny is
@@ -822,6 +943,12 @@ public static class JunctionLatch
             return new LatchReport { NothingToDo = true };
         }
 
+        // The path must be free (nothing, or our junction) BEFORE anything changes: never half-unlocked behind a conflict.
+        if (Probe(folder) is not (AtOldPath.Nothing or AtOldPath.OurJunction))
+        {
+            throw new IOException(ConflictMessage);
+        }
+
         var volume = FileIds.GetVolumeGuidPath(folder.IdFolder);
         if (File.Exists(folder.RecordPath))
         {
@@ -862,9 +989,17 @@ public static class JunctionLatch
             File.SetAttributes(folder.IdFolder, File.GetAttributes(folder.IdFolder) & ~(FileAttributes.Hidden | FileAttributes.System));
         }
 
-        if (Probe(folder) == AtOldPath.Nothing)
+        switch (Probe(folder))
         {
-            Junction.Create(folder.Path, folder.IdFolder);
+            case AtOldPath.Nothing:
+                CreateJunction(folder);
+                break;
+            case AtOldPath.OurJunction:
+                break;
+            default:
+                // Something appeared at the path since the check above: left alone. The id folder keeps its deny and the
+                // record says "unlocking", so the silent repair locks the targets again (Conflict, data hidden).
+                throw new IOException(ConflictMessage);
         }
 
         step?.Invoke("U3");
@@ -1006,6 +1141,32 @@ public static class JunctionLatch
         catch (Exception ex) when (IsFileSystemError(ex))
         {
             // An empty store left behind is harmless.
+        }
+    }
+
+    /// <summary>
+    /// Creates the junction at the old path and gives it the folder's own Hidden attribute (independent review L18). The id
+    /// folder IS the original folder, so it keeps its attributes through adopt, lock and release; nothing else is stored
+    /// (stores of 2.0.0/2.0.1 work the same way, and their junctions get it at the next unlock). Hidden set or cleared on
+    /// the junction itself while unlocked is not copied back: the id folder stays the folder's own attributes.
+    /// </summary>
+    private static void CreateJunction(AdoptedFolder folder)
+    {
+        Junction.Create(folder.Path, folder.IdFolder);
+        CopyHidden(folder.IdFolder, folder.Path);
+    }
+
+    /// <summary>
+    /// Sets or clears Hidden on <paramref name="to"/> (the junction or the id folder itself, never followed) to match
+    /// <paramref name="from"/>. Writes only when it differs. System and the other attributes are left as they are.
+    /// </summary>
+    private static void CopyHidden(string from, string to)
+    {
+        var hidden = File.GetAttributes(from).HasFlag(FileAttributes.Hidden);
+        var attributes = File.GetAttributes(to);
+        if (attributes.HasFlag(FileAttributes.Hidden) != hidden)
+        {
+            File.SetAttributes(to, hidden ? attributes | FileAttributes.Hidden : attributes & ~FileAttributes.Hidden);
         }
     }
 

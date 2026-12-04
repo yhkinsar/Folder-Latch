@@ -1,0 +1,8 @@
+run,scenario,step,expected,actual,result,evidence,fixed_in
+2.0.2-gate-s10,10-resources,Settings → Save without changes does not rewrite the settings file,LastWriteTime unchanged,15:36:49.708 → 15:36:49.708,PASS,,
+2.0.2-gate-s10,10-resources,"idle 20 min, all locked: CPU",< 50 ms CPU in total,0 ms CPU in 1141 s,PASS,,
+2.0.2-gate-s10,10-resources,"idle 20 min, all locked: wake-ups",< 0.2 context switches/s,10 context switches in 1141 s (0.009/s),PASS,,
+2.0.2-gate-s10,10-resources,"idle 20 min, all locked: memory stable",private bytes growth < 1 MB,"private 27.4 → 26.7 MB, WS 11.4 → 18.9 MB, handles 1067 → 1010, GDI 135 → 135, USER 88 → 79, threads 26 → 17",PASS,,
+2.0.2-gate-s10,10-resources,nothing written while idle,0 write operations; settings and app folder unchanged,0 write ops (0 bytes); changed files: ,PASS,,
+2.0.2-gate-s10,10-resources,"idle 5 min, one unlocked + auto-lock","< 50 ms CPU, < 0.2 context switches/s","0 ms CPU, 3 context switches in 300 s; private 30.4 → 27.7 MB",PASS,,
+2.0.2-gate-s10,10-resources,soak 35 min (533 cycles): no leaks,"handles +<20, GDI +<10, USER +<10 (first 3 vs last 3 samples); private bytes floor and peak +<3 MB (last third vs middle third)","handles -0.7, GDI +0.0, USER +0.0; private floor 34.2 → 34.4 MB, peak 40.3 → 40.5 MB (first 3 vs last 3: +9.6 MB); failures 0",PASS,,

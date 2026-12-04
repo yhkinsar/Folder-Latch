@@ -33,14 +33,149 @@ public static class EntryLatch
     }
 
     /// <summary>
-    /// What the UI shows for a state (docs/LOCK-V2-DESIGN.md section 3): <see cref="LatchState.NeedsRepair"/> reads as
-    /// Unlocked while something is at the old path (a junction) and as Locked while the folder is hidden; every other
-    /// state is shown as it is (Conflict and NotAdopted as "needs attention").
+    /// What the UI shows AFTER the code for a state (docs/LOCK-V2-DESIGN.md section 3): <see cref="LatchState.NeedsRepair"/>
+    /// reads as Unlocked while something is at the old path (our junction) and as Locked while the folder is hidden; every
+    /// other state is shown as it is (Conflict, NotAdopted and NeedsRecovery as "needs attention").
     /// </summary>
     public static LatchState ToDisplay(LatchState state, string path) =>
         state == LatchState.NeedsRepair ? (PathExists(path) ? LatchState.Unlocked : LatchState.Locked) : state;
 
-    /// <summary>True for the states the UI shows as "needs attention".</summary>
+    /// <summary>
+    /// What the UI shows BEFORE the code (tray icon, tooltip, menu, balloons, the status window's start screen): only
+    /// Unlocked, Locked or Missing. Unlocked if the folder's data is reachable at its path (our junction, a folder put back
+    /// by hand, a NeedsRepair or NeedsRecovery folder with its junction there); Locked otherwise (also a Conflict: the item at
+    /// the path is not the folder). Missing (drive not there) stays Missing. Details and fixes show after the code
+    /// (<see cref="ToDisplay"/>).
+    /// </summary>
+    public static LatchState ToPublic(LatchState state, string path) => state switch
+    {
+        LatchState.Unlocked or LatchState.Locked or LatchState.Missing => state,
+        LatchState.NotAdopted => LatchState.Unlocked,
+        LatchState.Conflict => LatchState.Locked,
+        LatchState.NeedsRecovery => FolderMigration.IsStoreJunction(path) ? LatchState.Unlocked : LatchState.Locked,
+        _ => ToDisplay(state, path),
+    };
+
+    /// <summary>
+    /// The state of several folders in one (tray icon, start screen): Unlocked if any is unlocked; else "needs attention"
+    /// (reported as <see cref="LatchState.Conflict"/>) if any needs it; else Locked if any is locked; else Missing. With
+    /// <see cref="ToPublic"/> states it is only ever Unlocked, Locked or Missing.
+    /// </summary>
+    public static LatchState Combine(IEnumerable<LatchState> states)
+    {
+        ArgumentNullException.ThrowIfNull(states);
+        var list = states.ToList();
+        if (list.Contains(LatchState.Unlocked))
+        {
+            return LatchState.Unlocked;
+        }
+
+        if (list.Any(NeedsAttention))
+        {
+            return LatchState.Conflict;
+        }
+
+        return list.Contains(LatchState.Locked) ? LatchState.Locked : LatchState.Missing;
+    }
+
+    /// <summary>
+    /// True if Lock all has something to do (its tray item and button are enabled): the combined display state is not
+    /// Locked or Missing, or some folder's raw state is <see cref="LatchState.NeedsRepair"/> although it shows as Locked
+    /// (independent review L11: e.g. hidden, but a cut-off lock left its targets without their deny). Before the code
+    /// the caller passes the combined <see cref="ToPublic"/> state and false: enabled exactly when a folder shows Unlocked.
+    /// </summary>
+    public static bool CanLockAll(LatchState overallDisplayState, bool anyNeedsRepair) =>
+        anyNeedsRepair || overallDisplayState is not (LatchState.Locked or LatchState.Missing);
+
+    /// <summary>
+    /// Lock all failures that may be reported BEFORE the code ("Could not lock N folder(s)"): only folders that still show
+    /// Unlocked (<see cref="ToPublic"/>). A folder that shows Locked (e.g. a Conflict whose data is locked, or a lock whose
+    /// shortcut scan failed) is not counted; its details show in the folder list after the code.
+    /// </summary>
+    public static int CountVisibleFailures(IEnumerable<LockResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        return results.Count(r => r.Error is not null && ToPublic(r.State, r.Path) == LatchState.Unlocked);
+    }
+
+    /// <summary>
+    /// True for a NotAdopted or Pending entry whose folder is still (or again) a real folder at its path and not in the
+    /// store: no id folder, or an EMPTY one (an empty folder whose adoption was cut off). The app adopts it (again) with
+    /// <see cref="FolderMigration.Convert(LatchSettings, FolderEntry, SettingsStoreV3)"/> before locking or unlocking it.
+    /// </summary>
+    public static bool NeedsAdoption(FolderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.EffectiveStatus is not (FolderStatus.NotAdopted or FolderStatus.Pending))
+        {
+            return false;
+        }
+
+        try
+        {
+            return FolderMigration.ResolveFolder(entry) is not { } folder || !Directory.Exists(folder.IdFolder)
+                   || JunctionLatch.GetState(folder) == LatchState.NotAdopted;
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Row note (after the code only; nothing is shown before it) for a folder whose conversion to the 2.0 lock failed.
+    /// It stays locked the old way, or as it is, and the next start tries again.
+    /// </summary>
+    public static string NotUpdatedNote(string error) =>
+        $"Not updated to the new lock yet (FolderLatch tries again at the next start): {error}";
+
+    /// <summary>
+    /// Row note (after the code only) for a folder whose one-time conversion (migration M2) did not finish. It stays
+    /// locked; the next start tries again.
+    /// </summary>
+    public static string UpdateNotFinishedNote(string error) =>
+        $"Updating this folder did not finish; it stays locked and FolderLatch tries again at the next start: {error}";
+
+    /// <summary>
+    /// The app's silent repair (toward Locked only, once per folder until its state changes; the caller keeps that count):
+    /// a NeedsRepair folder, or a Conflict whose data is not fully locked (<see cref="NeedsHiding"/>; the path is never
+    /// touched). Never while the folder is being converted (Migrating) or when its last scan was incomplete (no loop).
+    /// </summary>
+    public static bool NeedsSilentRepair(FolderEntry entry, LatchState raw)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return raw is LatchState.NeedsRepair or LatchState.Conflict && entry.EffectiveStatus != FolderStatus.Migrating
+               && !IsScanIncomplete(entry) && (raw == LatchState.NeedsRepair || NeedsHiding(entry));
+    }
+
+    /// <summary>A Conflict entry whose data is not fully locked (<see cref="JunctionLatch.NeedsHiding"/>): the app repairs it silently.</summary>
+    public static bool NeedsHiding(FolderEntry entry)
+    {
+        try
+        {
+            return entry.EffectiveStatus != FolderStatus.Migrating && FolderMigration.ResolveFolder(entry) is { } folder
+                                                                    && JunctionLatch.NeedsHiding(folder);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True if an EMPTY real folder is at the path of this entry's adopted folder (a Conflict the owner can simply delete).</summary>
+    public static bool IsEmptyFolderAtPath(FolderEntry entry)
+    {
+        try
+        {
+            return FolderMigration.ResolveFolder(entry) is { } folder && JunctionLatch.IsEmptyFolderAtPath(folder);
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True for the states the UI shows as "needs attention" (after the code only).</summary>
     public static bool NeedsAttention(LatchState displayState) =>
         displayState is LatchState.Conflict or LatchState.NotAdopted or LatchState.NeedsRepair or LatchState.NeedsRecovery;
 

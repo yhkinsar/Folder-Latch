@@ -13,8 +13,8 @@
                 original is deleted and the copy takes its name. Refuses a folder that is not a plain folder (latched,
                 a link) or a count mismatch (then nothing is deleted). Private-Big takes a few minutes.
     -Save       In the OLD account, after exiting FolderLatch: copies the settings file the test copy uses
-                (app-v2\folderlatch2.settings.json, or %LOCALAPPDATA%\FolderLatch\... if app-v2 is not writable) to
-                old-settings. -WithRecent also copies THIS account's Recent *.lnk files whose target is inside a test
+                (app-v2\folderlatch2.settings.json, or %LOCALAPPDATA%\FolderLatch\... if a settings file is already
+                there or app-v2 is not writable; FOLDERLATCH_TEST_SETTINGS_DIR if set) to old-settings. -WithRecent also copies THIS account's Recent *.lnk files whose target is inside a test
                 root to old-settings\recent (only this account's own Recent folder is read).
     -Restore    In YOUR account: copies old-settings\folderlatch2.settings.json to where the test copy reads its settings.
                 A different settings file already there is first moved to old-settings\backup (with its path noted).
@@ -47,11 +47,17 @@ $savedFile = Join-Path $oldDir 'folderlatch2.settings.json'
 $backupDir = Join-Path $oldDir 'backup'
 $v2Dir = Join-Path $te.ERoot 'app-v2'
 
-# Where app-v2 reads its settings (SettingsStoreV3.CreateDefault): next to the exe if a settings file is there or the
-# folder is writable, else %LOCALAPPDATA%\FolderLatch.
+# Where app-v2 reads its settings. A Debug copy started with FOLDERLATCH_TEST_SETTINGS_DIR uses that folder only. Else
+# SettingsStoreV3.CreateDefault (2.0.2): next to the exe if a settings file is there; else %LOCALAPPDATA%\FolderLatch if a
+# settings file is there; else next to the exe if the folder is writable; else %LOCALAPPDATA%\FolderLatch.
 function Get-AppSettingsPath {
+    if ($env:FOLDERLATCH_TEST_SETTINGS_DIR) { return Join-Path $env:FOLDERLATCH_TEST_SETTINGS_DIR 'folderlatch2.settings.json' }
     $portable = Join-Path $v2Dir 'folderlatch2.settings.json'
     if ((Test-Path -LiteralPath $portable) -or (Test-Path -LiteralPath (Join-Path $v2Dir 'folderlatch.settings.json'))) { return $portable }
+    $localDir = Join-Path $env:LOCALAPPDATA 'FolderLatch'
+    if ((Test-Path -LiteralPath (Join-Path $localDir 'folderlatch2.settings.json')) -or (Test-Path -LiteralPath (Join-Path $localDir 'folderlatch.settings.json'))) {
+        return Join-Path $localDir 'folderlatch2.settings.json'
+    }
     try {
         $probe = Join-Path $v2Dir ('.folderlatch-write-test-' + [guid]::NewGuid().ToString('N'))
         [IO.File]::Create($probe, 1, [IO.FileOptions]::DeleteOnClose).Dispose()

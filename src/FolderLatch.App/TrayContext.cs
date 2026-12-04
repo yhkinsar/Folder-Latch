@@ -15,7 +15,8 @@ namespace FolderLatch.App;
 /// folder is unlocked and auto-lock is on. With everything locked and the window closed nothing runs.
 /// </para>
 /// Privacy rule: the tray, tooltips and balloons never show folder names, paths or counts of latched folders; the status
-/// window shows the folder list only after the unlock code was entered (<see cref="_revealed"/>).
+/// window shows the folder list only after the unlock code was entered (<see cref="_revealed"/>). Before the code every
+/// folder shows only Locked or Unlocked (<see cref="WorkerView.PublicStates"/>); details and fixes show after the code.
 /// </summary>
 internal sealed class TrayContext : ApplicationContext
 {
@@ -44,7 +45,11 @@ internal sealed class TrayContext : ApplicationContext
 
     private LatchSettings _settings;
     private WorkerView _view;
+    // _overall: the real combined state (after the code: folder list, its Lock all). _publicOverall: what anyone may see
+    // before the code (tray icon, tooltip, menu, balloons, start screen): only Unlocked, Locked or Missing.
     private LatchState _overall = LatchState.Missing;
+    private LatchState _publicOverall = LatchState.Missing;
+    private LatchState? _trayIconState;
     private bool _revealed;
     private bool _dialogOpen;
     private bool _applying;
@@ -135,14 +140,6 @@ internal sealed class TrayContext : ApplicationContext
                 ShowMainWindow();
             }
         };
-        _worker.Notice += message =>
-        {
-            if (!_exiting)
-            {
-                ShowBalloon(6000, message, ToolTipIcon.Warning);
-            }
-        };
-
         _hotkey = new HotkeyWindow();
         _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
 
@@ -250,8 +247,11 @@ internal sealed class TrayContext : ApplicationContext
         _view = view;
         _settings = view.Settings;
 
+        // Auto-lock follows what anyone sees (2.0.2): every folder that shows Unlocked before the code is locked
+        // automatically, also one put back by hand (the lock sets it up again) or one whose storage this account can't
+        // open while its junction is there. So "Unlocked folders lock automatically after N min" is true for all of them.
         var now = Environment.TickCount64;
-        foreach (var (path, state) in view.States)
+        foreach (var (path, state) in view.PublicStates)
         {
             if (state == LatchState.Unlocked)
             {
@@ -263,12 +263,13 @@ internal sealed class TrayContext : ApplicationContext
             }
         }
 
-        foreach (var stale in _unlockedSince.Keys.Where(k => !view.States.ContainsKey(k)).ToList())
+        foreach (var stale in _unlockedSince.Keys.Where(k => !view.PublicStates.ContainsKey(k)).ToList())
         {
             _unlockedSince.Remove(stale);
         }
 
-        _overall = Combine(view.States.Values);
+        _overall = view.Overall;
+        _publicOverall = view.PublicOverall;
 
         // The last unlocked folder was just locked (its Lock button, auto-lock, or outside the app):
         // close the list and go back to the start screen. Not when the list opens with everything locked.
@@ -279,26 +280,6 @@ internal sealed class TrayContext : ApplicationContext
 
         ScheduleAutoLock();
         UpdateUi();
-    }
-
-    /// <summary>
-    /// Unlocked if any folder is unlocked; else "needs attention" (reported as <see cref="LatchState.Conflict"/>) if any
-    /// folder needs it; else Locked if any folder is locked; else Missing.
-    /// </summary>
-    private static LatchState Combine(IEnumerable<LatchState> states)
-    {
-        var list = states.ToList();
-        if (list.Contains(LatchState.Unlocked))
-        {
-            return LatchState.Unlocked;
-        }
-
-        if (list.Any(EntryLatch.NeedsAttention))
-        {
-            return LatchState.Conflict;
-        }
-
-        return list.Contains(LatchState.Locked) ? LatchState.Locked : LatchState.Missing;
     }
 
     private TimeSpan? AutoLockRemaining(string path)
@@ -361,19 +342,14 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
+        // The tray is visible to anyone: only the state before the code (Locked / Unlocked / not found).
         var name = _settings.DisplayName;
-        var stateText = _overall switch
+        var stateText = _publicOverall switch
         {
-            LatchState.Locked => "locked",
             LatchState.Unlocked => "unlocked",
             LatchState.Missing => "not found",
-            _ => "needs attention",
+            _ => "locked",
         };
-        if (_view.Updating.Count > 0)
-        {
-            stateText += ", updating…";
-        }
-
         var tooltip = $"{name} ({stateText})";
         tooltip = tooltip.Length > 63 ? tooltip[..63] : tooltip;
         if (_tray.Text != tooltip)
@@ -382,8 +358,14 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _tray.Text = tooltip;
-        _tray.Icon = LatchIcons.ForTray(_overall);
-        _lockAllItem.Enabled = _overall is not (LatchState.Locked or LatchState.Missing);
+        if (_trayIconState != _publicOverall)
+        {
+            TestUiLog.Write("icon", _publicOverall.ToString()); // the functional test can't see the tray icon itself
+            _trayIconState = _publicOverall;
+        }
+
+        _tray.Icon = LatchIcons.ForTray(_publicOverall);
+        _lockAllItem.Enabled = _view.PublicCanLockAll;
 
         if (window || _main.Visible)
         {
@@ -407,17 +389,17 @@ internal sealed class TrayContext : ApplicationContext
     {
         var name = _settings.DisplayName;
 
-        // Without the code: no names, no paths, no counts.
-        var detail = _view.Updating.Count > 0 && _overall != LatchState.Unlocked
-            ? "Updating… This can take a few minutes. Locked folders stay locked meanwhile."
-            : _overall switch
+        // Without the code: no names, no paths, no counts, and only Locked / Unlocked / not found (the public state). After
+        // the code (list shown): the real state, with "needs attention" and the fixes in the rows.
+        var overall = _revealed ? _overall : _publicOverall;
+        // A one-time update of a folder shows only on its row after the code ("Updating… N items").
+        var detail = overall switch
             {
                 LatchState.Unlocked when _settings.AutoLockMinutes > 0 =>
                     $"Unlocked folders lock automatically after {_settings.AutoLockMinutes} min.",
                 LatchState.Unlocked => "Auto-lock is off.",
                 LatchState.Missing => "Check that the drive is connected.",
-                LatchState.Locked => _revealed ? string.Empty : "Enter your code to see your folders.",
-                _ => _revealed ? string.Empty : "Enter your code to see what needs attention.",
+                _ => _revealed ? string.Empty : "Enter your code to see your folders.",
             };
 
         IReadOnlyList<FolderRow>? rows = null;
@@ -436,10 +418,12 @@ internal sealed class TrayContext : ApplicationContext
                 ? $"The lock shortcut {_hotkeyTaken} is used by another app, so it doesn't work. Choose a different one in Settings."
                 : $"Press {hotkey} in any app to lock all folders.";
 
-        _main.UpdateView(name, _overall, detail, rows, shortcutText, _hotkeyTaken is not null, offerRecover: AnyNeedsRecovery);
+        _main.UpdateView(name, overall, detail, rows, shortcutText, _hotkeyTaken is not null,
+            offerRecover: _revealed && AnyNeedsRecovery,
+            canLockAll: _revealed ? _view.CanLockAll : _view.PublicCanLockAll);
     }
 
-    /// <summary>Some folder's storage can't be opened on this Windows account (no names: shown without the code too).</summary>
+    /// <summary>Some folder's storage can't be opened on this Windows account: "Recover folders…" is offered after the code only.</summary>
     private bool AnyNeedsRecovery => _view.States.Values.Contains(LatchState.NeedsRecovery);
 
     /// <summary>One row of the folder list (after the code).</summary>
@@ -471,6 +455,8 @@ internal sealed class TrayContext : ApplicationContext
                     ? $"Locks in {Math.Max(1, (int)Math.Ceiling(r.TotalMinutes))} min"
                     : "Unlocked",
                 LatchState.Missing => "Not found. Is the drive connected?",
+                LatchState.Conflict when _view.EmptyAtPath.Contains(path) =>
+                    "An empty folder is now at this path. Delete it (it holds nothing), then lock again.",
                 LatchState.Conflict => "Something else is now at this path. Move or rename it, then lock again.",
                 LatchState.NotAdopted => "A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.",
                 LatchState.NeedsRecovery => "This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.",
@@ -501,7 +487,7 @@ internal sealed class TrayContext : ApplicationContext
     /// <summary>Locks every folder (on the worker) and hides the list. Messages never name a folder.</summary>
     private void LockAll(bool showErrors, bool notify = false)
     {
-        var wasUnlocked = _overall == LatchState.Unlocked;
+        var wasUnlocked = _publicOverall == LatchState.Unlocked;
         HideList();
         _worker.LockAll(results =>
         {
@@ -510,7 +496,9 @@ internal sealed class TrayContext : ApplicationContext
                 return;
             }
 
-            var failed = results.Count(r => r.Error is not null);
+            // Shown without the code: only folders that still show Unlocked count. Other problems (e.g. something else at
+            // a folder's path; its data is locked) show in the folder list after the code.
+            var failed = EntryLatch.CountVisibleFailures(results);
             if (failed > 0)
             {
                 var message = $"Could not lock {failed} folder(s). Close programs using them or check the drive, then try again.";
@@ -939,7 +927,7 @@ internal sealed class TrayContext : ApplicationContext
     private void ExitApp()
     {
         HideList();
-        var failed = _worker.LockNow().Count(r => r.Error is not null);
+        var failed = EntryLatch.CountVisibleFailures(_worker.LockNow()); // shown without the code
         if (failed > 0)
         {
             Ui.ShowError(_main.Visible ? _main : null,

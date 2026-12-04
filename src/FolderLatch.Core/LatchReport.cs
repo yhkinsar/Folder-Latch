@@ -24,6 +24,13 @@ public sealed class LatchReport
     /// <summary>Recorded file IDs that now name something outside the id folder: never written.</summary>
     public int SkippedOutside { get; internal set; }
 
+    /// <summary>
+    /// File targets with more than one hard link (2.0.2, independent review L7): never recorded and never denied, because
+    /// the deny would also block the file's other names outside the folder. Unlock still removes a deny that an older
+    /// version wrote to one.
+    /// </summary>
+    public int SkippedHardLinks { get; internal set; }
+
     /// <summary>Recorded targets whose deny could not be written.</summary>
     public int Errors { get; internal set; }
 

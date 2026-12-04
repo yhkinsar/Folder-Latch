@@ -166,6 +166,18 @@ public sealed class EntryLatchTests : IDisposable
         Assert.False(EntryLatch.NeedsAttention(LatchState.Missing));
     }
 
+    [Theory]
+    [InlineData(LatchState.Locked, false, false)]
+    [InlineData(LatchState.Missing, false, false)]
+    [InlineData(LatchState.Locked, true, true)] // independent review L11: hidden, shown as Locked, but needs a repair
+    [InlineData(LatchState.Missing, true, true)]
+    [InlineData(LatchState.Unlocked, false, true)]
+    [InlineData(LatchState.Conflict, false, true)]
+    public void CanLockAll_also_when_a_folder_shown_as_Locked_needs_a_repair(LatchState overall, bool anyNeedsRepair, bool expected)
+    {
+        Assert.Equal(expected, EntryLatch.CanLockAll(overall, anyNeedsRepair));
+    }
+
     [Fact]
     public void Scan_incomplete_is_reported_until_the_next_full_lock()
     {

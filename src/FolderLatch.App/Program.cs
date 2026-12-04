@@ -28,7 +28,7 @@ internal static class Program
         Application.SetColorMode(Theme.Current.IsDark ? SystemColorMode.Dark : SystemColorMode.Classic);
 #pragma warning restore WFO5001
 
-        var store = SettingsStoreV3.CreateDefault(AppPaths.ExeDirectory);
+        var store = AppPaths.CreateSettingsStore();
 
         if (lockOnly)
         {
@@ -46,10 +46,15 @@ internal static class Program
             return 0;
         }
 
-        var settings = LoadSettings(store);
+        var settings = LoadSettings(store, out var damaged, out var unreadable);
+        if (unreadable)
+        {
+            return 1; // the file may be intact: never Setup over it
+        }
+
         if (settings is null || !settings.IsConfigured)
         {
-            settings = RunSetup(store, settings);
+            settings = RunSetup(store, settings, damaged);
             if (settings is null)
             {
                 return 0;
@@ -75,7 +80,13 @@ internal static class Program
         {
             var (sid, settingsPath) = OwnershipRepair.ParseArguments(args);
             var user = OwnershipRepair.ValidateUser(sid);
-            var report = OwnershipRepair.Run(settingsPath, user, OwnershipRepair.AllowedSettingsDirectories(AppPaths.ExeDirectory, user));
+            var allowed = OwnershipRepair.AllowedSettingsDirectories(AppPaths.ExeDirectory, user).ToList();
+            if (AppPaths.TestSettingsDirectory is { } test)
+            {
+                allowed.Add(test); // Debug builds only: the test copy's settings folder
+            }
+
+            var report = OwnershipRepair.Run(settingsPath, user, allowed);
             return report.Errors > 0 ? OwnershipRepair.ExitPartly : OwnershipRepair.ExitDone;
         }
         catch (RecoveryRefusedException)
@@ -111,7 +122,8 @@ internal static class Program
 
             // The running copy (if any) re-reads its folders now: its tray and window show the new state at once.
             SingleInstance.SignalRefresh();
-            var failed = results.Count(r => r.Error is not null);
+            // Anyone can run --lock: only folders that still show Unlocked count (EntryLatch.ToPublic).
+            var failed = EntryLatch.CountVisibleFailures(results);
             if (failed == 0)
             {
                 return 0;
@@ -130,38 +142,48 @@ internal static class Program
         }
     }
 
-    /// <summary>Loads settings. A damaged file is treated like a missing one (setup still refuses latched folders).</summary>
-    private static LatchSettings? LoadSettings(SettingsStoreV3 store)
+    /// <summary>
+    /// Loads settings. A damaged file (it can't be parsed, or its data is invalid) is treated like a missing one (setup
+    /// still refuses latched folders); Setup keeps it as <c>folderlatch2.settings.damaged.json</c> before its first save
+    /// (<paramref name="damaged"/>). A file that can't be READ (in use, access denied: maybe for a moment) is not damaged:
+    /// the app says so and ends (<paramref name="unreadable"/>), so the file is never set aside or saved over.
+    /// </summary>
+    private static LatchSettings? LoadSettings(SettingsStoreV3 store, out bool damaged, out bool unreadable)
     {
-        try
-        {
-            var settings = store.Load();
-            if (settings is { HasCode: true, HasReadableCode: false })
-            {
-                // Otherwise the first Unlock… would fail with an unhandled FormatException.
-                throw new InvalidDataException("The stored unlock code is damaged.");
-            }
-
-            return settings;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
-                                       or FormatException)
+        var result = SettingsLoader.Load(store); // a read failure is retried for about 2 s first (start-up only)
+        damaged = result.Problem == SettingsLoadProblem.Damaged;
+        unreadable = result.Problem == SettingsLoadProblem.Unreadable;
+        if (unreadable)
         {
             MessageBox.Show(
-                $"The settings file can't be read:\n{store.SettingsPath}\n\n{ex.Message}\n\n" +
-                "Setup will start. A folder that is still latched can't be chosen again until it is " +
+                $"The settings file can't be read right now:\n{result.Path}\n\n{result.Error?.Message}\n\n" +
+                "Nothing was changed. Close programs that may use it, then start FolderLatch again.",
+                "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return null;
+        }
+
+        if (damaged)
+        {
+            MessageBox.Show(
+                $"The settings file can't be read:\n{result.Path}\n\n{result.Error?.Message}\n\n" +
+                "Setup will start. When Setup saves, the damaged file is kept next to it as " +
+                $"{Path.GetFileName(result.Path == store.LegacySettingsPath ? store.LegacyDamagedPath : store.DamagedPath)} " +
+                "(or a numbered copy, if one with that name is already there). A folder that is still latched can't be chosen again until it is " +
                 "unlocked manually (see docs/RECOVERY.md).",
                 "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return null;
         }
+
+        return result.Settings;
     }
 
     /// <summary>
     /// First run: the folders and code from Setup. Each folder is adopted right away (moved into FolderLatch's storage,
     /// a link left in its place); its entry is saved before the move. A folder that can't be adopted (something inside is
-    /// open) is left out and named; if none could be adopted, Setup opens again.
+    /// open) is left out and named; if none could be adopted, Setup opens again. Settings that could not be read
+    /// (<paramref name="damaged"/>) are renamed to <see cref="SettingsStoreV3.DamagedPath"/> before the first save.
     /// </summary>
-    private static LatchSettings? RunSetup(SettingsStoreV3 store, LatchSettings? existing)
+    private static LatchSettings? RunSetup(SettingsStoreV3 store, LatchSettings? existing, bool damaged)
     {
         while (true)
         {
@@ -181,6 +203,12 @@ internal static class Program
             Cursor.Current = Cursors.WaitCursor;
             try
             {
+                if (damaged)
+                {
+                    store.SetAsideDamaged(); // independent review L17: never save over the damaged file
+                    damaged = false;
+                }
+
                 store.Save(settings); // options and code first; each folder is added by Convert below
                 foreach (var path in paths)
                 {
@@ -215,6 +243,7 @@ internal static class Program
                 else
                 {
                     store.Delete();
+                    store.DeleteDamagedCopies(); // as when the last folder is removed in Settings
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

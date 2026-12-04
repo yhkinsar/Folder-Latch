@@ -9,8 +9,16 @@
 //   RecoveryTestHarness migrating-before-move <folder>     1.0 lock, store + origin written, folder not moved yet
 //   RecoveryTestHarness state     <folder> <id>            JunctionLatch.GetState
 //   RecoveryTestHarness damage-record <folder> <id>        overwrite <id>.denies with garbage (store deny lifted and put back)
+//   RecoveryTestHarness tear-record   <folder> <id>        append a target line cut inside a multi-byte character, no line end
+//                                                          (store deny lifted and put back)
+//   RecoveryTestHarness relink        <folder> <id>        make the junction at the path again (a locked folder whose lock or
+//                                                          unlock was cut off: v2 kind "unlocked", record and denies still there)
 //   RecoveryTestHarness drop-origin   <folder> <id>        delete <id>.origin (store deny lifted and put back)
 //   RecoveryTestHarness write-origin  <folder> <id>        write <id>.origin again (UTF-8, no BOM, CR LF)
+//   RecoveryTestHarness hardlink-deny <folder> <id> <relative> <outside>
+//                                                          what 2.0.0/2.0.1 left: the file <relative> gets a second name
+//                                                          <outside> (its ID then opens under that name), is recorded and
+//                                                          denied
 //
 // It never reads shortcuts, Recent files or jump lists: the scanner is a fake that returns the given paths.
 using System.Security.AccessControl;
@@ -95,6 +103,26 @@ internal static class Program
                     return 0;
                 }
 
+                case "tear-record":
+                {
+                    var folder = new AdoptedFolder(path, args[2]);
+                    var torn = new List<byte>(System.Text.Encoding.ASCII.GetBytes("T F " + new string('0', 31) + "1 " + path + @"\"));
+                    torn.AddRange([0xE5, 0x86]); // the first two bytes of a three-byte UTF-8 character
+                    WithStoreOpen(folder.Store, () =>
+                    {
+                        using var stream = new FileStream(folder.RecordPath, FileMode.Append, FileAccess.Write);
+                        stream.Write(torn.ToArray());
+                    });
+                    return 0;
+                }
+
+                case "relink":
+                {
+                    var folder = new AdoptedFolder(path, args[2]);
+                    Junction.Create(folder.Path, folder.IdFolder);
+                    return 0;
+                }
+
                 case "drop-origin":
                 {
                     var folder = new AdoptedFolder(path, args[2]);
@@ -106,6 +134,28 @@ internal static class Program
                 {
                     var folder = new AdoptedFolder(path, args[2]);
                     WithStoreOpen(folder.Store, () => File.WriteAllText(folder.OriginPath, folder.Path + "\r\n"));
+                    return 0;
+                }
+
+                case "hardlink-deny":
+                {
+                    // What 2.0.0/2.0.1 left: a recorded, denied file target with a second name outside the folder. The inside
+                    // name is made again after the outside one, so the file ID opens under the OUTSIDE name.
+                    var folder = new AdoptedFolder(path, args[2]);
+                    var inside = Path.Combine(folder.IdFolder, args[3]);
+                    var outside = Path.GetFullPath(args[4]);
+                    RequireBench(outside);
+                    Link(outside, inside);
+                    File.Delete(inside);
+                    Link(inside, outside);
+                    using (var handle = FileIds.OpenForMetadata(outside))
+                    {
+                        var id = FileIds.GetFileId(handle);
+                        WithStoreOpen(folder.Store, () =>
+                            DenyRecord.AppendTargets(folder.RecordPath, FileIds.GetVolumeGuidPath(outside), [new RecordedTarget(id, false, inside)]));
+                    }
+
+                    SetDeny(outside, 0x21, add: true); // the v2 file deny: ReadData | ExecuteFile
                     return 0;
                 }
 
@@ -148,15 +198,18 @@ internal static class Program
         }
     }
 
-    private static void SetStoreDeny(string store, bool add)
+    private static void SetStoreDeny(string store, bool add) => SetDeny(store, 1, add);
+
+    /// <summary>Adds (first ACE) or removes an explicit, non-inherited Deny Everyone with exactly <paramref name="mask"/>.</summary>
+    private static void SetDeny(string path, int mask, bool add)
     {
         var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
-        var raw = new RawSecurityDescriptor(FileIds.GetSecurity(store), 0);
+        var raw = new RawSecurityDescriptor(FileIds.GetSecurity(path), 0);
         var acl = raw.DiscretionaryAcl ?? new RawAcl(GenericAcl.AclRevision, 1);
         for (var i = acl.Count - 1; i >= 0; i--)
         {
-            if (acl[i] is CommonAce { AceQualifier: AceQualifier.AccessDenied, AceFlags: AceFlags.None, AccessMask: 1 } ace
-                && ace.SecurityIdentifier.Equals(everyone))
+            if (acl[i] is CommonAce { AceQualifier: AceQualifier.AccessDenied, AceFlags: AceFlags.None } ace
+                && ace.AccessMask == mask && ace.SecurityIdentifier.Equals(everyone))
             {
                 acl.RemoveAce(i);
             }
@@ -164,14 +217,28 @@ internal static class Program
 
         if (add)
         {
-            acl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, 1, everyone, false, null));
+            acl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessDenied, mask, everyone, false, null));
         }
 
         raw.DiscretionaryAcl = acl;
         var bytes = new byte[raw.BinaryLength];
         raw.GetBinaryForm(bytes, 0);
-        FileIds.SetSecurity(store, bytes);
+        FileIds.SetSecurity(path, bytes);
     }
+
+    private static void Link(string newName, string existing)
+    {
+        if (!CreateHardLinkW(newName, existing, IntPtr.Zero))
+        {
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), "Could not link " + newName);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+#pragma warning disable SYSLIB1054 // test aid
+    private static extern bool CreateHardLinkW(string newName, string existing, IntPtr security);
+#pragma warning restore SYSLIB1054
 
     /// <summary>A fake shortcut scanner: "finds" the given relative paths inside each real folder root.</summary>
     private sealed class ListScanner(string[] relativePaths) : IShortcutScanner

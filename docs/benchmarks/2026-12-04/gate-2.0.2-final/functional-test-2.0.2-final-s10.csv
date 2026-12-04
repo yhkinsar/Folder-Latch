@@ -1,0 +1,8 @@
+run,scenario,step,expected,actual,result,evidence,fixed_in
+2.0.2-final,10-resources,Settings → Save without changes does not rewrite the settings file,LastWriteTime unchanged,03:18:48.377 → 03:18:48.377,PASS,,
+2.0.2-final,10-resources,"idle 30 min, all locked: CPU",< 50 ms CPU in total,16 ms CPU in 1741 s,PASS,,
+2.0.2-final,10-resources,"idle 30 min, all locked: wake-ups",< 0.2 context switches/s,231 context switches in 1741 s (0.133/s),PASS,,
+2.0.2-final,10-resources,"idle 30 min, all locked: memory stable",private bytes growth < 1 MB,"private 26.9 → 26.2 MB, WS 217.3 → 227.4 MB, handles 1067 → 1010, GDI 134 → 134, USER 88 → 79, threads 26 → 17",PASS,,
+2.0.2-final,10-resources,nothing written while idle,0 write operations; settings and app folder unchanged,0 write ops (0 bytes); changed files: ,PASS,,
+2.0.2-final,10-resources,"idle 5 min, one unlocked + auto-lock","< 50 ms CPU, < 0.2 context switches/s","0 ms CPU, 4 context switches in 300 s; private 29.7 → 27.5 MB",PASS,,
+2.0.2-final,10-resources,soak 45 min (685 cycles): no leaks,"handles +<20, GDI +<10, USER +<10 (first 3 vs last 3 samples); private bytes floor and peak +<3 MB (last third vs middle third)","handles -1.3, GDI +0.0, USER -0.3; private floor 32.9 → 32.8 MB, peak 40.7 → 40.7 MB (first 3 vs last 3: +10.4 MB); failures 0",PASS,,

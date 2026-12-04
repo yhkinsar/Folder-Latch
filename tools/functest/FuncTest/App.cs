@@ -5,7 +5,8 @@ namespace FuncTest;
 
 /// <summary>
 /// The test copy of FolderLatch (E:\FolderLatch-Test\app-v2\FolderLatch.exe, a DEBUG build): launch, find its windows,
-/// end it. Safety: every launch sets the Debug-only scanner override to test folders only; a FolderLatch this tool did not
+/// end it. Safety: every launch sets the Debug-only scanner override to test folders only and the Debug-only settings
+/// folder to app-v2; a FolderLatch this tool did not
 /// start makes it stop; it only ever kills processes it started.
 /// </summary>
 internal static class App
@@ -75,6 +76,9 @@ internal static class App
 
         Environment.SetEnvironmentVariable("FOLDERLATCH_TEST_SCAN_SOURCES", ScanSources);
         Environment.SetEnvironmentVariable("FOLDERLATCH_TEST_UI_LOG", UiLog);
+        // Settings only in app-v2: since 2.0.2 a copy in a writable folder without settings would otherwise use an existing
+        // %LOCALAPPDATA%\FolderLatch file (the owner's real settings, if one ever exists there).
+        Environment.SetEnvironmentVariable("FOLDERLATCH_TEST_SETTINGS_DIR", ExeDir);
         var p = StartOnDesk(Exe, args, ExeDir, out var tid);
         LastThreadId = tid;
         Mine.Add(p.Id);

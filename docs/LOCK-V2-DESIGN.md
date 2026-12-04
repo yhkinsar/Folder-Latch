@@ -71,7 +71,7 @@ Each line: the decision, then my recommendation.
 | A2 | Save settings with the entry marked `Pending` + protected id (atomic write). | Settings not writable |
 | A3 | Write `<id>.origin` (old path, UTF-8). | — |
 | A4 | Rename old path → id folder (same volume, instant; measured 10 ms–5.0 s on E:, 17–49 ms on H:). | Anything inside is open (measured), incl. **assumption:** a process whose current directory is inside |
-| A5 | Create the junction old path → id folder (no admin). | — |
+| A5 | Create the junction old path → id folder (no admin). Since 2.0.2 it gets the id folder's Hidden attribute (also at U3 and the release roll-back). | — |
 | A6 | Save settings with the entry marked `Adopted`. | — |
 
 A crash between A2 and A6 is repaired on the next start: old path is a real folder and the id folder is absent →
@@ -86,7 +86,7 @@ adoption didn't happen, drop `Pending`; old path absent and id folder present �
 | L3 | Check the old path is **our** junction, then remove it (the link only). `SHChangeNotify(SHCNE_RMDIR)`. | 0.2–0.6 ms (<1 ms on E:) |
 | L4 | Scan shortcut sources (once for all folders in a Lock all; §5). | 19–312 ms for 10–1,000 links |
 | L5 | Append new targets (file ID + kind + path) to the record (flush). | in §8 totals |
-| L6 | Deny each recorded target (non-inherited; file `ReadData|ExecuteFile`, folder `ReadData`), opened by file ID; **check its final path is inside the id folder before writing**. | 7–78 ms for 10–1,000 |
+| L6 | Deny each recorded target (non-inherited; file `ReadData|ExecuteFile`, folder `ReadData`), opened by file ID; **check its final path is inside the id folder before writing**. Since 2.0.2 (independent review L7) a file with more than one hard link is neither recorded (L5) nor denied: the deny would also block its names outside the folder. | 7–78 ms for 10–1,000 |
 | L7 | Append `state locked`. | — |
 
 Locking a folder that is already `Locked` does nothing (no scan, no write). Lock all scans only if at least one
@@ -97,13 +97,15 @@ locked. This makes Win+L with everything locked a no-op (today the prototype res
 
 | Step | What |
 |---|---|
+| — | Check the old path is free (nothing, or our junction); anything else → Conflict, nothing changed (2.0.2). |
 | U1 | Append `state unlocking`. |
-| U2 | Remove each recorded target deny (opened by file ID, path checked). Missing files are skipped. |
-| U3 | Delete the record, but only if U2 had no errors (so a retry finds it). |
-| U4 | Create the junction (fails if something else is at the old path → Conflict). `SHChangeNotify(SHCNE_MKDIR)`. |
+| U2 | Remove each recorded target deny (opened by file ID, path checked). Missing files are skipped. A hard-linked file recorded by 2.0.0/2.0.1 whose final path is its outside name still gets its deny removed when one of its names is inside the id folder (removal only; never added; names that can't be read count as an error, 2.0.2). If any deny can't be removed, stop here (hidden; a retry finishes). |
+| U3 | Create the junction (something that appeared at the old path meanwhile is left alone → Conflict, the unlock stops). `SHChangeNotify(SHCNE_MKDIR)`. |
+| U4 | Delete the record. |
 | U5 | Remove the id-folder deny. |
 
-The folder becomes visible only at U4, and listable at U5. Our own steps never produce "no junction and no
+This is the implemented order (junction before record; see the implementation notes, "Unlock: junction before
+record"). The folder becomes visible only at U3, and listable at U5. Our own steps never produce "no junction and no
 id-folder deny"; that state therefore means an outside change (see §3, Recycle Bin).
 
 ### Release (remove from FolderLatch)
@@ -167,11 +169,11 @@ read only when it exists.
 | none | deny | none or `locked` | **Locked** | locked | — |
 | none | — (volume missing) | — | **Missing** | not found | skip in Lock all |
 | none | id folder gone, volume present | — | **Missing** | not found | none; RECOVERY |
-| our junction | deny | any | **NeedsRepair** (lock cut after L2, or unlock cut after U4) | locked | lock (unless the user's unlock is running) |
+| our junction | deny | any | **NeedsRepair** (lock cut after L2, or unlock cut after U3) | unlocked (the junction is there) | lock (unless the user's unlock is running) |
 | none | deny | `locking` / `unlocking` | **NeedsRepair** | locked | lock (rescan) |
 | our junction | no deny | `locking`/`unlocking` | **NeedsRepair** | unlocked | lock |
 | none | no deny | any | **NeedsRepair** — junction deleted from outside (e.g. Recycle Bin) or id deny removed with icacls | locked | lock (adds the id deny; safe) |
-| real folder / file / junction elsewhere | present | any | **Conflict** | needs attention | none; after the code: "Something else is now at this path. Move or rename it, then try again." |
+| real folder (an EMPTY one too) / file / junction elsewhere | present (not empty, for a real folder) | any | **Conflict** (also a junction whose creation was cut off between `CreateDirectoryW` and the reparse write at A5, U3 or the release roll-back: an empty folder) | locked | nothing at the path is ever touched. If the data is not fully locked (no id deny, record not `locked`, store listable, extra junction), a silent repair locks it where it is: L1, L2, extra junctions, L4–L7 without L3 (2.0.2). After the code: "Something else is now at this path. Move or rename it, then lock again." (an empty folder: "An empty folder is now at this path. Delete it (it holds nothing), then lock again.") |
 | real folder, entry `Pending` or v1 entry | absent | — | **NotAdopted** (v1 entry or adoption pending) | as v1: locked/unlocked by O | migration (§7) |
 
 Rules:
@@ -179,8 +181,9 @@ Rules:
 - Repairs go **toward Locked only**. The app never unlocks on its own.
 - Repair needs the id. If DPAPI can't read it (§4), the app can still lock an unlocked folder (the junction shows its
   target), but a hidden folder shows **Locked (not verified)** = tray "locked", and repairs wait for "Find folders" (§4).
-- Tray and status window without the code show only *locked / unlocked / not found / needs attention*, never names
-  or counts. "Needs attention" is new; it says nothing about which folder.
+- Tray and status window without the code show only *locked / unlocked / not found*, never names or counts (2.0.2:
+  every state maps to Locked or Unlocked before the code, `EntryLatch.ToPublic`; until 2.0.1 a fourth "needs attention"
+  showed there). After the code the folder list shows the real state, "needs attention" with the fix text included.
 - The current `LatchState` enum (3 values) is used by `LatchIcons`, `StatusHeader`, `FolderRowView`, `MainForm`,
   `SettingsForm`, `TrayContext.Combine` and `LockResult`. New values: `NeedsRepair`, `Conflict`, `NotAdopted`.
   `Combine` order: Unlocked > needs attention > Locked > Missing.
@@ -292,6 +295,7 @@ counting files only, with OK).
 | Someone who learned the id (shown by `dir` while unlocked: `<JUNCTION> 1 [G:\.folderlatch-store\<id>]`) and a file or subfolder name | **No** — opens / lists by exact path |
 | Thumbnail cache, Windows Search index entries made while unlocked | Not changed (as today) |
 | `icacls`, `takeown`, admin, other OS, reading this repo | Out of scope (as today) |
+| Editing the settings file on the same account (e.g. another `CodeSalt`/`CodeHash`, so a known code unlocks) | Out of scope, like `icacls` (2.0.2, independent review M2) |
 
 ---
 
@@ -524,8 +528,8 @@ CI note: `windows-latest` has NTFS temp folders; object IDs and shell links on t
 ### Manual (TESTING.md, new items)
 
 Lock/unlock with Explorer open on the folder; Win+L and sign-out with 3 folders on 2 drives; delete the unlocked
-folder in Explorer → app shows needs attention → Lock all → Unlock works; create a new folder at a locked path →
-Conflict, nothing touched; Remove while a file is open → refused, then works; migrate a v1-locked test folder (with a
+folder in Explorer → the folder reads Locked again (repair) → Unlock works; create a new folder at a locked path →
+Conflict (shows Locked before the code, "Something else is now at this path" after it), nothing touched; Remove while a file is open → refused, then works; migrate a v1-locked test folder (with a
 v1.0 build) and unlock during conversion; `--lock` while the app runs; tray texts never name a folder in the new states.
 
 ### Bench checks to keep
@@ -579,9 +583,11 @@ the scanner seam is `IShortcutScanner` / `ShortcutTarget` (phase 3). Where the c
 
 - **Class name.** The v2 logic is `JunctionLatch`; `Latch` stays the v0.1–v1.0 lock, unchanged for the app until it
   switches (phase 5). `Latch` now matches only **inheritable** Deny ACEs, so it never sees or removes a v2 ACE.
-- **Unlock U3/U4 swapped:** the junction is recreated **before** the record is deleted. With the order in §1, a cut
-  after "delete the record" reads as **Locked** (no junction, id deny, no record) although the per-file denies are already
-  gone, and Lock then does nothing. With the swap every cut point reads as NeedsRepair (tested).
+- **Unlock: junction before record.** The first plan deleted the record before recreating the junction; with that order
+  a cut after "delete the record" reads as **Locked** (no junction, id deny, no record) although the per-file denies are
+  already gone, and Lock then does nothing. The junction is recreated first, so every cut point reads as NeedsRepair
+  (tested). §1 and the code number the steps in this implemented order: U3 junction, U4 record (2.0.2: the step
+  numbers were swapped between the table and the code until then).
 - **Unlock stops after U2 if a target deny can't be removed** (folder stays hidden, NeedsRepair; a retry finishes) instead
   of continuing with a kept record, which GetState would report as NeedsRepair and the app would lock again.
 - **U1 is written only when a record exists** (nothing to protect otherwise).
@@ -595,7 +601,7 @@ the scanner seam is `IShortcutScanner` / `ShortcutTarget` (phase 3). Where the c
 - **Adopt checks:** the "link in the parent chain" check looks for a reparse-point attribute on every ancestor and compares
   the drive root of the parent's final path (a whole-path comparison would also reject 8.3 short names). A folder still
   locked by v1 is **refused** for now; adopt-while-locked (M1/M2) is phase 4.
-- **Not in Core:** `SHChangeNotify` at L3/U4, the store mutex and the worker (phase 5); settings fields `Id`/`Status` (phase 4).
+- **Not in Core:** `SHChangeNotify` at L3/U3, the store mutex and the worker (phase 5); settings fields `Id`/`Status` (phase 4).
 - **Pitfall found:** .NET `Directory.Delete(path, recursive: true)` on a tree that **contains** a junction fails with access
   denied (it calls `DeleteVolumeMountPoint` on it). Remove junctions with `Junction.Remove` / `RemoveDirectory` first.
 
@@ -676,13 +682,13 @@ Fixes from the automated functional test of the real exe (`tools/functest`, resu
   design, the simplest one that fits the existing states:
   - **State:** `JunctionLatch.GetState` reads a real folder at the path with the id folder absent **or empty** as
     `NotAdopted` (empty = listable and holding nothing; unlistable counts as not empty). `FolderMigration.GetState`
-    reports `NotAdopted` for an `Adopted` entry in that state ("needs attention", row text "A normal folder again (put
-    back by hand)") instead of the old-rules Unlocked; `Pending` and v1 entries still read with the old rules.
+    reports `NotAdopted` for an `Adopted` entry in that state (after the code "needs attention", row text "A normal
+    folder again (put back by hand)"; before the code Unlocked, 2.0.2) instead of the old-rules Unlocked; `Pending` and v1 entries still read with the old rules.
   - **Lock sets it up again:** it is still listed, so locking it means latching it again, as for a v1 entry whose
-    conversion failed. When the owner locks (row Lock, Lock all, shortcut, lock on start) or unlocks it, the worker runs
+    conversion failed. When the owner locks (row Lock, Lock all, shortcut, lock on start, and since 2.0.2 auto-lock, as it shows Unlocked) or unlocks it, the worker runs
     `FolderMigration.ResetPutBack` (clean-up below, entry saved `NotAdopted`), then the usual `Convert` (adopt again,
-    same id) and the lock. Nothing happens without an owner action (no idle work). Lock all is now enabled while
-    something needs attention (it repairs or reports). Locks that must not write settings (`--lock`, sign-out,
+    same id) and the lock. Nothing happens without an owner action (no idle work). Lock all is enabled while it
+    shows Unlocked (before the code) or needs attention (after the code; it repairs or reports). Locks that must not write settings (`--lock`, sign-out,
     shutdown, exit: `EntryLatch.LockEntries`) report it as **not locked** (`JunctionLatch.NotAdoptedMessage`), never as
     success.
   - **Remove forgets it:** `JunctionLatch.Release` of a `NotAdopted` folder cleans up only what is FolderLatch's own:
@@ -693,7 +699,8 @@ Fixes from the automated functional test of the real exe (`tools/functest`, resu
     on the folder or anything in it. The same clean-up runs before re-adopting.
   - **Partly put back** (the id folder still holds something): stays **Conflict**. Remove is refused with a message
     that says to finish putting it back by hand (`EntryLatch.ConflictReleaseMessage`, Settings shows the same), and
-    nothing is moved or deleted; Lock reports the conflict. Once the rest is moved back (id folder empty) it reads
+    nothing is moved or deleted; Lock reports the conflict (since 2.0.2 it first locks what is still in the id folder
+    again, without touching the path). Once the rest is moved back (id folder empty) it reads
     `NotAdopted` and Remove or Lock work as above. Leaving the decision to the owner is deliberate: FolderLatch cannot
     tell a half-finished restore from a new folder someone made at the path.
   - Not covered: an entry whose id can't be read (DPAPI lost, another Windows account) still fails Remove with "can't
@@ -709,7 +716,8 @@ section R the owner's test with a second Windows account.
 - **State.** An entry with status Adopted, Migrating, or Pending after the rename whose id can't be read on this
   account (`FolderRecovery.NeedsRecovery`: DPAPI fails, id missing, damaged or not a valid id) reads the new
   `LatchState.NeedsRecovery` in `FolderMigration.GetState` (Missing if its drive is gone). Before, a hidden one read
-  Locked without checking and an unlocked one was resolved through its junction. The UI shows it as "needs attention",
+  Locked without checking and an unlocked one was resolved through its junction. After the code the UI shows it as
+  "needs attention" (before the code Locked, or Unlocked while its junction is there; 2.0.2),
   row text "This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.", no Lock or
   Unlock button; Remove is refused with a pointer to Recover. No automatic repair. `EntryLatch.LockEntries` leaves a
   hidden one alone (state NeedsRecovery, no error) and still locks an unlocked one through its junction (fails closed
@@ -727,7 +735,8 @@ section R the owner's test with a second Windows account.
   the id folder and of every recorded target still inside it (opened by file ID, no-follow). Entries end up in exactly
   one list: Matches, NeedOwnership, Unmatched. `Apply`: `SetStoreId` for the matches that still need it, one
   `SettingsStoreV3.Save` (rolled back in memory if it fails). Status, code and options are not touched.
-- **UI (`TrayContext.RecoverFolders`).** Code prompt "Recover folders" (the settings' `VerifyCode`, the same wrong-code
+- **UI (`TrayContext.RecoverFolders`).** "Recover folders…" is offered in the folder list after Unlock… and the code,
+  and in Settings (2.0.2: no longer on the start screen). Code prompt "Recover folders" (the settings' `VerifyCode`, the same wrong-code
   delay) → worker `AnalyzeRecovery` → if NeedOwnership is not empty: an OK/Cancel explanation, then
   `ElevatedRecovery.RunAsync` (ShellExecute `runas`, awaited without blocking the window; `ERROR_CANCELLED` 1223 → "Recovery
   was cancelled. Nothing was changed.") → worker `Recover` (Analyze + Apply again, so the result reflects the disk after

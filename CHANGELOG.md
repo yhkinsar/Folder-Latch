@@ -5,6 +5,36 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+Version 2.0.2.
+
+### Fixed
+- If FolderLatch was stopped (for example by a power cut) at the exact moment it made a folder's link, an empty folder was left at the folder's path. FolderLatch never removes or changes anything at a folder's path, also not an empty folder: the folder's files stay locked where they are, and after you enter your code the folder list says "An empty folder is now at this path. Delete it (it holds nothing), then lock again." Once it is deleted the folder reads Locked by itself. If something else is at a folder's path, its files are now always locked too (they could stay reachable by their storage path after such a stop).
+- Unlocking a folder while something else was at its path removed its files' blocks before it noticed. It now checks the path first and changes nothing.
+- A shortcut to a file that also has a second name elsewhere (a hard link) blocked that other name too, and unlocking could leave it blocked. Such files are now never blocked; unlocking also unblocks one that an earlier version blocked. If the file's names can't be read, unlocking reports it and tries again next time instead of keeping the block for ever.
+- Lock all (in the folder list after the code) could be greyed out while a hidden folder still needed its lock finished. It is now available there until the lock is complete.
+- A hidden folder became visible once FolderLatch had taken it over (its link was not hidden). The link now has the folder's own Hidden setting, and removing the folder in Settings puts it back hidden. Hidden set or cleared on the folder while it is unlocked is not kept: the next unlock shows the folder's own setting again.
+- A settings file that could not be read for a moment (in use by another program, access denied) was treated as damaged: Setup started and saved over it. FolderLatch now says the file can't be read right now and ends without changing it; only a file that can't be understood counts as damaged.
+- Recovery script: a list of blocked files whose last line was cut off no longer counts as damaged, and a folder whose list is damaged is now checked item by item also when it is unlocked or half-converted, so no block is left behind.
+- Recovery script: a folder with an empty folder at its old path was skipped. As the script is run to put everything back, it now lists such a folder (with a note) before its one question, removes the empty folder (only if it is still empty right then) and puts the folder back. Anything else at the path is still left alone.
+- Recovery script: a block an earlier version put on a file with a second name outside the folder (a hard link) was left on that file. It is now removed, as the app does.
+- Recovery script: putting a folder back no longer clears the folder's own Hidden attribute.
+- Recovery script: Hidden and System are cleared only when both are set (what FolderLatch 1.0 set); a folder's own System or Read-only attribute is kept.
+- At start, a settings file that is busy for a moment is read again for about two seconds before FolderLatch says it can't be read. A leftover settings file of FolderLatch 1.0 that can't be deleted (or converted) right now no longer stops FolderLatch from starting.
+- Adding an empty folder could be cut off (for example by a power cut) so that the folder stayed "not set up": it showed Unlocked and Lock all always said it could not lock it. FolderLatch now sets it up again (only its own empty storage folder is removed).
+- A folder that shows Unlocked but was not set up any more (put back by hand) or whose storage this Windows account can't open did not lock automatically after the auto-lock time. Every folder that shows Unlocked now locks automatically.
+- FolderLatch removes a link at a folder's path only after checking, right before, that it is its own link to that folder.
+- Unlocking now keeps the list of blocked files (and tries again) when the names of a file with a second name can't be read, instead of forgetting the file's block.
+
+### Changed
+- Before you enter your code, the tray icon, its tooltip and menu, messages and the window show only Locked or Unlocked for your folders: a folder whose files are reachable at its path counts as Unlocked, any other as Locked; "Folders not found" is shown as before. Lock all is available there exactly when a folder shows Unlocked, and "Could not lock N folder(s)" counts only folders that still show Unlocked. Details, the warning colour and what to do show in the folder list after Unlock… and the code, and in Settings. Repairs still run in the background.
+- The tray messages "FolderLatch could not update N folder(s) to its new lock yet…" and "FolderLatch could not finish updating a folder…" are gone. The affected folder's row in the folder list (after Unlock… and the code) says it: "Not updated to the new lock yet (FolderLatch tries again at the next start): …" or "Updating this folder did not finish; it stays locked and FolderLatch tries again at the next start: …".
+- "Updating…" (the one-time update of a folder locked by FolderLatch 1.0) shows only on that folder's row after the code; the tooltip and the start screen just show Locked.
+- **Recover folders…** is now offered after the code: in the folder list after Unlock…, and in Settings (no longer on the start screen). `docs/RECOVERY.md` section 3 says to click Unlock… and enter the old code first.
+- A new copy of `FolderLatch.exe` in a folder you can write to now uses the settings in `%LOCALAPPDATA%\FolderLatch` if they are there, instead of starting Setup again. A settings file next to the exe still comes first.
+- When the settings file can't be understood, Setup no longer saves over it: it is kept next to the new one as `folderlatch2.settings.damaged.json` (an older, different copy is kept too: the new one gets the next free name, `…damaged-2.json`). Removing the last folder in Settings deletes these copies (they hold your folder paths and an old code check), and the recovery script finds and removes them too, with a copy in TEMP.
+- Recovery script and `docs/RECOVERY.md`: the help now says that, without administrator rights, a storage folder's block is lifted for a moment while it is read during the scan, and put back.
+- `docs/DESIGN.md`: someone using the same Windows account who edits the settings file (for example to set a code they know) is out of scope, like `icacls`.
+
 ## [2.0.1] - 2026-12-03
 
 Bug fixes only.

@@ -164,10 +164,14 @@ public sealed class PutBackTests : IDisposable
         var ex = Assert.Throws<IOException>(() => EntryLatch.Release(entry));
         Assert.Equal(EntryLatch.ConflictReleaseMessage, ex.Message);
         Assert.Throws<IOException>(() => JunctionLatch.Release(Folder));
+        Assert.Equal("b", File.ReadAllText(Path.Combine(Folder.IdFolder, "sub", "b.txt")));
         Assert.NotNull(Assert.Single(EntryLatch.LockEntries([entry], _v2.Scanner)).Error);
 
+        // Nothing at the path is touched; what is still in the store is locked again (toward Locked, 2.0.2).
         Assert.Equal("a", File.ReadAllText(Path.Combine(Folder.Path, "a.txt")));
-        Assert.Equal("b", File.ReadAllText(Path.Combine(Folder.IdFolder, "sub", "b.txt")));
+        Assert.Empty(V2Folder.FilesWithV2Deny(Folder.Path));
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(Folder.IdFolder));
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(Path.Combine(Folder.IdFolder, "sub", "b.txt")));
         Assert.Equal("other", File.ReadAllText(Path.Combine(Folder.IdFolder, "other.txt")));
         Assert.True(File.Exists(Folder.OriginPath));
     }

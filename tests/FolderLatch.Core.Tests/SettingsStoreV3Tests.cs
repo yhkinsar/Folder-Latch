@@ -212,6 +212,132 @@ public sealed class SettingsStoreV3Tests : IDisposable
         Assert.Equal(LegacyPath, store.LegacySettingsPath);
     }
 
+    /// <summary>Independent review L17: Setup kept no copy of a settings file it could not read before saving over it.</summary>
+    [Fact]
+    public void SetAsideDamaged_KeepsTheDamagedFile_BeforeTheFirstSave()
+    {
+        File.WriteAllText(Store.SettingsPath, "{ damaged");
+        Assert.Throws<InvalidDataException>(() => Store.Load());
+
+        var kept = Store.SetAsideDamaged();
+        Store.Save(new LatchSettings());
+
+        Assert.Equal(Path.Combine(_dir, "folderlatch2.settings.damaged.json"), kept);
+        Assert.Equal("{ damaged", File.ReadAllText(kept!));
+        Assert.NotNull(Store.Load());
+    }
+
+    [Fact]
+    public void SetAsideDamaged_NeverOverwritesAnOlderDifferentCopy_AndKeepsAnIdenticalOne()
+    {
+        // Review 2.0.2 B4: an older, different damaged copy was overwritten.
+        var second = Path.Combine(_dir, "folderlatch2.settings.damaged-2.json");
+        File.WriteAllText(Store.DamagedPath, "older");
+        File.WriteAllText(Store.SettingsPath, "newer");
+        Assert.Equal(second, Store.SetAsideDamaged());
+        Assert.Equal("older", File.ReadAllText(Store.DamagedPath));
+        Assert.Equal("newer", File.ReadAllText(second));
+        Assert.False(File.Exists(Store.SettingsPath));
+
+        File.WriteAllText(Store.SettingsPath, "newer");
+        Assert.Equal(second, Store.SetAsideDamaged());
+        Assert.Equal("newer", File.ReadAllText(second));
+        Assert.False(File.Exists(Store.SettingsPath));
+        Assert.False(File.Exists(Path.Combine(_dir, "folderlatch2.settings.damaged-3.json")));
+    }
+
+    [Fact]
+    public void DeleteDamagedCopies_RemovesEveryKeptCopy_AndNothingElse()
+    {
+        // Review 2.0.2 B3: the kept copies hold plain-text paths and an old code hash; removing the last folder deletes them.
+        Store.Save(new LatchSettings());
+        File.WriteAllText(Store.DamagedPath, "a");
+        File.WriteAllText(Path.Combine(_dir, "folderlatch2.settings.damaged-2.json"), "b");
+        File.WriteAllText(Store.LegacyDamagedPath, "c");
+        var other = Path.Combine(_dir, "folderlatch2.settings.damaged-notes.json");
+        File.WriteAllText(other, "not ours");
+        var signed = Path.Combine(_dir, "folderlatch2.settings.damaged-+2.json"); // digits only, like the recovery script
+        File.WriteAllText(signed, "not ours either");
+
+        Assert.Equal(3, Store.DamagedCopies().Count);
+        Store.Delete();
+        Store.DeleteDamagedCopies();
+
+        Assert.Empty(Store.DamagedCopies());
+        Assert.True(File.Exists(other));
+        Assert.True(File.Exists(signed));
+        Assert.False(File.Exists(Store.SettingsPath));
+        Store.DeleteDamagedCopies();
+    }
+
+    [Fact]
+    public void SetAsideDamaged_ADamagedV1File_IsKeptUnderItsOwnName_AndNothingThereIsNull()
+    {
+        Assert.Null(Store.SetAsideDamaged());
+
+        File.WriteAllText(LegacyPath, "{ damaged v1");
+        var kept = Store.SetAsideDamaged();
+
+        Assert.Equal(Path.Combine(_dir, "folderlatch.settings.damaged.json"), kept);
+        Assert.False(File.Exists(LegacyPath));
+        Assert.Equal("{ damaged v1", File.ReadAllText(kept!));
+    }
+
+    [Fact]
+    public void SetAsideDamaged_WhenTheRenameFails_Throws_AndTheFileStays()
+    {
+        File.WriteAllText(Store.SettingsPath, "{ damaged");
+        using (new FileStream(Store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read)) // no delete sharing
+        {
+            Assert.ThrowsAny<IOException>(() => Store.SetAsideDamaged());
+        }
+
+        Assert.Equal("{ damaged", File.ReadAllText(Store.SettingsPath));
+    }
+
+    [Fact]
+    public void CreateDefault_UsesTheWritableExeFolder_WhenNoSettingsExistAnywhere()
+    {
+        var store = SettingsStoreV3.CreateDefault(_dir, Path.Combine(_dir, "appdata"));
+        Assert.Equal(Path.Combine(_dir, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    /// <summary>Independent review M4: an existing %LOCALAPPDATA% file wins over a writable exe folder without settings.</summary>
+    [Theory]
+    [InlineData(SettingsStoreV3.FileName)]
+    [InlineData(SettingsStore.FileName)]
+    public void CreateDefault_PrefersAnExistingLocalAppDataFile_OverAWritableExeFolder(string existing)
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        Directory.CreateDirectory(Path.Combine(appData, SettingsStore.AppDataFolderName));
+        File.WriteAllText(Path.Combine(appData, SettingsStore.AppDataFolderName, existing), "{}");
+
+        var store = SettingsStoreV3.CreateDefault(_dir, appData);
+
+        Assert.Equal(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    [Fact]
+    public void CreateDefault_ASettingsFileNextToTheExe_WinsOverLocalAppData()
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        Directory.CreateDirectory(Path.Combine(appData, SettingsStore.AppDataFolderName));
+        File.WriteAllText(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), "{}");
+        File.WriteAllText(Path.Combine(_dir, SettingsStoreV3.FileName), "{}");
+
+        var store = SettingsStoreV3.CreateDefault(_dir, appData);
+
+        Assert.Equal(Path.Combine(_dir, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
+    [Fact]
+    public void CreateDefault_FallsBackToLocalAppData_WhenTheExeFolderIsNotWritable()
+    {
+        var appData = Path.Combine(_dir, "appdata");
+        var store = SettingsStoreV3.CreateDefault(Path.Combine(_dir, "missing-exe-folder"), appData);
+        Assert.Equal(Path.Combine(appData, SettingsStore.AppDataFolderName, SettingsStoreV3.FileName), store.SettingsPath);
+    }
+
     /// <summary>
     /// Downgrade (docs/LOCK-V2-DESIGN.md section 7): v1.0's store (unchanged here: same file name and location rule) finds
     /// no settings after the migration, so v1.0 starts Setup and <c>--lock</c> exits with 2; it never reads or rewrites

@@ -94,12 +94,23 @@ public static partial class Junction
         GetTarget(link) is { } actual && SamePath(actual, target);
 
     /// <summary>Removes the junction itself (the link only). Throws if <paramref name="link"/> is not a junction.</summary>
-    public static void Remove(string link)
+    public static void Remove(string link) => Remove(link, expectedTarget: null);
+
+    /// <summary>
+    /// Removes the junction itself (the link only), but only if it still points to <paramref name="expectedTarget"/>
+    /// (checked right before removing; null: any junction). Throws if it is not a junction or points elsewhere.
+    /// </summary>
+    public static void Remove(string link, string? expectedTarget)
     {
         link = Path.GetFullPath(link);
-        if (GetTarget(link) is null)
+        if (GetTarget(link) is not { } target)
         {
             throw new IOException("Not a junction: " + link);
+        }
+
+        if (expectedTarget is not null && !SamePath(target, expectedTarget))
+        {
+            throw new IOException("Not FolderLatch's junction (it points elsewhere): " + link);
         }
 
         if (!RemoveDirectoryW(FileIds.LongPath(link)))

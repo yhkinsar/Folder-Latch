@@ -13,7 +13,9 @@ namespace FolderLatch.App;
 /// Sign-out, shutdown and exit lock synchronously on the calling thread (<see cref="LockNow"/>) without touching the
 /// settings; <see cref="StoreGate"/> keeps them, the worker and <c>--lock</c> in another process off the same folder.
 /// </para>
-/// Callbacks and <see cref="Changed"/> / <see cref="Notice"/> run on the UI thread through the
+/// Problems of a folder (e.g. its conversion could not finish) are kept as notes and shown only on its row after the
+/// code (<see cref="WorkerView.Notes"/>), never as a tray message.
+/// Callbacks and <see cref="Changed"/> run on the UI thread through the
 /// <see cref="SynchronizationContext"/> captured at start (never through a form that may be disposed).
 /// </summary>
 internal sealed class LatchWorker : IDisposable
@@ -36,6 +38,9 @@ internal sealed class LatchWorker : IDisposable
     // Guarded by _sync. The view objects are replaced, never changed, so a reference taken under the lock stays valid.
     private LatchSettings _viewSettings;
     private IReadOnlyDictionary<string, LatchState> _display;
+    private IReadOnlyDictionary<string, LatchState> _public;
+    private IReadOnlySet<string> _needsRepair;
+    private IReadOnlySet<string> _emptyAtPath;
     private IReadOnlyDictionary<string, string> _viewNotes = new Dictionary<string, string>();
     private readonly Dictionary<string, long> _updating = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<FolderEntry> _migrations = new();
@@ -58,18 +63,19 @@ internal sealed class LatchWorker : IDisposable
         _viewSettings = settings.Clone();
 
         // First states on the calling thread (a few metadata reads per folder), so the tray has an icon at once.
-        _display = _settings.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path))
+        var raw = _settings.Folders.Where(f => !string.IsNullOrWhiteSpace(f.Path))
             .GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => EntryLatch.ToDisplay(EntryLatch.GetState(g.First()), g.Key), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => EntryLatch.GetState(g.First()), StringComparer.OrdinalIgnoreCase);
+        _display = raw.ToDictionary(r => r.Key, r => EntryLatch.ToDisplay(r.Value, r.Key), StringComparer.OrdinalIgnoreCase);
+        _public = raw.ToDictionary(r => r.Key, r => EntryLatch.ToPublic(r.Value, r.Key), StringComparer.OrdinalIgnoreCase);
+        _needsRepair = raw.Where(r => r.Value == LatchState.NeedsRepair).Select(r => r.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _emptyAtPath = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // filled by the first Publish
 
         _thread = new Thread(Run) { IsBackground = true, Name = "FolderLatch worker" };
     }
 
     /// <summary>Raised on the UI thread after every change of state, settings or conversion progress.</summary>
     public event Action<WorkerView>? Changed;
-
-    /// <summary>Raised on the UI thread with a tray message that names no folder.</summary>
-    public event Action<string>? Notice;
 
     /// <summary>The latest view (UI thread).</summary>
     public WorkerView View
@@ -312,7 +318,6 @@ internal sealed class LatchWorker : IDisposable
 
     private void Startup(bool lockOnStart)
     {
-        var failures = 0;
         foreach (var entry in _settings.Folders.ToList())
         {
             if (lockOnStart)
@@ -326,10 +331,8 @@ internal sealed class LatchWorker : IDisposable
                 continue;
             }
 
-            if (!TryConvert(entry))
-            {
-                failures++;
-            }
+            // A failure is noted on the folder's row only (after the code); nothing is shown before the code.
+            TryConvert(entry);
         }
 
         if (lockOnStart)
@@ -339,12 +342,6 @@ internal sealed class LatchWorker : IDisposable
 
         EnsureMigration();
         Publish(null);
-        if (failures > 0)
-        {
-            Post(() => Notice?.Invoke(
-                $"FolderLatch could not update {failures} folder(s) to its new lock yet, so they are locked the old way. " +
-                "It tries again at the next start."));
-        }
     }
 
     /// <summary>
@@ -359,8 +356,7 @@ internal sealed class LatchWorker : IDisposable
             ResetIfPutBack(entry);
         }
 
-        var convert = entries.Where(e => e.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending
-                                         && !IdFolderExists(e) && OldStateIsUnlocked(e.Path)).ToList();
+        var convert = entries.Where(e => EntryLatch.NeedsAdoption(e) && OldStateIsUnlocked(e.Path)).ToList();
         var results = LockEntries(entries.Except(convert), _scanner, _stop.Token).ToList();
         foreach (var entry in convert)
         {
@@ -373,7 +369,7 @@ internal sealed class LatchWorker : IDisposable
 
     /// <summary>
     /// An adopted folder put back by hand (docs/RECOVERY.md 2.3 A; state NotAdopted): cleans up FolderLatch's leftovers and
-    /// marks the entry NotAdopted, so the caller adopts it again (<see cref="TryConvert"/>). Only when the owner locks or
+    /// marks the entry NotAdopted, so the caller adopts it again (<see cref="TryConvert"/>). Only when the owner locks (auto-lock included) or
     /// unlocks; a failure is noted and the folder keeps showing "needs attention".
     /// </summary>
     private void ResetIfPutBack(FolderEntry entry)
@@ -419,7 +415,7 @@ internal sealed class LatchWorker : IDisposable
         }
         catch (Exception ex) when (IsFileSystemError(ex))
         {
-            _notes[entry.Path] = ex.Message;
+            _notes[entry.Path] = EntryLatch.NotUpdatedNote(ex.Message); // shown on its row after the code
             return false;
         }
         finally
@@ -446,7 +442,7 @@ internal sealed class LatchWorker : IDisposable
         }
 
         ResetIfPutBack(entry);
-        if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending && !IdFolderExists(entry) && !TryConvert(entry))
+        if (EntryLatch.NeedsAdoption(entry) && !TryConvert(entry))
         {
             // Not converted (e.g. something inside is open): unlock it the old way, as v1.0 did, rather than not at all.
             var (outcome, error) = UnlockOld(entry);
@@ -566,6 +562,7 @@ internal sealed class LatchWorker : IDisposable
             try
             {
                 _store.Delete();
+                _store.DeleteDamagedCopies(); // plain-text paths and an old code hash (review 2.0.2 B3)
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -771,8 +768,7 @@ internal sealed class LatchWorker : IDisposable
         }
         else if (error is not null)
         {
-            _notes[path] = $"Updating this folder did not finish: {error}";
-            Post(() => Notice?.Invoke("FolderLatch could not finish updating a folder. It stays locked; FolderLatch tries again at the next start."));
+            _notes[path] = EntryLatch.UpdateNotFinishedNote(error); // shown on its row after the code; nothing before it
         }
 
         Publish([path]);
@@ -794,9 +790,15 @@ internal sealed class LatchWorker : IDisposable
     {
         var wanted = paths?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, LatchState> display;
+        Dictionary<string, LatchState> visible;
+        HashSet<string> needsRepair;
+        HashSet<string> emptyAtPath;
         lock (_sync)
         {
             display = new Dictionary<string, LatchState>(_display, StringComparer.OrdinalIgnoreCase);
+            visible = new Dictionary<string, LatchState>(_public, StringComparer.OrdinalIgnoreCase);
+            needsRepair = new HashSet<string>(_needsRepair, StringComparer.OrdinalIgnoreCase);
+            emptyAtPath = new HashSet<string>(_emptyAtPath, StringComparer.OrdinalIgnoreCase);
         }
 
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -810,13 +812,33 @@ internal sealed class LatchWorker : IDisposable
 
             var raw = EntryLatch.GetState(entry);
             display[entry.Path] = EntryLatch.ToDisplay(raw, entry.Path);
+            visible[entry.Path] = EntryLatch.ToPublic(raw, entry.Path);
+            if (raw == LatchState.NeedsRepair)
+            {
+                needsRepair.Add(entry.Path);
+            }
+            else
+            {
+                needsRepair.Remove(entry.Path);
+            }
+
+            if (raw == LatchState.Conflict && EntryLatch.IsEmptyFolderAtPath(entry))
+            {
+                emptyAtPath.Add(entry.Path);
+            }
+            else
+            {
+                emptyAtPath.Remove(entry.Path);
+            }
+
             if (raw is LatchState.Locked or LatchState.Unlocked)
             {
                 _repairTried.Remove(entry.Path);
             }
-            else if (raw == LatchState.NeedsRepair && entry.EffectiveStatus != FolderStatus.Migrating
-                     && !_repairTried.Contains(entry.Path) && !EntryLatch.IsScanIncomplete(entry))
+            else if (raw is LatchState.NeedsRepair or LatchState.Conflict && !_repairTried.Contains(entry.Path)
+                     && EntryLatch.NeedsSilentRepair(entry, raw))
             {
+                // Silent, toward Locked only. A Conflict: its data is locked where it is; the path is never touched.
                 lock (_sync)
                 {
                     if (!_queue.HasUnlock(entry.Path) && _queue.Enqueue(LatchJob.Repair(entry.Path)).Count == 0)
@@ -831,11 +853,18 @@ internal sealed class LatchWorker : IDisposable
         foreach (var stale in display.Keys.Where(k => !listed.Contains(k)).ToList())
         {
             display.Remove(stale);
+            visible.Remove(stale);
         }
+
+        needsRepair.RemoveWhere(p => !listed.Contains(p));
+        emptyAtPath.RemoveWhere(p => !listed.Contains(p));
 
         lock (_sync)
         {
             _display = display;
+            _public = visible;
+            _needsRepair = needsRepair;
+            _emptyAtPath = emptyAtPath;
             _viewSettings = _settings.Clone();
             _viewNotes = new Dictionary<string, string>(_notes, StringComparer.OrdinalIgnoreCase);
         }
@@ -858,6 +887,9 @@ internal sealed class LatchWorker : IDisposable
     private WorkerView BuildView() => new(
         _viewSettings,
         _display,
+        _public,
+        _needsRepair,
+        _emptyAtPath,
         new Dictionary<string, long>(_updating, StringComparer.OrdinalIgnoreCase),
         _queue.DeferredUnlockPaths,
         _viewNotes);

@@ -69,12 +69,19 @@ The lock is (see `JunctionLatch.cs`, `docs/DESIGN.md`):
 Rules:
 
 - Every step is idempotent; lock and unlock finish from any cut-off point. Automatic repairs go toward Locked only.
+- The app never removes or changes anything at a latched folder's path except **its own junction** — an empty folder
+  there (e.g. a junction cut off between `CreateDirectoryW` and the reparse write) is a Conflict like anything else.
+  A Conflict's data is still locked silently where it is (id folder, record, targets), without touching the path
+  (`JunctionLatch.NeedsHiding`). Unlock checks the path is free before any change. Only the recovery script, run on
+  purpose to put everything back, may remove an EMPTY folder at the path, after listing it.
 - Everything stays removable **by the folder owner without elevation** (owner has implicit WRITE_DAC), and
   recoverable with built-in tools (`docs/RECOVERY.md`). Keep `<id>.origin` and the record format in sync with RECOVERY.
 - `JunctionLatch.Unlock` and migration must still remove locks made by **every earlier version**: explicit inherited
   (`ContainerInherit|ObjectInherit`) Deny Everyone `ReadData|ExecuteFile` + Hidden/System (v0.1–v1.0, `Latch.cs`),
   removed with forced propagation.
-- Never write a deny to a file opened by ID unless its final path is inside the id folder.
+- Never write a deny to a file opened by ID unless its final path is inside the id folder, and never to a file with more
+  than one hard link (2.0.2). The only exception is removing a deny: a hard-linked file one of whose names is inside the
+  id folder (recorded by 2.0.0/2.0.1) gets its deny removed even when its final path is the outside name.
 - `JunctionLatch.GetState` (v2 folders) and `FolderMigration.GetState` (any settings entry) are the only places that
   decide the state. Don't duplicate that logic in the UI.
 - Any change to the steps, ACEs or files needs `docs/DESIGN.md`, `docs/RECOVERY.md`, `tools/recovery/Recover-FolderLatch.ps1`
@@ -105,6 +112,10 @@ Rules:
   being set by deleting the settings file; `LatchedElsewhere`). The same applies to every folder added in Settings.
 - Without the unlock code, the UI must not reveal which folders are latched: no names, paths or counts in the
   tray menu, tooltip, balloons, status window or errors reachable without the code (see docs/DESIGN.md).
+- Before the code every folder shows only **Locked** or **Unlocked** (`EntryLatch.ToPublic`, `WorkerView.PublicStates`):
+  the tray icon, tooltip, menu (Lock all enabled exactly when a folder shows Unlocked), balloons, failure counts and the
+  status window's start screen never show "needs attention", the warning colour or anything else. The real state,
+  the fixes and "Recover folders…" show after the code (folder list, Settings).
 
 ## Conventions
 

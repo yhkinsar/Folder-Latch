@@ -1,0 +1,1861 @@
+Fri Dec  4 12:45:56     2026
+== powershell.exe (5.1.26100.9818)
+  case: v2 locked + unlocked, several folders on E: and H:, special names, file and folder targets, settings
+    PASS set-up: My Photos & Co is hidden
+    PASS set-up: ?真???? is a link
+    PASS set-up: 中文?料 & 備份 is hidden
+    PASS set-up: Docs is hidden
+    PASS set-up: Music is a link
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\multi, E:\flbench-recover\ps51\multi
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (4 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+  E: scanned in 0 s (1 folders)
+
+Found 5 folder(s) to put back:
+  1. H:\flbench-recover\ps51\multi\中文?料 & 備份
+     FolderLatch 2.0, locked (hidden)
+  2. H:\flbench-recover\ps51\multi\?真????
+     FolderLatch 2.0, unlocked (a link at its path) - 3 item(s)
+  3. H:\flbench-recover\ps51\multi\My Photos & Co
+     FolderLatch 2.0, locked (hidden)
+  4. E:\flbench-recover\ps51\multi\Music
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  5. E:\flbench-recover\ps51\multi\Docs
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 5 folder(s) back? [Y/N] Y (test)
+[1/5] H:\flbench-recover\ps51\multi\中文?料 & 備份
+  done (3 item(s))
+[2/5] H:\flbench-recover\ps51\multi\?真????
+  done (3 item(s))
+[3/5] H:\flbench-recover\ps51\multi\My Photos & Co
+  done (5 item(s))
+[4/5] E:\flbench-recover\ps51\multi\Music
+  done (1 item(s))
+[5/5] E:\flbench-recover\ps51\multi\Docs
+  done (3 item(s))
+
+Summary
+  Put back: 5 folder(s)
+    H:\flbench-recover\ps51\multi\中文?料 & 備份  (3 item(s))
+    H:\flbench-recover\ps51\multi\?真????  (3 item(s))
+    H:\flbench-recover\ps51\multi\My Photos & Co  (5 item(s))
+    E:\flbench-recover\ps51\multi\Music  (1 item(s))
+    E:\flbench-recover\ps51\multi\Docs  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124600
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124600.log
+    PASS exit code 0 (was 0)
+    PASS asked once for all 5 folders
+    PASS My Photos & Co is back at its path
+    PASS My Photos & Co is a real folder, not a link
+    PASS My Photos & Co is not Hidden/System
+    PASS My Photos & Co has the same 5 items and hashes
+    PASS My Photos & Co has no Deny Everyone ACE on any item
+    PASS ?真???? is back at its path
+    PASS ?真???? is a real folder, not a link
+    PASS ?真???? is not Hidden/System
+    PASS ?真???? has the same 3 items and hashes
+    PASS ?真???? has no Deny Everyone ACE on any item
+    PASS 中文?料 & 備份 is back at its path
+    PASS 中文?料 & 備份 is a real folder, not a link
+    PASS 中文?料 & 備份 is not Hidden/System
+    PASS 中文?料 & 備份 has the same 3 items and hashes
+    PASS 中文?料 & 備份 has no Deny Everyone ACE on any item
+    PASS Docs is back at its path
+    PASS Docs is a real folder, not a link
+    PASS Docs is not Hidden/System
+    PASS Docs has the same 3 items and hashes
+    PASS Docs has no Deny Everyone ACE on any item
+    PASS Music is back at its path
+    PASS Music is a real folder, not a link
+    PASS Music is not Hidden/System
+    PASS Music has the same 1 items and hashes
+    PASS Music has no Deny Everyone ACE on any item
+    PASS no store left on E: or H:
+    PASS no link left
+    PASS settings file removed
+    PASS old settings file next to the app removed
+    PASS kept damaged settings copies removed
+    PASS a file that only looks similar is left alone
+    PASS one settings backup in TEMP
+    PASS backup holds both settings files and both damaged copies
+    PASS tells where the backup is
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\multi, E:\flbench-recover\ps51\multi
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (0 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (8 folders)
+  E: scanned in 0 s (4 folders)
+
+No folders hidden by FolderLatch were found.
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 0 to leave as they are.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124601.log
+    PASS second run exit code 0 (was 0)
+    PASS second run finds nothing
+    PASS second run asks nothing
+    PASS second run changed no name, attribute or ACL
+    PASS second run changed no file
+  case: path near MAX_PATH (files inside longer than 260)
+    PASS set-up: old path is 250 characters
+    PASS set-up: hidden
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\long
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps51\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124602
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124601.log
+    PASS exit code 0 (was 0)
+    PASS long-path folder is back at its path
+    PASS long-path folder is a real folder, not a link
+    PASS long-path folder is not Hidden/System
+    PASS long-path folder has the same 3 items and hashes
+    PASS long-path folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: FolderLatch 1.0 lock and a folder mid-conversion (M1 done)
+    PASS set-up: second 1.0 folder not Hidden/System
+    PASS set-up: 1.0 folder hidden
+    PASS set-up: converting folder moved into the store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\v1
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (2 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps51\v1\Old Lock ?
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps51\v1\Old visible
+     FolderLatch 1.0 lock
+  3. E:\flbench-recover\ps51\v1\Converting & ??
+     mid-conversion from FolderLatch 1.0
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] Y (test)
+[1/3] E:\flbench-recover\ps51\v1\Old Lock ?
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (5 item(s))
+[2/3] E:\flbench-recover\ps51\v1\Old visible
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+[3/3] E:\flbench-recover\ps51\v1\Converting & ??
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+
+Summary
+  Put back: 3 folder(s)
+    E:\flbench-recover\ps51\v1\Old Lock ?  (5 item(s))
+    E:\flbench-recover\ps51\v1\Old visible  (3 item(s))
+    E:\flbench-recover\ps51\v1\Converting & ??  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124603
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124602.log
+    PASS exit code 0 (was 0)
+    PASS reported as a 1.0 lock
+    PASS reported as mid-conversion
+    PASS all three found (a 1.0 lock without Hidden/System too)
+    PASS 1.0 folder is back at its path
+    PASS 1.0 folder is a real folder, not a link
+    PASS 1.0 folder is not Hidden/System
+    PASS 1.0 folder has the same 5 items and hashes
+    PASS 1.0 folder has no Deny Everyone ACE on any item
+    PASS 1.0 folder without Hidden/System is back at its path
+    PASS 1.0 folder without Hidden/System is a real folder, not a link
+    PASS 1.0 folder without Hidden/System is not Hidden/System
+    PASS 1.0 folder without Hidden/System has the same 3 items and hashes
+    PASS 1.0 folder without Hidden/System has no Deny Everyone ACE on any item
+    PASS converting folder is back at its path
+    PASS converting folder is a real folder, not a link
+    PASS converting folder is not Hidden/System
+    PASS converting folder has the same 3 items and hashes
+    PASS converting folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: something else at the old path (refused, nothing touched)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\occupied
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (2 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (1):
+  - H:\flbench-recover\ps51\occupied\Busy
+     something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps51\occupied\.folderlatch-store\f16fc522ca8e1021cb4f230bd5284fc3
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 1 to leave as they are.
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    H:\flbench-recover\ps51\occupied\.folderlatch-store\f16fc522ca8e1021cb4f230bd5284fc3
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124603.log
+    PASS exit code 1 (was 1)
+    PASS reports the occupied path
+    PASS says where the folder is
+    PASS store and old path untouched (names, attributes, ACLs)
+    PASS the other folder is unchanged
+    PASS FolderLatch still sees it as before (Conflict)
+    PASS settings kept (something was left behind)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\occupied
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (2 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\occupied\Busy
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps51\occupied\Busy
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\occupied\Busy  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124604
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124604.log
+    PASS after moving the other folder away: exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: an EMPTY folder at the old path (a link cut off while it was made): removed, folder put back
+    PASS set-up: the app reads both as Conflict
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\emptyatpath
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (4 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps51\emptyatpath\Was locked
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+  2. E:\flbench-recover\ps51\emptyatpath\Was unlocked
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there; its list of blocked files is missing; every item inside will be checked (slower)
+Will NOT be changed (1):
+  - E:\flbench-recover\ps51\emptyatpath\Not empty
+     something else is now at its old path. Your folder is left where it is: E:\flbench-recover\ps51\emptyatpath\.folderlatch-store\c1b593a687775991457362a8a8f665e6
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps51\emptyatpath\Was locked
+  done (3 item(s))
+[2/2] E:\flbench-recover\ps51\emptyatpath\Was unlocked
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (1 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps51\emptyatpath\Was locked  (3 item(s))
+    E:\flbench-recover\ps51\emptyatpath\Was unlocked  (1 item(s))
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps51\emptyatpath\.folderlatch-store\c1b593a687775991457362a8a8f665e6
+  FolderLatch's settings were kept because something was left behind. If FolderLatch is still installed, the folders
+  put back show "Needs attention" there after the code: remove them in Settings, or delete its settings file to start fresh.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124605.log
+    PASS exit code 1: the occupied one is left behind (was 1)
+    PASS both empty-folder cases are listed to put back
+    PASS the list says an empty folder is at their old path
+    PASS the not-empty one is reported, not changed
+    PASS locked folder is back at its path
+    PASS locked folder is a real folder, not a link
+    PASS locked folder is not Hidden/System
+    PASS locked folder has the same 3 items and hashes
+    PASS locked folder has no Deny Everyone ACE on any item
+    PASS unlocked folder is back at its path
+    PASS unlocked folder is a real folder, not a link
+    PASS unlocked folder is not Hidden/System
+    PASS unlocked folder has the same 1 items and hashes
+    PASS unlocked folder has no Deny Everyone ACE on any item
+    PASS the not-empty folder at the path is unchanged
+    PASS its own folder stays in the store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\emptyatpath
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (5 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps51\emptyatpath\Not empty
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps51\emptyatpath\Not empty
+  done (1 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps51\emptyatpath\Not empty  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124606
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124606.log
+    PASS after moving it away: exit code 0 (was 0)
+    PASS no store left
+  case: the listed empty folder gets a file before the put-back, or can't be removed (in use): left alone
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\emptychanged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (3 folders)
+
+Found 2 folder(s) to put back:
+  1. H:\flbench-recover\ps51\emptychanged\In use
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+  2. H:\flbench-recover\ps51\emptychanged\Gets a file
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps51\emptychanged\In use
+  not done: Could not remove H:\flbench-recover\ps51\emptychanged\In use (The process cannot access the file because it is being used by another process)
+[2/2] H:\flbench-recover\ps51\emptychanged\Gets a file
+  skipped: something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps51\emptychanged\.folderlatch-store\f7da33c391b500c8f362ba50d7018fd8
+
+Summary
+  Put back: 0 folder(s)
+  Not done: 2
+    H:\flbench-recover\ps51\emptychanged\In use: Could not remove H:\flbench-recover\ps51\emptychanged\In use (The process cannot access the file because it is being used by another process)
+    H:\flbench-recover\ps51\emptychanged\Gets a file: something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps51\emptychanged\.folderlatch-store\f7da33c391b500c8f362ba50d7018fd8
+  FolderLatch's settings were kept because something was left behind. If FolderLatch is still installed, the folders
+  put back show "Needs attention" there after the code: remove them in Settings, or delete its settings file to start fresh.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124607.log
+    PASS exit code 1: both left behind (was 1)
+    PASS both were listed to put back
+    PASS the changed one is reported and left alone
+    PASS the file put in meanwhile is untouched
+    PASS the folder in use is still there
+    PASS both folders still in their storage
+    PASS settings kept (something was left behind)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\emptychanged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (3 folders)
+
+Found 2 folder(s) to put back:
+  1. H:\flbench-recover\ps51\emptychanged\In use
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+  2. H:\flbench-recover\ps51\emptychanged\Gets a file
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps51\emptychanged\In use
+  done (1 item(s))
+[2/2] H:\flbench-recover\ps51\emptychanged\Gets a file
+  done (3 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    H:\flbench-recover\ps51\emptychanged\In use  (1 item(s))
+    H:\flbench-recover\ps51\emptychanged\Gets a file  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124608
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124608.log
+    PASS then: exit code 0 (was 0)
+    PASS folder that got a file is back at its path
+    PASS folder that got a file is a real folder, not a link
+    PASS folder that got a file is not Hidden/System
+    PASS folder that got a file has the same 3 items and hashes
+    PASS folder that got a file has no Deny Everyone ACE on any item
+    PASS folder that was in use is back at its path
+    PASS folder that was in use is a real folder, not a link
+    PASS folder that was in use is not Hidden/System
+    PASS folder that was in use has the same 1 items and hashes
+    PASS folder that was in use has no Deny Everyone ACE on any item
+    PASS no store left
+  case: a folder with its own System and Read-only attributes (no Hidden): both kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\systemonly
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps51\systemonly\Own system
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps51\systemonly\Own system
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps51\systemonly\Own system  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124609
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124609.log
+    PASS exit code 0 (was 0)
+    PASS back at its path as a real folder
+    PASS own System and Read-only kept, not Hidden (ReadOnly, System, Directory)
+    PASS same items and hashes
+    PASS no Deny Everyone left
+    PASS no store left
+  case: an old deny on a hard-linked target (its ID opens under the outside name); the folder's own Hidden stays
+    PASS set-up: the outside name is blocked too
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\hardlink
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\hardlink\Own hidden
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps51\hardlink\Own hidden
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\hardlink\Own hidden  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124610
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124610.log
+    PASS exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS a real folder, not a link
+    PASS the folder's own Hidden attribute is kept
+    PASS not System
+    PASS same items and hashes
+    PASS no Deny Everyone left (the hard-linked file included)
+    PASS the outside name opens
+    PASS no store left
+  case: origin file missing (never guessed, left where it is)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\noorigin
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (1):
+  - E:\flbench-recover\ps51\noorigin\.folderlatch-store\94284758a212486effaaa4b3ca22ce48
+     its note of the old path (94284758a212486effaaa4b3ca22ce48.origin) is missing. It is left where it is: E:\flbench-recover\ps51\noorigin\.folderlatch-store\94284758a212486effaaa4b3ca22ce48
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 1 to leave as they are.
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps51\noorigin\.folderlatch-store\94284758a212486effaaa4b3ca22ce48
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124610.log
+    PASS exit code 1 (was 1)
+    PASS reports the missing origin
+    PASS says where the folder is
+    PASS no folder made up at any path
+    PASS store untouched
+    PASS folder still locked in its store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\noorigin
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps51\noorigin\Lost name
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps51\noorigin\Lost name
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps51\noorigin\Lost name  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124612
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124611.log
+    PASS with the origin back: exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record damaged (every item checked; file and folder targets unblocked)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\damaged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\damaged\Record gone
+     FolderLatch 2.0, locked (hidden)
+     note: its list of blocked files is damaged; every item inside will be checked (slower)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps51\damaged\Record gone
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (6 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\damaged\Record gone  (6 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124612
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124612.log
+    PASS exit code 0 (was 0)
+    PASS reports the damaged record
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 6 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record whose last line is cut inside a multi-byte character (read leniently, no sweep)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\torn
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\torn\Torn list
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps51\torn\Torn list
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\torn\Torn list  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124613
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124613.log
+    PASS exit code 0 (was 0)
+    PASS the torn record is not reported as damaged
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 4 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record damaged on a folder with a link at its path (swept before the record is deleted)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\damaged-unlocked
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps51\damaged-unlocked\Link and denies
+     FolderLatch 2.0, unlocked (a link at its path)
+     note: its list of blocked files is damaged; every item inside will be checked (slower)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps51\damaged-unlocked\Link and denies
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps51\damaged-unlocked\Link and denies  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124614
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124614.log
+    PASS exit code 0 (was 0)
+    PASS reports the damaged record
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 4 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: conversion from 1.0 cut off after the origin file, before the move
+    PASS set-up: store with an origin, folder still at its path
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps51\m1cut
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps51\m1cut\Half way
+     FolderLatch 1.0 lock
+     note: mid-conversion from FolderLatch 1.0 (not moved yet)
+Leftovers of FolderLatch to clean up (no folder to move): 1
+  - H:\flbench-recover\ps51\m1cut\Half way: already back at its path; only FolderLatch's leftovers remain
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps51\m1cut\Half way
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+[2/2] H:\flbench-recover\ps51\m1cut\Half way
+  done
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps51\m1cut\Half way  (3 item(s))
+  Leftovers cleaned up: 1
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124615
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124614.log
+    PASS exit code 0 (was 0)
+    PASS reported as mid-conversion (not moved yet)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS store and origin removed
+  case: two storage folders claim the same old path (never guessed)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\dup
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (2):
+  - E:\flbench-recover\ps51\dup\Alpha
+     2 storage folders claim this same old path; none is moved. Yours is in: E:\flbench-recover\ps51\dup\.folderlatch-store\07e1030ece931075e59930776b943201
+  - E:\flbench-recover\ps51\dup\Alpha
+     2 storage folders claim this same old path; none is moved. Yours is in: E:\flbench-recover\ps51\dup\.folderlatch-store\be349d5af57c6b5db30b8d0bf93467b4
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 2 to leave as they are.
+  Left as they are: 2 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps51\dup\.folderlatch-store\07e1030ece931075e59930776b943201
+    E:\flbench-recover\ps51\dup\.folderlatch-store\be349d5af57c6b5db30b8d0bf93467b4
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124615.log
+    PASS exit code 1 (was 1)
+    PASS reports the duplicate
+    PASS nothing changed
+    PASS both still locked in the store
+    PASS settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\dup
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps51\dup\Alpha
+     FolderLatch 2.0, locked (hidden)
+  2. E:\flbench-recover\ps51\dup\Beta
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps51\dup\Alpha
+  done (1 item(s))
+[2/2] E:\flbench-recover\ps51\dup\Beta
+  done (1 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps51\dup\Alpha  (1 item(s))
+    E:\flbench-recover\ps51\dup\Beta  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124617
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124616.log
+    PASS with the origin fixed: exit code 0 (was 0)
+    PASS Alpha is back at its path
+    PASS Alpha is a real folder, not a link
+    PASS Alpha is not Hidden/System
+    PASS Alpha has the same 1 items and hashes
+    PASS Alpha has no Deny Everyone ACE on any item
+    PASS Beta is back at its path
+    PASS Beta is a real folder, not a link
+    PASS Beta is not Hidden/System
+    PASS Beta has the same 1 items and hashes
+    PASS Beta has no Deny Everyone ACE on any item
+    PASS no store left
+  case: quick check of the places the settings name (in scope only; a damaged settings file is skipped)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\quick\in
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (2 settings file(s), drive roots): 1 FolderLatch storage folder(s), 1 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps51\quick\in\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps51\quick\in\Listed ?真
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps51\quick\in\Old one
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (1 item(s))
+[2/2] E:\flbench-recover\ps51\quick\in\Listed ?真
+  done (3 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps51\quick\in\Old one  (1 item(s))
+    E:\flbench-recover\ps51\quick\in\Listed ?真  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124617
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124617.log
+    PASS exit code 0 (was 0)
+    PASS quick check found the store and the 1.0 lock the settings name (in scope only)
+    PASS each folder listed once (quick check and full scan merged)
+    PASS reports the scan time per drive
+    PASS listed folder is back at its path
+    PASS listed folder is a real folder, not a link
+    PASS listed folder is not Hidden/System
+    PASS listed folder has the same 3 items and hashes
+    PASS listed folder has no Deny Everyone ACE on any item
+    PASS listed 1.0 folder is back at its path
+    PASS listed 1.0 folder is a real folder, not a link
+    PASS listed 1.0 folder is not Hidden/System
+    PASS listed 1.0 folder has the same 1 items and hashes
+    PASS listed 1.0 folder has no Deny Everyone ACE on any item
+    PASS a listed folder outside -Path is left alone
+    PASS no store left in scope
+  case: -WhatIf and answering N change nothing
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps51\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps51\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps51\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+  -WhatIf: would put back: E:\flbench-recover\ps51\whatif\Old one
+  -WhatIf: would put back: E:\flbench-recover\ps51\whatif\Unlocked one
+  -WhatIf: would put back: E:\flbench-recover\ps51\whatif\Locked one
+
+Summary
+  -WhatIf: nothing was changed. 3 folder(s) would be put back.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124620.log
+    PASS -WhatIf exit code 0 (was 0)
+    PASS -WhatIf shows what it would do
+    PASS -WhatIf changed nothing at the top level (names, attributes, ACLs)
+    PASS -WhatIf: FolderLatch states unchanged
+    PASS -WhatIf: settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps51\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps51\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps51\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] N (test)
+Nothing was changed.
+
+Summary
+  Nothing was changed. Found: 3 folder(s) to put back, 0 to leave as they are.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124621.log
+    PASS answer N: exit code 1 (found, not done; was 1)
+    PASS answer N: says nothing was changed
+    PASS answer N changed nothing
+    PASS answer N: FolderLatch states unchanged
+    PASS answer N: settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps51\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps51\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps51\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] Y (test)
+[1/3] E:\flbench-recover\ps51\whatif\Old one
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (1 item(s))
+[2/3] E:\flbench-recover\ps51\whatif\Unlocked one
+  done (1 item(s))
+[3/3] E:\flbench-recover\ps51\whatif\Locked one
+  done (1 item(s))
+
+Summary
+  Put back: 3 folder(s)
+    E:\flbench-recover\ps51\whatif\Old one  (1 item(s))
+    E:\flbench-recover\ps51\whatif\Unlocked one  (1 item(s))
+    E:\flbench-recover\ps51\whatif\Locked one  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124622
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124622.log
+    PASS then Y: exit code 0 (was 0)
+    PASS locked one is back at its path
+    PASS locked one is a real folder, not a link
+    PASS locked one is not Hidden/System
+    PASS locked one has the same 1 items and hashes
+    PASS locked one has no Deny Everyone ACE on any item
+    PASS unlocked one is back at its path
+    PASS unlocked one is a real folder, not a link
+    PASS unlocked one is not Hidden/System
+    PASS unlocked one has the same 1 items and hashes
+    PASS unlocked one has no Deny Everyone ACE on any item
+    PASS old one is back at its path
+    PASS old one is a real folder, not a link
+    PASS old one is not Hidden/System
+    PASS old one has the same 1 items and hashes
+    PASS old one has no Deny Everyone ACE on any item
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps51
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (0 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (41 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps51\quick\out\Elsewhere
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps51\quick\out\Elsewhere
+  done (1 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps51\quick\out\Elsewhere  (1 item(s))
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124622.log
+== pwsh.exe (7.6.10)
+  case: v2 locked + unlocked, several folders on E: and H:, special names, file and folder targets, settings
+    PASS set-up: My Photos & Co is hidden
+    PASS set-up: ?真???? is a link
+    PASS set-up: 中文?料 & 備份 is hidden
+    PASS set-up: Docs is hidden
+    PASS set-up: Music is a link
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\multi, E:\flbench-recover\ps7\multi
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (4 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+  E: scanned in 0 s (1 folders)
+
+Found 5 folder(s) to put back:
+  1. H:\flbench-recover\ps7\multi\?真????
+     FolderLatch 2.0, unlocked (a link at its path) - 3 item(s)
+  2. H:\flbench-recover\ps7\multi\中文?料 & 備份
+     FolderLatch 2.0, locked (hidden)
+  3. H:\flbench-recover\ps7\multi\My Photos & Co
+     FolderLatch 2.0, locked (hidden)
+  4. E:\flbench-recover\ps7\multi\Docs
+     FolderLatch 2.0, locked (hidden)
+  5. E:\flbench-recover\ps7\multi\Music
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 5 folder(s) back? [Y/N] Y (test)
+[1/5] H:\flbench-recover\ps7\multi\?真????
+  done (3 item(s))
+[2/5] H:\flbench-recover\ps7\multi\中文?料 & 備份
+  done (3 item(s))
+[3/5] H:\flbench-recover\ps7\multi\My Photos & Co
+  done (5 item(s))
+[4/5] E:\flbench-recover\ps7\multi\Docs
+  done (3 item(s))
+[5/5] E:\flbench-recover\ps7\multi\Music
+  done (1 item(s))
+
+Summary
+  Put back: 5 folder(s)
+    H:\flbench-recover\ps7\multi\?真????  (3 item(s))
+    H:\flbench-recover\ps7\multi\中文?料 & 備份  (3 item(s))
+    H:\flbench-recover\ps7\multi\My Photos & Co  (5 item(s))
+    E:\flbench-recover\ps7\multi\Docs  (3 item(s))
+    E:\flbench-recover\ps7\multi\Music  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124625
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124624.log
+    PASS exit code 0 (was 0)
+    PASS asked once for all 5 folders
+    PASS My Photos & Co is back at its path
+    PASS My Photos & Co is a real folder, not a link
+    PASS My Photos & Co is not Hidden/System
+    PASS My Photos & Co has the same 5 items and hashes
+    PASS My Photos & Co has no Deny Everyone ACE on any item
+    PASS ?真???? is back at its path
+    PASS ?真???? is a real folder, not a link
+    PASS ?真???? is not Hidden/System
+    PASS ?真???? has the same 3 items and hashes
+    PASS ?真???? has no Deny Everyone ACE on any item
+    PASS 中文?料 & 備份 is back at its path
+    PASS 中文?料 & 備份 is a real folder, not a link
+    PASS 中文?料 & 備份 is not Hidden/System
+    PASS 中文?料 & 備份 has the same 3 items and hashes
+    PASS 中文?料 & 備份 has no Deny Everyone ACE on any item
+    PASS Docs is back at its path
+    PASS Docs is a real folder, not a link
+    PASS Docs is not Hidden/System
+    PASS Docs has the same 3 items and hashes
+    PASS Docs has no Deny Everyone ACE on any item
+    PASS Music is back at its path
+    PASS Music is a real folder, not a link
+    PASS Music is not Hidden/System
+    PASS Music has the same 1 items and hashes
+    PASS Music has no Deny Everyone ACE on any item
+    PASS no store left on E: or H:
+    PASS no link left
+    PASS settings file removed
+    PASS old settings file next to the app removed
+    PASS kept damaged settings copies removed
+    PASS a file that only looks similar is left alone
+    PASS one settings backup in TEMP
+    PASS backup holds both settings files and both damaged copies
+    PASS tells where the backup is
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\multi, E:\flbench-recover\ps7\multi
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (0 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (8 folders)
+  E: scanned in 0 s (4 folders)
+
+No folders hidden by FolderLatch were found.
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 0 to leave as they are.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124625.log
+    PASS second run exit code 0 (was 0)
+    PASS second run finds nothing
+    PASS second run asks nothing
+    PASS second run changed no name, attribute or ACL
+    PASS second run changed no file
+  case: path near MAX_PATH (files inside longer than 260)
+    PASS set-up: old path is 250 characters
+    PASS set-up: hidden
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\long
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps7\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\long\LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124627
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124626.log
+    PASS exit code 0 (was 0)
+    PASS long-path folder is back at its path
+    PASS long-path folder is a real folder, not a link
+    PASS long-path folder is not Hidden/System
+    PASS long-path folder has the same 3 items and hashes
+    PASS long-path folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: FolderLatch 1.0 lock and a folder mid-conversion (M1 done)
+    PASS set-up: second 1.0 folder not Hidden/System
+    PASS set-up: 1.0 folder hidden
+    PASS set-up: converting folder moved into the store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\v1
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (2 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps7\v1\Old Lock ?
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps7\v1\Old visible
+     FolderLatch 1.0 lock
+  3. E:\flbench-recover\ps7\v1\Converting & ??
+     mid-conversion from FolderLatch 1.0
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] Y (test)
+[1/3] E:\flbench-recover\ps7\v1\Old Lock ?
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (5 item(s))
+[2/3] E:\flbench-recover\ps7\v1\Old visible
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+[3/3] E:\flbench-recover\ps7\v1\Converting & ??
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+
+Summary
+  Put back: 3 folder(s)
+    E:\flbench-recover\ps7\v1\Old Lock ?  (5 item(s))
+    E:\flbench-recover\ps7\v1\Old visible  (3 item(s))
+    E:\flbench-recover\ps7\v1\Converting & ??  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124628
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124627.log
+    PASS exit code 0 (was 0)
+    PASS reported as a 1.0 lock
+    PASS reported as mid-conversion
+    PASS all three found (a 1.0 lock without Hidden/System too)
+    PASS 1.0 folder is back at its path
+    PASS 1.0 folder is a real folder, not a link
+    PASS 1.0 folder is not Hidden/System
+    PASS 1.0 folder has the same 5 items and hashes
+    PASS 1.0 folder has no Deny Everyone ACE on any item
+    PASS 1.0 folder without Hidden/System is back at its path
+    PASS 1.0 folder without Hidden/System is a real folder, not a link
+    PASS 1.0 folder without Hidden/System is not Hidden/System
+    PASS 1.0 folder without Hidden/System has the same 3 items and hashes
+    PASS 1.0 folder without Hidden/System has no Deny Everyone ACE on any item
+    PASS converting folder is back at its path
+    PASS converting folder is a real folder, not a link
+    PASS converting folder is not Hidden/System
+    PASS converting folder has the same 3 items and hashes
+    PASS converting folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: something else at the old path (refused, nothing touched)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\occupied
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (2 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (1):
+  - H:\flbench-recover\ps7\occupied\Busy
+     something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps7\occupied\.folderlatch-store\54bdfa97ab50ea066b5ce087cad374c0
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 1 to leave as they are.
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    H:\flbench-recover\ps7\occupied\.folderlatch-store\54bdfa97ab50ea066b5ce087cad374c0
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124628.log
+    PASS exit code 1 (was 1)
+    PASS reports the occupied path
+    PASS says where the folder is
+    PASS store and old path untouched (names, attributes, ACLs)
+    PASS the other folder is unchanged
+    PASS FolderLatch still sees it as before (Conflict)
+    PASS settings kept (something was left behind)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\occupied
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (2 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\occupied\Busy
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps7\occupied\Busy
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\occupied\Busy  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124630
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124629.log
+    PASS after moving the other folder away: exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: an EMPTY folder at the old path (a link cut off while it was made): removed, folder put back
+    PASS set-up: the app reads both as Conflict
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\emptyatpath
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (4 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps7\emptyatpath\Was unlocked
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there; its list of blocked files is missing; every item inside will be checked (slower)
+  2. E:\flbench-recover\ps7\emptyatpath\Was locked
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+Will NOT be changed (1):
+  - E:\flbench-recover\ps7\emptyatpath\Not empty
+     something else is now at its old path. Your folder is left where it is: E:\flbench-recover\ps7\emptyatpath\.folderlatch-store\e0d9877f740147e7d81e724c5a8cb375
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps7\emptyatpath\Was unlocked
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (1 item(s))
+[2/2] E:\flbench-recover\ps7\emptyatpath\Was locked
+  done (3 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps7\emptyatpath\Was unlocked  (1 item(s))
+    E:\flbench-recover\ps7\emptyatpath\Was locked  (3 item(s))
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps7\emptyatpath\.folderlatch-store\e0d9877f740147e7d81e724c5a8cb375
+  FolderLatch's settings were kept because something was left behind. If FolderLatch is still installed, the folders
+  put back show "Needs attention" there after the code: remove them in Settings, or delete its settings file to start fresh.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124630.log
+    PASS exit code 1: the occupied one is left behind (was 1)
+    PASS both empty-folder cases are listed to put back
+    PASS the list says an empty folder is at their old path
+    PASS the not-empty one is reported, not changed
+    PASS locked folder is back at its path
+    PASS locked folder is a real folder, not a link
+    PASS locked folder is not Hidden/System
+    PASS locked folder has the same 3 items and hashes
+    PASS locked folder has no Deny Everyone ACE on any item
+    PASS unlocked folder is back at its path
+    PASS unlocked folder is a real folder, not a link
+    PASS unlocked folder is not Hidden/System
+    PASS unlocked folder has the same 1 items and hashes
+    PASS unlocked folder has no Deny Everyone ACE on any item
+    PASS the not-empty folder at the path is unchanged
+    PASS its own folder stays in the store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\emptyatpath
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (5 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps7\emptyatpath\Not empty
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps7\emptyatpath\Not empty
+  done (1 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps7\emptyatpath\Not empty  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124632
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124631.log
+    PASS after moving it away: exit code 0 (was 0)
+    PASS no store left
+  case: the listed empty folder gets a file before the put-back, or can't be removed (in use): left alone
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\emptychanged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (3 folders)
+
+Found 2 folder(s) to put back:
+  1. H:\flbench-recover\ps7\emptychanged\In use
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+  2. H:\flbench-recover\ps7\emptychanged\Gets a file
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps7\emptychanged\In use
+  not done: Could not remove H:\flbench-recover\ps7\emptychanged\In use (程序無法存取檔案，因為檔案正由另一個程序使用。)
+[2/2] H:\flbench-recover\ps7\emptychanged\Gets a file
+  skipped: something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps7\emptychanged\.folderlatch-store\a4c3e346435157de0c807b5fca12fd56
+
+Summary
+  Put back: 0 folder(s)
+  Not done: 2
+    H:\flbench-recover\ps7\emptychanged\In use: Could not remove H:\flbench-recover\ps7\emptychanged\In use (程序無法存取檔案，因為檔案正由另一個程序使用。)
+    H:\flbench-recover\ps7\emptychanged\Gets a file: something else is now at its old path. Your folder is left where it is: H:\flbench-recover\ps7\emptychanged\.folderlatch-store\a4c3e346435157de0c807b5fca12fd56
+  FolderLatch's settings were kept because something was left behind. If FolderLatch is still installed, the folders
+  put back show "Needs attention" there after the code: remove them in Settings, or delete its settings file to start fresh.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124633.log
+    PASS exit code 1: both left behind (was 1)
+    PASS both were listed to put back
+    PASS the changed one is reported and left alone
+    PASS the file put in meanwhile is untouched
+    PASS the folder in use is still there
+    PASS both folders still in their storage
+    PASS settings kept (something was left behind)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\emptychanged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (3 folders)
+
+Found 2 folder(s) to put back:
+  1. H:\flbench-recover\ps7\emptychanged\In use
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+  2. H:\flbench-recover\ps7\emptychanged\Gets a file
+     FolderLatch 2.0, locked (hidden)
+     note: an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps7\emptychanged\In use
+  done (1 item(s))
+[2/2] H:\flbench-recover\ps7\emptychanged\Gets a file
+  done (3 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    H:\flbench-recover\ps7\emptychanged\In use  (1 item(s))
+    H:\flbench-recover\ps7\emptychanged\Gets a file  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124634
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124634.log
+    PASS then: exit code 0 (was 0)
+    PASS folder that got a file is back at its path
+    PASS folder that got a file is a real folder, not a link
+    PASS folder that got a file is not Hidden/System
+    PASS folder that got a file has the same 3 items and hashes
+    PASS folder that got a file has no Deny Everyone ACE on any item
+    PASS folder that was in use is back at its path
+    PASS folder that was in use is a real folder, not a link
+    PASS folder that was in use is not Hidden/System
+    PASS folder that was in use has the same 1 items and hashes
+    PASS folder that was in use has no Deny Everyone ACE on any item
+    PASS no store left
+  case: a folder with its own System and Read-only attributes (no Hidden): both kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\systemonly
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps7\systemonly\Own system
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps7\systemonly\Own system
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps7\systemonly\Own system  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124635
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124635.log
+    PASS exit code 0 (was 0)
+    PASS back at its path as a real folder
+    PASS own System and Read-only kept, not Hidden (ReadOnly, System, Directory)
+    PASS same items and hashes
+    PASS no Deny Everyone left
+    PASS no store left
+  case: an old deny on a hard-linked target (its ID opens under the outside name); the folder's own Hidden stays
+    PASS set-up: the outside name is blocked too
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\hardlink
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\hardlink\Own hidden
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps7\hardlink\Own hidden
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\hardlink\Own hidden  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124636
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124636.log
+    PASS exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS a real folder, not a link
+    PASS the folder's own Hidden attribute is kept
+    PASS not System
+    PASS same items and hashes
+    PASS no Deny Everyone left (the hard-linked file included)
+    PASS the outside name opens
+    PASS no store left
+  case: origin file missing (never guessed, left where it is)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\noorigin
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (1):
+  - E:\flbench-recover\ps7\noorigin\.folderlatch-store\e814c82c82fb74525d68ae1b0b68a4d4
+     its note of the old path (e814c82c82fb74525d68ae1b0b68a4d4.origin) is missing. It is left where it is: E:\flbench-recover\ps7\noorigin\.folderlatch-store\e814c82c82fb74525d68ae1b0b68a4d4
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 1 to leave as they are.
+  Left as they are: 1 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps7\noorigin\.folderlatch-store\e814c82c82fb74525d68ae1b0b68a4d4
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124637.log
+    PASS exit code 1 (was 1)
+    PASS reports the missing origin
+    PASS says where the folder is
+    PASS no folder made up at any path
+    PASS store untouched
+    PASS folder still locked in its store
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\noorigin
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps7\noorigin\Lost name
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps7\noorigin\Lost name
+  done (3 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps7\noorigin\Lost name  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124638
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124638.log
+    PASS with the origin back: exit code 0 (was 0)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record damaged (every item checked; file and folder targets unblocked)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\damaged
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\damaged\Record gone
+     FolderLatch 2.0, locked (hidden)
+     note: its list of blocked files is damaged; every item inside will be checked (slower)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps7\damaged\Record gone
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (6 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\damaged\Record gone  (6 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124639
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124639.log
+    PASS exit code 0 (was 0)
+    PASS reports the damaged record
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 6 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record whose last line is cut inside a multi-byte character (read leniently, no sweep)
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\torn
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\torn\Torn list
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] H:\flbench-recover\ps7\torn\Torn list
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\torn\Torn list  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124640
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124640.log
+    PASS exit code 0 (was 0)
+    PASS the torn record is not reported as damaged
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 4 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: deny record damaged on a folder with a link at its path (swept before the record is deleted)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\damaged-unlocked
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps7\damaged-unlocked\Link and denies
+     FolderLatch 2.0, unlocked (a link at its path)
+     note: its list of blocked files is damaged; every item inside will be checked (slower)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps7\damaged-unlocked\Link and denies
+  Checking every item inside for FolderLatch blocks (the list of blocked files is lost)...
+  done (4 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps7\damaged-unlocked\Link and denies  (4 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124641
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124641.log
+    PASS exit code 0 (was 0)
+    PASS reports the damaged record
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 4 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS no store left
+  case: conversion from 1.0 cut off after the origin file, before the move
+    PASS set-up: store with an origin, folder still at its path
+FolderLatch recovery script
+Scanning: H:\flbench-recover\ps7\m1cut
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  H: scanned in 0 s (1 folders)
+
+Found 1 folder(s) to put back:
+  1. H:\flbench-recover\ps7\m1cut\Half way
+     FolderLatch 1.0 lock
+     note: mid-conversion from FolderLatch 1.0 (not moved yet)
+Leftovers of FolderLatch to clean up (no folder to move): 1
+  - H:\flbench-recover\ps7\m1cut\Half way: already back at its path; only FolderLatch's leftovers remain
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/2] H:\flbench-recover\ps7\m1cut\Half way
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (3 item(s))
+[2/2] H:\flbench-recover\ps7\m1cut\Half way
+  done
+
+Summary
+  Put back: 1 folder(s)
+    H:\flbench-recover\ps7\m1cut\Half way  (3 item(s))
+  Leftovers cleaned up: 1
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124642
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124642.log
+    PASS exit code 0 (was 0)
+    PASS reported as mid-conversion (not moved yet)
+    PASS folder is back at its path
+    PASS folder is a real folder, not a link
+    PASS folder is not Hidden/System
+    PASS folder has the same 3 items and hashes
+    PASS folder has no Deny Everyone ACE on any item
+    PASS store and origin removed
+  case: two storage folders claim the same old path (never guessed)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\dup
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 0 folder(s) to put back:
+Will NOT be changed (2):
+  - E:\flbench-recover\ps7\dup\Alpha
+     2 storage folders claim this same old path; none is moved. Yours is in: E:\flbench-recover\ps7\dup\.folderlatch-store\091645227d05263ab724d1e06809bfec
+  - E:\flbench-recover\ps7\dup\Alpha
+     2 storage folders claim this same old path; none is moved. Yours is in: E:\flbench-recover\ps7\dup\.folderlatch-store\1e66d0bae47b904b78d5f5472b5c6a00
+
+
+Summary
+  Nothing was changed. Found: 0 folder(s) to put back, 2 to leave as they are.
+  Left as they are: 2 (see above; move them by hand, docs/RECOVERY.md)
+    E:\flbench-recover\ps7\dup\.folderlatch-store\091645227d05263ab724d1e06809bfec
+    E:\flbench-recover\ps7\dup\.folderlatch-store\1e66d0bae47b904b78d5f5472b5c6a00
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124643.log
+    PASS exit code 1 (was 1)
+    PASS reports the duplicate
+    PASS nothing changed
+    PASS both still locked in the store
+    PASS settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\dup
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps7\dup\Beta
+     FolderLatch 2.0, locked (hidden)
+  2. E:\flbench-recover\ps7\dup\Alpha
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps7\dup\Beta
+  done (1 item(s))
+[2/2] E:\flbench-recover\ps7\dup\Alpha
+  done (1 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps7\dup\Beta  (1 item(s))
+    E:\flbench-recover\ps7\dup\Alpha  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124645
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124644.log
+    PASS with the origin fixed: exit code 0 (was 0)
+    PASS Alpha is back at its path
+    PASS Alpha is a real folder, not a link
+    PASS Alpha is not Hidden/System
+    PASS Alpha has the same 1 items and hashes
+    PASS Alpha has no Deny Everyone ACE on any item
+    PASS Beta is back at its path
+    PASS Beta is a real folder, not a link
+    PASS Beta is not Hidden/System
+    PASS Beta has the same 1 items and hashes
+    PASS Beta has no Deny Everyone ACE on any item
+    PASS no store left
+  case: quick check of the places the settings name (in scope only; a damaged settings file is skipped)
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\quick\in
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (2 settings file(s), drive roots): 1 FolderLatch storage folder(s), 1 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 2 folder(s) to put back:
+  1. E:\flbench-recover\ps7\quick\in\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps7\quick\in\Listed ?真
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 2 folder(s) back? [Y/N] Y (test)
+[1/2] E:\flbench-recover\ps7\quick\in\Old one
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (1 item(s))
+[2/2] E:\flbench-recover\ps7\quick\in\Listed ?真
+  done (3 item(s))
+
+Summary
+  Put back: 2 folder(s)
+    E:\flbench-recover\ps7\quick\in\Old one  (1 item(s))
+    E:\flbench-recover\ps7\quick\in\Listed ?真  (3 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124646
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124645.log
+    PASS exit code 0 (was 0)
+    PASS quick check found the store and the 1.0 lock the settings name (in scope only)
+    PASS each folder listed once (quick check and full scan merged)
+    PASS reports the scan time per drive
+    PASS listed folder is back at its path
+    PASS listed folder is a real folder, not a link
+    PASS listed folder is not Hidden/System
+    PASS listed folder has the same 3 items and hashes
+    PASS listed folder has no Deny Everyone ACE on any item
+    PASS listed 1.0 folder is back at its path
+    PASS listed 1.0 folder is a real folder, not a link
+    PASS listed 1.0 folder is not Hidden/System
+    PASS listed 1.0 folder has the same 1 items and hashes
+    PASS listed 1.0 folder has no Deny Everyone ACE on any item
+    PASS a listed folder outside -Path is left alone
+    PASS no store left in scope
+  case: -WhatIf and answering N change nothing
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps7\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps7\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps7\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+  -WhatIf: would put back: E:\flbench-recover\ps7\whatif\Old one
+  -WhatIf: would put back: E:\flbench-recover\ps7\whatif\Unlocked one
+  -WhatIf: would put back: E:\flbench-recover\ps7\whatif\Locked one
+
+Summary
+  -WhatIf: nothing was changed. 3 folder(s) would be put back.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124646.log
+    PASS -WhatIf exit code 0 (was 0)
+    PASS -WhatIf shows what it would do
+    PASS -WhatIf changed nothing at the top level (names, attributes, ACLs)
+    PASS -WhatIf: FolderLatch states unchanged
+    PASS -WhatIf: settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps7\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps7\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps7\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] N (test)
+Nothing was changed.
+
+Summary
+  Nothing was changed. Found: 3 folder(s) to put back, 0 to leave as they are.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124647.log
+    PASS answer N: exit code 1 (found, not done; was 1)
+    PASS answer N: says nothing was changed
+    PASS answer N changed nothing
+    PASS answer N: FolderLatch states unchanged
+    PASS answer N: settings kept
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7\whatif
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (1 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (1 folders)
+
+Found 3 folder(s) to put back:
+  1. E:\flbench-recover\ps7\whatif\Old one
+     FolderLatch 1.0 lock
+  2. E:\flbench-recover\ps7\whatif\Unlocked one
+     FolderLatch 2.0, unlocked (a link at its path) - 1 item(s)
+  3. E:\flbench-recover\ps7\whatif\Locked one
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 3 folder(s) back? [Y/N] Y (test)
+[1/3] E:\flbench-recover\ps7\whatif\Old one
+  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)...
+  done (1 item(s))
+[2/3] E:\flbench-recover\ps7\whatif\Unlocked one
+  done (1 item(s))
+[3/3] E:\flbench-recover\ps7\whatif\Locked one
+  done (1 item(s))
+
+Summary
+  Put back: 3 folder(s)
+    E:\flbench-recover\ps7\whatif\Old one  (1 item(s))
+    E:\flbench-recover\ps7\whatif\Unlocked one  (1 item(s))
+    E:\flbench-recover\ps7\whatif\Locked one  (1 item(s))
+  FolderLatch's settings and start-up entry were removed. FolderLatch is no longer set up.
+  A copy of the settings is in: H:\flbench-recover\tmp\FolderLatch-settings-backup-20261204-124649
+  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124648.log
+    PASS then Y: exit code 0 (was 0)
+    PASS locked one is back at its path
+    PASS locked one is a real folder, not a link
+    PASS locked one is not Hidden/System
+    PASS locked one has the same 1 items and hashes
+    PASS locked one has no Deny Everyone ACE on any item
+    PASS unlocked one is back at its path
+    PASS unlocked one is a real folder, not a link
+    PASS unlocked one is not Hidden/System
+    PASS unlocked one has the same 1 items and hashes
+    PASS unlocked one has no Deny Everyone ACE on any item
+    PASS old one is back at its path
+    PASS old one is a real folder, not a link
+    PASS old one is not Hidden/System
+    PASS old one has the same 1 items and hashes
+    PASS old one has no Deny Everyone ACE on any item
+FolderLatch recovery script
+Scanning: E:\flbench-recover\ps7
+(A big drive takes a while. Nothing is changed while scanning; a storage folder's block is lifted for a moment to read it, and put back.)
+Quick check (0 settings file(s), drive roots): 0 FolderLatch storage folder(s), 0 1.0 lock(s).
+  E: scanned in 0 s (41 folders)
+
+Found 1 folder(s) to put back:
+  1. E:\flbench-recover\ps7\quick\out\Elsewhere
+     FolderLatch 2.0, locked (hidden)
+
+Putting back moves each folder to its old path as a normal folder and removes FolderLatch's blocks, links and
+storage folders. Your files are not changed. Afterwards FolderLatch's settings and its start-up entry are removed
+(a copy of the settings is kept in your TEMP folder), unless something was left behind.
+Put all 1 folder(s) back? [Y/N] Y (test)
+[1/1] E:\flbench-recover\ps7\quick\out\Elsewhere
+  done (1 item(s))
+
+Summary
+  Put back: 1 folder(s)
+    E:\flbench-recover\ps7\quick\out\Elsewhere  (1 item(s))
+  Log: H:\flbench-recover\tool\FolderLatch-recovery-20261204-124649.log
+
+powershell.exe : 251 PASS, 0 FAIL
+pwsh.exe : 251 PASS, 0 FAIL
+All 502 checks passed.

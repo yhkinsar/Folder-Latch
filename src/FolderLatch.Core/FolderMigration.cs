@@ -273,6 +273,10 @@ public static class FolderMigration
         return entry.ToAdoptedFolder() ?? FromJunction(entry.Path);
     }
 
+    /// <summary>True if a junction at <paramref name="path"/> points to an id folder in its own parent's store (the data is reachable there).</summary>
+    public static bool IsStoreJunction(string path) =>
+        !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path) && FromJunction(path) is not null;
+
     /// <summary>The adopted folder named by a junction at <paramref name="path"/> into its own parent's store, or null.</summary>
     private static AdoptedFolder? FromJunction(string path)
     {

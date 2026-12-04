@@ -1,0 +1,543 @@
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\App.cs(154,27): warning CS0028: 'App.Main()' ?„é€²å…¥é»ç°½ç« éŒ¯èª?[H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\FuncTest.csproj]
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\S9Delete.cs(23,39): warning CS8619: ?‹åˆ¥ 'HashSet<string?>' ?„å€¼ä¸­?ƒè€ƒå??¥å¯ Null ?§è??®æ??‹åˆ¥ 'HashSet<string>' ä¸ç¬¦?ˆã€?[H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\FuncTest.csproj]
+
+å»ºç½®?å???
+
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\App.cs(154,27): warning CS0028: 'App.Main()' ?„é€²å…¥é»ç°½ç« éŒ¯èª?[H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\FuncTest.csproj]
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\S9Delete.cs(23,39): warning CS8619: ?‹åˆ¥ 'HashSet<string?>' ?„å€¼ä¸­?ƒè€ƒå??¥å¯ Null ?§è??®æ??‹åˆ¥ 'HashSet<string>' ä¸ç¬¦?ˆã€?[H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tools\functest\FuncTest\FuncTest.csproj]
+    2 ?‹è­¦??
+    0 ?‹éŒ¯èª?
+
+ç¶“é??‚é? 00:00:00.97
+[11:02:40] ===== scenario s1 =====
+[11:02:41] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:02:41] cloud fake: register hr 0x00000000, CfGetSyncRootInfoByPath hr 0x00000000
+[11:02:41] started FolderLatch  pid 44672
+[11:02:42] PASS 1-setup Setup opens on first run: shown
+[11:02:42] PASS 1-setup Start with Windows ticked by default: ticked
+[11:02:42] PASS 1-setup Start without folder refused: Add the folder you want to latch.
+[11:02:43] PASS 1-setup refuse junction: This folder is a link (or inside one). Choose the real folder.
+[11:02:44] PASS 1-setup refuse folder inside a junction: This folder is a link (or inside one). Choose the real folder.
+[11:02:45] PASS 1-setup refuse folder on a subst drive: This folder is a link (or inside one). Choose the real folder.
+[11:02:46] PASS 1-setup refuse network path: Network and device paths are not supported. Choose a folder on a local NTFS drive.
+[11:02:53] PASS 1-setup refuse cloud sync root (CfRegisterSyncRoot fake): Network and device paths are not supported. Choose a folder on a local NTFS drive.
+[11:02:54] PASS 1-setup refuse folder inside a cloud sync root (fake): dialog: ¦ì¸mµLªk¨Ï¥Î: ¦ì¸mµLªk¨Ï¥Î ½T©w
+[11:02:55] PASS 1-setup refuse drive root: A whole drive can't be latched. Choose a folder.
+[11:02:56] PASS 1-setup refuse app's own folder: This folder is or contains a system or app folder (E:\FolderLatch-Test\app-v2) and can't be latched.
+[11:02:57] PASS 1-setup refuse folder with a FolderLatch store inside: This folder contains FolderLatch storage. Remove the folders inside it first.
+[11:02:58] PASS 1-setup refuse path inside a store: This folder belongs to FolderLatch's storage.
+[11:02:58] PASS 1-setup refuse v1-locked folder (latched elsewhere): This folder is already latched, and FolderLatch can't take over a latched folder without its settings. Unlock it manually first (see docs/RECOVERY.md).
+[11:02:59] PASS 1-setup refuse folder next to a foreign store (latched elsewhere): This folder is already latched, and FolderLatch can't take over a latched folder without its settings. Unlock it manually first (see docs/RECOVERY.md).
+[11:03:01] PASS 1-setup refuse missing folder: dialog: Choose a folder to latch: Choose a folder to latch ½T©w
+[11:03:02] PASS 1-setup Not-Latched can be added: accepted
+[11:03:04] PASS 1-setup add Private-Big: accepted
+[11:03:05] PASS 1-setup add Private-Photos: accepted
+[11:03:07] PASS 1-setup add Private-Docs: accepted
+[11:03:07] PASS 1-setup refuse same folder again: This folder is already in the list.
+[11:03:08] PASS 1-setup refuse folder inside a listed folder: This folder is inside a folder that is already latched (E:\FolderLatch-Test\Private-Big).
+[11:03:09] PASS 1-setup refuse folder containing a listed folder (E: root, also the app's folder): This folder is or contains a system or app folder (E:\FolderLatch-Test\app-v2) and can't be latched.
+[11:03:10] PASS 1-setup refuse folder containing a listed folder (H: root): This folder contains a folder that is already latched (H:\FolderLatch-Test\Private-Docs). Remove that one first.
+[11:03:10] PASS 1-setup three rows listed: Private-Big, Added when you save ¡P E:\FolderLatch-Test / Private-Photos, Added when you save ¡P E:\FolderLatch-Test / Private-Docs, Added when you save ¡P H:\FolderLatch-Test
+[11:03:10] PASS 1-setup short code refused: The unlock code must be at least 4 characters.
+[11:03:11] PASS 1-setup mismatched codes refused: The two codes don't match.
+[11:03:11] PASS 1-setup nothing adopted before Start: Private-Big=RealFolder; Private-Photos=RealFolder; Private-Docs=RealFolder
+[11:03:11] PASS 1-setup default shortcut Ctrl+Alt+L checked at Start: Ctrl+Alt+L is already used by another app (or reserved by Windows). Click the shortcut box and press a different combination.
+[11:03:13] PASS 1-setup Start: no error messages: none
+[11:03:13] PASS 1-setup adopted on Start: Private-Big=Unlocked; Private-Photos=Unlocked; Private-Docs=Unlocked
+[11:03:13] PASS 1-setup settings v3 entries Adopted: Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Adopted
+[11:03:13] PASS 1-setup store Hidden+System, unlistable: Hidden, System, Directory; listable E=False H=False
+[11:03:13] PASS 1-setup files reachable through the junction: True
+[11:03:13] PASS 1-setup Start with Windows off ¡÷ Run key unchanged: (absent)
+[11:03:13] PASS 1-setup window shows Unlocked: Unlocked. Unlocked folders lock automatically after 15 min.
+[11:03:13] PASS 1-setup control folder untouched: RealFolder
+[11:03:13] killed own FolderLatch pid 44672
+[11:03:14] ===== scenario s2 =====
+[11:03:18] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:03:19] started FolderLatch  pid 49808
+[11:03:27] PASS 2-lock-unlock Lock all (window): Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:03:27] PASS 2-lock-unlock header after Lock all: Locked. Enter your code to see your folders.
+[11:03:27] PASS 2-lock-unlock Lock all disabled when all locked: enabled=False
+[11:03:29] PASS 2-lock-unlock wrong codes 1-2: Wrong code. | Wrong code. / Wrong code. | Wrong code.
+[11:03:29] PASS 2-lock-unlock 3rd wrong code ¡÷ 30 s delay: Too many wrong codes. Try again in 30 s. | Too many wrong codes. Try again in 30 s.
+[11:03:29] PASS 2-lock-unlock Unlock button disabled during delay: enabled=False
+[11:04:01] PASS 2-lock-unlock 4th wrong code ¡÷ delay doubles: Too many wrong codes. Try again in 60 s. | Too many wrong codes. Try again in 60 s.
+[11:05:02] PASS 2-lock-unlock right code after delay ¡÷ folder list: Private-Big, Locked / Private-Photos, Locked / Private-Docs, Locked
+[11:05:02] PASS 2-lock-unlock row Unlock unlocks only that folder: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Unlocked
+[11:05:02] PASS 2-lock-unlock row status while/after unlocking: Private-Docs, Unlocked
+[11:05:02] PASS 2-lock-unlock unlocked folder readable by its path: read
+[11:05:02] PASS 2-lock-unlock Open button only on unlocked rows: 
+[11:05:03] PASS 2-lock-unlock row Lock locks it; list closes when the last unlocked folder locks: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked; rows=0
+[11:05:04] started FolderLatch --lock pid 27796
+[11:05:04] PASS 2-lock-unlock --lock while the app runs: exit 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:05:04] PASS 2-lock-unlock app notices the --lock (watcher): Locked. Enter your code to see your folders.; rows 0
+[11:05:07] PASS 2-lock-unlock Settings: Start with Windows on writes the Run value: "E:\FolderLatch-Test\app-v2\FolderLatch.exe" --tray
+[11:05:07] PASS 2-lock-unlock Settings saved (auto-lock 1): 
+[11:05:08] PASS 2-lock-unlock row shows the auto-lock countdown: Private-Photos, Locks in 1 min
+[11:06:08] PASS 2-lock-unlock auto-lock after 1 min (first folder): Private-Big=Locked; Private-Photos=Locked; Private-Docs=Unlocked
+[11:06:38] PASS 2-lock-unlock auto-lock counted per folder (second folder): Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:38] PASS 2-lock-unlock auto-lock balloon: erLatch (locked)
+11:05:04.204	icon	Locked
+11:05:07.944	tooltip	FolderLatch (unlocked)
+11:05:07.944	icon	Unlocked
+11:06:07.977	balloon	A folder was locked automatically.
+11:06:38.516	tooltip	FolderLatch (locked)
+11:06:38.516	icon	Locked
+11:06:38.528	balloon	A folder was locked automatically.
+
+[11:06:39] PASS 2-lock-unlock SystemEvents window found: .NET-BroadcastEventWindow.be6c52.0
+[11:06:39] PASS 2-lock-unlock Windows lock (simulated) locks all: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:40] PASS 2-lock-unlock sign-out/shutdown starting (simulated SessionEnding) locks synchronously: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:41] PASS 2-lock-unlock after a cancelled shutdown the app keeps working: Private-Big=Unlocked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:41] killed own FolderLatch pid 49808
+[11:06:41] started FolderLatch  pid 50684
+[11:06:41] PASS 2-lock-unlock lock on start: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:41] killed own FolderLatch pid 50684
+[11:06:41] started FolderLatch  pid 53228
+[11:06:42] PASS 2-lock-unlock shortcut taken at start ¡÷ red warning in the window: The lock shortcut Ctrl+Alt+L is used by another app, so it doesn't work. Choose a different one in Settings.
+[11:06:42] PASS 2-lock-unlock shortcut taken at start ¡÷ tray message: 11:06:41.898	tooltip	FolderLatch (locked)
+11:06:41.907	icon	Locked
+11:06:41.912	balloon	Ctrl+Alt+L is already used by another app, so the lock shortcut doesn't work. Choose a different one in Settings.
+
+[11:06:42] killed own FolderLatch pid 53228
+[11:06:42] started FolderLatch  pid 13256
+[11:06:43] PASS 2-lock-unlock free shortcut registered: Press Ctrl+Alt+Shift+F9 in any app to lock all folders.
+[11:06:44] PASS 2-lock-unlock lock shortcut (WM_HOTKEY) locks all: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:47] PASS 2-lock-unlock window responsive during Lock all: worst 0 ms; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:48] PASS 2-lock-unlock session ended (simulated) locks all: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:06:48] killed own FolderLatch pid 13256
+[11:06:48] PASS 2-lock-unlock Restore-RunKey.ps1 restores 'did not exist': before '"E:\FolderLatch-Test\app-v2\FolderLatch.exe" --tray', exit 0, now (absent)
+[11:06:48] ===== scenario s3 =====
+[11:06:54] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:06:54] started FolderLatch  pid 36744
+[11:07:03] PASS 3-shortcuts targets prepared: 23 targets from 22 source files
+[11:07:04] PASS 3-shortcuts locked: every old path not found: 23/23
+[11:07:04] PASS 3-shortcuts locked: every shortcut target denied by its real store path: 20 denied, 0 OPEN
+[11:07:04] PASS 3-shortcuts locked: shell link resolution (tracking) never opens a target: none opens
+[11:07:04] PASS 3-shortcuts deny records: 20 T lines; last states: state locked, state locked, state locked
+[11:07:05] PASS 3-shortcuts unlocked: every target opens again (old and real path): 23/23
+[11:07:05] PASS 3-shortcuts unlocked: no deny entry left on targets: none
+[11:07:05] PASS 3-shortcuts unlocked: every link resolves and opens: all open
+[11:07:05] PASS 3-shortcuts link and jump-list files unchanged (bytes and time): 22 unchanged
+[11:07:05] killed own FolderLatch pid 36744
+[11:07:05] ===== scenario s4 =====
+[11:07:10] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:07:10] started FolderLatch  pid 22196
+[11:07:19] PASS 4-outside junction deleted while unlocked ¡÷ locked by repair: Locked
+[11:07:20] PASS 4-outside junction recreated by hand while locked ¡÷ removed: Locked
+[11:07:22] PASS 4-outside real folder at a locked path ¡÷ still Locked before the code (no names): Locked. Enter your code to see your folders.
+[11:07:23] PASS 4-outside after the code: conflict row text: Private-Docs, Something else is now at this path. Move or rename it, then lock again.
+[11:07:25] PASS 4-outside conflict: the other folder is left alone: RealFolder
+[11:07:25] PASS 4-outside conflict solved ¡÷ Locked again: Locked. Enter your code to see your folders.; Locked
+[11:07:25] PASS 4-outside store deny removed by icacls ¡÷ put back: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:07:32] started FolderLatch  pid 19980
+[11:07:32] PASS 4-outside id-folder deny removed by icacls ¡÷ repaired at the next window show: 2 s after icacls: 'exp:0x1:None'; after show: 'exp:0x1:None'
+[11:07:35] PASS 4-outside store moved away and back (locked): while moved: Private-Big=Absent,no-store; Private-Photos=Absent,no-store; Private-Docs=Locked / header 'Locked. Enter your code to see your folders.'; after: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:07:40] PASS 4-outside store moved while unlocked, then back: while moved: Photos=Junction+deny(error:FileNotFoundException), rows: ; after: Private-Big=Locked; Private-Photos=Unlocked; Private-Docs=Locked
+[11:07:53] PASS 4-outside no repair loop, no CPU spin after outside changes: 47 ms CPU in 10 s; 0 records written
+[11:07:53] started FolderLatch  pid 54756
+[11:07:54] PASS 4-outside nothing lost after all outside changes: Private-Big 47745/2269 err 0; Private-Photos 302/5 err 0; Private-Docs 45/4 err 0
+[11:07:54] killed own FolderLatch pid 22196
+[11:07:54] ===== scenario s5 =====
+[11:07:59] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:07:59] started FolderLatch  pid 40624
+[11:08:08] PASS 5-drives Lock all with folders on E: and H:: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:08:09] started FolderLatch  pid 47372
+[11:08:10] PASS 5-drives missing folder: overall state without the code: Locked. Enter your code to see your folders.
+[11:08:11] PASS 5-drives missing folder row after the code: Private-Docs, Not found. Is the drive connected?
+[11:08:13] PASS 5-drives Lock all with one folder missing locks the others, no error: Big=Locked Photos=Locked; boxes: 
+[11:08:13] started FolderLatch --lock pid 52372
+[11:08:13] PASS 5-drives --lock with one folder missing: exit 0
+[11:08:13] PASS 5-drives app still running with a missing folder: 
+[11:08:14] started FolderLatch  pid 53484
+[11:08:15] PASS 5-drives folder comes back when its parent returns: Private-Docs, Locked
+[11:08:15] PASS 5-drives returned folder unlocks: Unlocked
+[11:08:15] killed own FolderLatch pid 40624
+[11:08:15] ===== scenario s6 =====
+[11:08:20] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:08:25] PASS 6-migration v1.0 lock of the three folders: exp:0x21:ContainerInherit, ObjectInherit / exp:0x21:ContainerInherit, ObjectInherit / exp:0x21:ContainerInherit, ObjectInherit
+[11:08:25] started FolderLatch  pid 47024
+[11:08:26] PASS 6-migration settings migrated: v3 True; status Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating
+[11:08:26] PASS 6-migration status window while converting (no code): Locked. Enter your code to see your folders.
+[11:08:26] PASS 6-migration tooltip while converting: 11:08:26.012	tooltip	FolderLatch (locked)
+11:08:26.022	icon	Locked
+
+[11:08:26] PASS 6-migration Private-Big Migrating, folders hidden: Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:08:28] killed own FolderLatch pid 47024
+[11:08:28] started FolderLatch  pid 53388
+[11:08:28] PASS 6-migration restart mid-conversion resumes: killed at 3 s (Locked. Enter your code to see your folders.); status Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating; after restart Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating
+[11:08:33] PASS 6-migration window responsive during conversion: worst 1 ms over 5 s
+[11:08:34] SKIP 6-migration row while converting (after the code): conversion finished while the code was entered, 9 s after the first start (covered by s6big); row: Private-Big, Locked
+[11:08:34] SKIP 6-migration Remove refused while converting: conversion finished while the code was entered, 9 s after the first start (covered by s6big)
+[11:08:34] SKIP 6-migration unlock during conversion waits: conversion finished while the code was entered, 9 s after the first start (covered by s6big)
+[11:08:34] PASS 6-migration conversion finishes; the waiting unlock runs: Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Adopted; Big Locked
+[11:08:34] PASS 6-migration folders never visible during conversion: never visible
+[11:08:35] PASS 6-migration sample: no deny on folder roots and known files: none
+[11:08:42] PASS 6-migration full scan: no deny entry anywhere in Private-Big: 50015 objects checked, 0 with deny
+[11:08:42] PASS 6-migration full scan: no deny entry anywhere in Private-Photos: 308 objects checked, 0 with deny
+[11:08:42] PASS 6-migration full scan: no deny entry anywhere in Private-Docs: 50 objects checked, 0 with deny
+[11:08:42] PASS 6-migration converted folders: no Hidden/System left: Directory / Directory / Directory
+[11:08:43] PASS 6-migration converted folders: all files: Private-Big 47745/2269 (expected 47745/2269, errors 0); Private-Photos 302/5 (expected 302/5, errors 0); Private-Docs 45/4 (expected 45/4, errors 0)
+[11:08:43] PASS 6-migration converted folders lock the v2 way: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:08:43] killed own FolderLatch pid 53388
+[11:08:43] ===== scenario s7 =====
+[11:08:48] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:08:48] started FolderLatch  pid 41704
+[11:09:01] PASS 7-remove remove a locked folder ¡÷ moved back as a normal folder: RealFolder; Private-Photos 302/5 (expected 302/5, errors 0); settings: Private-Big=Adopted; Private-Docs=Adopted; boxes: 
+[11:09:01] PASS 7-remove released folder attributes: Directory
+[11:09:01] PASS 7-remove other folders unaffected: Private-Big=Locked; Private-Photos=RealFolder; Private-Docs=Locked
+[11:09:01] PASS 7-remove Start with Windows on ¡÷ Run value: "E:\FolderLatch-Test\app-v2\FolderLatch.exe" --tray
+[11:09:04] PASS 7-remove remove refused while a file inside is open: 'Some folders could not be added or removed. Folders that could not be removed stay in FolderLatch.
+
+Private-Docs (H:\FolderLatch-Test\Private-Docs): Close programs and File Explorer windows using this folder, then try again.'; Unlocked; settings has Docs: True
+[11:09:08] PASS 7-remove remove works once the file is closed; empty store deleted: RealFolder; Private-Docs 45/4 (expected 45/4, errors 0); H store exists False; boxes 
+[11:09:11] PASS 7-remove an empty folder at a locked path is left alone and shows Locked before the code: RealFolder; header 'Locked. Enter your code to see your folders.'
+[11:09:13] PASS 7-remove remove refused for a conflict: Something else is now at the path of ¡§Private-Big¡¨ while FolderLatch's storage still holds this folder. Move or rename it, then try again. If you were putting the folder back by hand, finish that first (docs/RECOVERY.md).
+[11:09:19] PASS 7-remove add a folder in Settings ¡÷ adopted on Save: Unlocked; Private-Big=Adopted; Private-Photos=Adopted; add: ''; boxes 
+[11:09:19] PASS 7-remove tray name changes the window title and tooltip: title 'Notes'
+[11:09:20] PASS 7-remove changed code: old code refused, new code works: old refused True; new accepted True; rows 2
+[11:09:22] PASS 7-remove remove last folder asks first: You removed every folder. When you continue, FolderLatch puts them back as normal folders, forgets all its settings (including your code), turns off Start with Windows and closes.
+
+Continue?
+[11:09:22] PASS 7-remove remove last folder: final message: FolderLatch no longer latches any folder and has forgotten its settings. Start it again to set it up.
+[11:09:22] PASS 7-remove remove last folder: app exits: exited
+[11:09:22] PASS 7-remove remove last folder: folder back, settings deleted, Run value removed, no store: RealFolder; Private-Big 47745/2269 (expected 47745/2269, errors 0); settings exists False; Run (absent); store False
+[11:09:22] started FolderLatch --lock pid 54776
+[11:09:22] PASS 7-remove --lock without settings: exit 2
+[11:09:22] started FolderLatch  pid 9712
+[11:09:23] PASS 7-remove next start opens Setup: Setup shown
+[11:09:23] killed own FolderLatch pid 9712
+[11:09:23] PASS 7-remove environment clean after removing everything: es[0m
+[32;1m-----                                 [0m [32;1m------[0m [32;1m----------[0m [32;1m----[0m [32;1m-------[0m
+E:\FolderLatch-Test\.folderlatch-store  False                 
+H:\FolderLatch-Test\.folderlatch-store  False                 
+
+FolderLatch running: no
+Run key FolderLatch: (absent)
+app-v1: exe True, settings folderlatch.settings.json
+app-v2: exe True, settings
+[11:09:23] ===== scenario s8 =====
+[11:09:24] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:09:24] started FolderLatch  pid 32620
+[11:09:34] started FolderLatch  pid 50060
+[11:09:34] PASS 8-privacy no names/paths/counts without the code: all locked: none
+[11:09:35] started FolderLatch  pid 40144
+[11:09:36] PASS 8-privacy no names/paths/counts without the code: one unlocked (list hidden): none
+[11:09:38] started FolderLatch  pid 55116
+[11:09:39] PASS 8-privacy no names/paths/counts without the code: conflict (something at the path): none
+[11:09:39] PASS 8-privacy before the code it shows Locked: conflict (a folder with a file at the path): header 'Locked. Enter your code to see your folders.', icon Locked, tooltip 'FolderLatch (locked)', Lock all enabled False
+[11:09:43] started FolderLatch  pid 55404
+[11:09:43] PASS 8-privacy no names/paths/counts without the code: conflict (an empty folder at the path): none
+[11:09:43] PASS 8-privacy before the code it shows Locked: an empty folder at the path: header 'Locked. Enter your code to see your folders.', icon Locked, tooltip 'FolderLatch (locked)', Lock all enabled False
+[11:09:43] PASS 8-privacy an empty folder at a locked folder's path is left alone: RealFolder
+[11:09:44] PASS 8-privacy after the code the row says what to do: Private-Docs, An empty folder is now at this path. Delete it (it holds nothing), then lock again.
+[11:09:44] PASS 8-privacy empty folder deleted by the owner ¡÷ Locked by itself: Locked
+[11:09:46] started FolderLatch  pid 20836
+[11:09:47] PASS 8-privacy no names/paths/counts without the code: one folder missing: none
+[11:09:49] PASS 8-privacy minimizing hides the folder list: 3 ¡÷ 0
+[11:09:49] PASS 8-privacy code prompt names nothing: Unlock FolderLatch | Enter your unlock code | This is your FolderLatch code, not your Windows PIN. | Unlock code | Cancel | Unlock
+[11:09:49] PASS 8-privacy tray tooltips and balloons name nothing (whole scenario): none
+[11:09:49] PASS 8-privacy tooltip texts: FolderLatch (unlocked) / FolderLatch (locked)
+[11:09:49] PASS 8-privacy tray icon states: Unlocked / Locked
+[11:09:49] killed own FolderLatch pid 32620
+[11:09:49] ===== scenario s9 =====
+[11:09:55] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:09:55] started FolderLatch  pid 12472
+[11:10:04] PASS 9-delete store: shell recycle (FOF_ALLOWUNDO): SHFileOperation delete rc 0x78 aborted False; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:05] PASS 9-delete store: shell permanent delete: SHFileOperation delete rc 0x78 aborted False; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:06] PASS 9-delete store: cmd rd /s /q: exit 145 ¥Ø¿ı¤£¬OªÅªº¡C; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:07] PASS 9-delete store: PowerShell Remove-Item -Recurse -Force: exit 1 [31;1mRemove-Item: [31;1mAccess to the path 'E:\FolderLatch-Test\.folderlatch-store' is denied.[0m; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:08] PASS 9-delete id folder: shell recycle: SHFileOperation delete rc 0x78 aborted False; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:09] PASS 9-delete id folder: cmd rd /s /q: exit 145 ¥Ø¿ı¤£¬OªÅªº¡C; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:10] PASS 9-delete id folder: cmd del /s /q: exit 0 §ä¤£¨ì E:\FolderLatch-Test\.folderlatch-store\fd005adfff962eb04273fcb16fd3a30e\*; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:11] PASS 9-delete store: cross-volume shell move to H:: SHFileOperation move rc 0x78 aborted False; exists True; new bin items 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:11] PASS 9-delete cross-volume move left nothing at the destination: 0 entries
+[11:10:12] PASS 9-delete store: same-volume shell move (works; lock moves with it): SHFileOperation move rc 0x0 aborted False; while moved: Big=Absent,no-store Photos=Absent,no-store; after: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:10:14] PASS 9-delete nothing lost after all attempts: Private-Big 47745/2269 (expected 47745/2269, errors 0); Private-Photos 302/5 (expected 302/5, errors 0); Private-Docs 45/4 (expected 45/4, errors 0)
+[11:10:14] killed own FolderLatch pid 12472
+[11:10:14] ===== scenario s11 =====
+[11:10:19] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:10:19] started FolderLatch  pid 47188
+[11:10:28] killed own FolderLatch pid 47188
+[11:10:28] started FolderLatch  pid 1836
+[11:10:30] killed own FolderLatch pid 1836
+[11:10:30] started FolderLatch  pid 17988
+[11:10:33] killed own FolderLatch pid 17988
+[11:10:33] started FolderLatch  pid 55168
+[11:10:36] killed own FolderLatch pid 55168
+[11:10:36] started FolderLatch  pid 46692
+[11:10:39] killed own FolderLatch pid 46692
+[11:10:39] started FolderLatch  pid 47200
+[11:10:42] killed own FolderLatch pid 47200
+[11:10:42] started FolderLatch  pid 46168
+[11:10:45] killed own FolderLatch pid 46168
+[11:10:45] started FolderLatch  pid 12708
+[11:10:49] killed own FolderLatch pid 12708
+[11:10:49] started FolderLatch  pid 53436
+[11:10:53] killed own FolderLatch pid 53436
+[11:10:53] started FolderLatch  pid 1464
+[11:10:56] PASS 11-kill kill during Lock all (9 cut points) ¡÷ restart repairs: 0 ms: cut [Unlocked,Unlocked,Unlocked] ¡÷ [Unlocked,Unlocked,Unlocked] | 1 ms: cut [Unlocked,Unlocked,Unlocked] ¡÷ [Unlocked,Unlocked,Unlocked] | 3 ms: cut [Unlocked,Unlocked,Unlocked] ¡÷ [Unlocked,Unlocked,Unlocked] | 5 ms: cut [Unlocked,Unlocked,Unlocked] ¡÷ [Unlocked,Unlocked,Unlocked] | 10 ms: cut [Unlocked,Unlocked,Unlocked] ¡÷ [Unlocked,Unlocked,Unlocked] | 20 ms: cut [Locked (record: state locking),Locked (record: state locking),Unlocked (record: state locking)] ¡÷ [Locked,Locked,Locked] | 40 ms: cut [Locked,Locked (record: state locking),Locked (record: state locking)] ¡÷ [Locked,Locked,Locked] | 80 ms: cut [Locked,Locked,Locked] ¡÷ [Locked,Locked,Locked] | 150 ms: cut [Locked,Locked,Locked] ¡÷ [Locked,Locked,Locked]
+[11:10:57] killed own FolderLatch pid 1464
+[11:10:57] started FolderLatch  pid 54292
+[11:11:00] killed own FolderLatch pid 54292
+[11:11:00] started FolderLatch  pid 53316
+[11:11:04] killed own FolderLatch pid 53316
+[11:11:04] started FolderLatch  pid 46652
+[11:11:07] killed own FolderLatch pid 46652
+[11:11:07] started FolderLatch  pid 1944
+[11:11:10] killed own FolderLatch pid 1944
+[11:11:10] started FolderLatch  pid 55720
+[11:11:14] killed own FolderLatch pid 55720
+[11:11:14] started FolderLatch  pid 52012
+[11:11:17] killed own FolderLatch pid 52012
+[11:11:17] started FolderLatch  pid 30672
+[11:11:21] killed own FolderLatch pid 30672
+[11:11:21] started FolderLatch  pid 3268
+[11:11:25] killed own FolderLatch pid 3268
+[11:11:25] started FolderLatch  pid 19500
+[11:11:28] PASS 11-kill kill during unlock (9 cut points) ¡÷ restart repairs: 0 ms: Locked ¡÷ Locked | 1 ms: Locked ¡÷ Locked | 3 ms: Locked ¡÷ Locked | 5 ms: Locked ¡÷ Locked | 10 ms: Unlocked ¡÷ Unlocked | 20 ms: Unlocked ¡÷ Unlocked | 40 ms: Unlocked ¡÷ Unlocked | 80 ms: Unlocked ¡÷ Unlocked | 150 ms: Unlocked ¡÷ Unlocked
+[11:11:29] PASS 11-kill nothing lost after the lock/unlock kills: Private-Big 47745/2269 (expected 47745/2269, errors 0); Private-Photos 302/5 (expected 302/5, errors 0); Private-Docs 45/4 (expected 45/4, errors 0)
+[11:11:29] killed own FolderLatch pid 19500
+[11:11:34] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:11:35] started FolderLatch  pid 3992
+[11:11:40] killed own FolderLatch pid 3992
+[11:11:40] started FolderLatch  pid 53008
+[11:11:44] killed own FolderLatch pid 53008
+[11:11:50] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:11:50] started FolderLatch  pid 47344
+[11:11:56] killed own FolderLatch pid 47344
+[11:11:56] started FolderLatch  pid 54836
+[11:11:59] killed own FolderLatch pid 54836
+[11:12:05] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:12:05] started FolderLatch  pid 46224
+[11:12:11] killed own FolderLatch pid 46224
+[11:12:11] started FolderLatch  pid 46372
+[11:12:15] killed own FolderLatch pid 46372
+[11:12:20] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:12:20] started FolderLatch  pid 50616
+[11:12:26] killed own FolderLatch pid 50616
+[11:12:26] started FolderLatch  pid 33804
+[11:12:30] killed own FolderLatch pid 33804
+[11:12:35] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:12:35] started FolderLatch  pid 54972
+[11:12:40] killed own FolderLatch pid 54972
+[11:12:40] started FolderLatch  pid 52012
+[11:12:44] killed own FolderLatch pid 52012
+[11:12:50] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:12:50] started FolderLatch  pid 46184
+[11:12:55] killed own FolderLatch pid 46184
+[11:12:55] started FolderLatch  pid 18876
+[11:12:59] killed own FolderLatch pid 18876
+[11:12:59] PASS 11-kill kill during adopt (Setup Start, 6 cut moments) ¡÷ restart: settings saved: cut [RealFolder,RealFolder,RealFolder status Private-Big=Pending] ¡÷ [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] files ok True | entry Pending: cut [RealFolder,RealFolder,RealFolder status Private-Big=Pending] ¡÷ [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] files ok True | E: store created: cut [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] ¡÷ [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] files ok True | Big renamed: cut [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] ¡÷ [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] files ok True | Big junction: cut [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] ¡÷ [Unlocked,RealFolder,RealFolder status Private-Big=Adopted] files ok True | Photos junction: cut [Unlocked,Unlocked,RealFolder status Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Pending] ¡÷ [Unlocked,Unlocked,Unlocked status Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Adopted] files ok True
+[11:12:59] ===== scenario s12 =====
+[11:13:05] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:13:05] started FolderLatch  pid 22864
+[11:13:14] killed own FolderLatch pid 22864
+[11:13:14] started FolderLatch  pid 14748
+[11:13:15] PASS 12-putback put back by hand ¡÷ Unlocked before the code, no names: Unlocked. Auto-lock is off.
+[11:13:16] PASS 12-putback put back by hand: row text and Lock button: Private-Photos, A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.
+[11:13:17] PASS 12-putback Lock all ¡÷ the put-back folder is set up again and locked: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:13:17] PASS 12-putback re-adopted folder unlocks with every file: Private-Photos 302/5 (expected 302/5, errors 0)
+[11:13:17] killed own FolderLatch pid 14748
+[11:13:17] started FolderLatch  pid 4884
+[11:13:18] PASS 12-putback partly put back ¡÷ conflict, nothing touched: Private-Docs, Something else is now at this path. Move or rename it, then lock again.
+[11:13:19] PASS 12-putback Remove of a partly put back folder refused: Something else is now at the path of ¡§Private-Docs¡¨ while FolderLatch's storage still holds this folder. Move or rename it, then try again. If you were putting the folder back by hand, finish that first (docs/RECOVERY.md).
+[11:13:23] PASS 12-putback Remove of a put-back folder succeeds: boxes ; RealFolder; Private-Photos 302/5 (expected 302/5, errors 0); denies 0; Private-Big=Adopted; Private-Docs=Adopted
+[11:13:23] killed own FolderLatch pid 4884
+[11:13:23] PASS 12-putback the rest in the store had all files: 4 of 4
+[11:13:23] started FolderLatch  pid 20392
+[11:13:24] PASS 12-putback rest moved back, empty storage folder left ¡÷ put back: Private-Docs, A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.
+[11:13:26] PASS 12-putback remove every folder incl. a put-back one: FolderLatch no longer latches any folder and has forgotten its settings. Start it again to set it up.; exited True; Private-Docs 45/4 (expected 45/4, errors 0); Docs denies 0 ; Private-Big 47745/2269 (expected 47745/2269, errors 0); H store False; E store False
+[11:13:27] PASS 12-putback environment clean after removing everything: es[0m
+[32;1m-----                                 [0m [32;1m------[0m [32;1m----------[0m [32;1m----[0m [32;1m-------[0m
+E:\FolderLatch-Test\.folderlatch-store  False                 
+H:\FolderLatch-Test\.folderlatch-store  False                 
+
+FolderLatch running: no
+Run key FolderLatch: (absent)
+app-v1: exe True, settings folderlatch.settings.json
+app-v2: exe True, settings
+[11:13:27] ===== scenario s13 =====
+[11:13:27] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:13:28] started FolderLatch  pid 5588
+[11:13:43] PASS 13-japanese setup adopts the Japanese-named folder: Unlocked; ?????? ?¯u=Adopted; ?????? ?¯u 265/6 (expected 265/6, errors 0)
+[11:13:43] PASS 13-japanese <id>.origin round-trip: E:\FolderLatch-Test\?????? ?¯u
+[11:13:43] PASS 13-japanese settings file round-trip (path text, protected id): E:\FolderLatch-Test\?????? ?¯u
+[11:13:44] PASS 13-japanese links into the Japanese folder resolve while unlocked: E:\FolderLatch-Test\?????? ?¯u\?¯u ????\®È¦æ 2026\¨Ê³£??¯u.jpg | E:\FolderLatch-Test\?????? ?¯u\?¯u ????\®È¦æ 2026 | E:\FolderLatch-Test\?????? ?¯u\ªø?¦W«e ªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªøªø\ªø?????¦W.txt
+[11:13:44] PASS 13-japanese Lock all: folder gone, every target denied by its store path: Locked; open: 
+[11:13:44] PASS 13-japanese known gap: an untargeted file opens by its exact store path: read
+[11:13:44] PASS 13-japanese deny record with Japanese paths: 5 T lines; last 'state locked'
+[11:13:44] PASS 13-japanese tray texts name no folder: 11:13:44.119	tooltip	FolderLatch (locked)
+11:13:44.119	icon	Locked
+
+[11:13:45] PASS 13-japanese unlock: all files, no deny left: Unlocked; ?????? ?¯u 265/6 (expected 265/6, errors 0); denies 0 
+[11:13:45] PASS 13-japanese row shows the Japanese name: ?????? ?¯u, Unlocked
+[11:13:45] PASS 13-japanese row Lock button: Locked
+[11:13:46] started FolderLatch --lock pid 52648
+[11:13:46] PASS 13-japanese --lock: exit 0; Locked
+[11:13:46] killed own FolderLatch pid 5588
+[11:13:46] started FolderLatch  pid 47596
+[11:13:48] PASS 13-japanese restart: settings read back, folder unlocks (DPAPI id): Unlocked; ?????? ?¯u=Adopted
+[11:13:48] PASS 13-japanese lock shortcut (WM_HOTKEY): Locked
+[11:13:50] PASS 13-japanese repair: junction deleted while unlocked ¡÷ locked again: Locked
+[11:13:51] killed own FolderLatch pid 47596
+[11:13:51] PASS 13-japanese RECOVERY 2.1-2.5 in Windows PowerShell 5.1: RealFolder; ?????? ?¯u 265/6 (expected 265/6, errors 0); denies 0 ; store False
+[11:13:51] started FolderLatch  pid 54588
+[11:13:54] PASS 13-japanese put back by hand ¡÷ needs attention, Remove forgets it: ?????? ?¯u, A normal folder again (put back by hand). Lock to set it up again, or remove it in Settings.
+[11:13:54] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:13:55] PASS 13-japanese v1.0 lock of the Japanese folder: exp:0x21:ContainerInherit, ObjectInherit
+[11:13:55] started FolderLatch  pid 50156
+[11:13:56] PASS 13-japanese migration: never visible, ends Adopted and locked: ?????? ?¯u=Adopted; Locked; visible 0
+[11:13:56] PASS 13-japanese migrated folder unlocks: all files, no old deny: Unlocked; ?????? ?¯u 265/6 (expected 265/6, errors 0); denies 0 
+[11:13:58] PASS 13-japanese Remove of the locked Japanese folder: exited True; RealFolder; ?????? ?¯u 265/6 (expected 265/6, errors 0); denies 0; store False
+[11:13:58] ===== scenario s14 =====
+[11:13:59] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:13:59] started FolderLatch  pid 47232
+[11:14:08] killed own FolderLatch pid 47232
+[11:14:08] started FolderLatch  pid 48924
+[11:14:09] PASS 14-recover ids unreadable ¡÷ before the code only Unlocked, no Recover button, no names: Unlocked. Auto-lock is off.
+[11:14:09] PASS 14-recover start changes nothing on disk: Private-Big=Locked; Private-Photos=Unlocked; Private-Docs=Locked
+[11:14:10] PASS 14-recover rows say the storage can't be opened, Recover offered after the code: Private-Big, This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders. / Private-Photos, This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders. / Private-Docs, This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.
+[11:14:11] PASS 14-recover wrong code refused, nothing changed, no elevation: Recover folders | Enter your unlock code | This is your FolderLatch code, not your Windows PIN. | Unlock code | Wrong code. | Wrong code.
+[11:14:12] PASS 14-recover recover with the code: exact matches only, no elevation: 2 folder(s) recovered.
+
+1 folder(s) could not be recovered and still need attention. See docs/RECOVERY.md, section 3.
+[11:14:12] PASS 14-recover recovered folders keep their state, the changed origin is left alone: Private-Big=Locked; Private-Photos=Unlocked; Private-Docs=Locked; Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Adopted
+[11:14:12] PASS 14-recover rows after the first recovery: Private-Big, Locked / Private-Photos, Unlocked / Private-Docs, This Windows account can't open its storage (after reinstalling Windows?). Use Recover folders.
+[11:14:13] PASS 14-recover second recovery: the last folder: 1 folder(s) recovered.
+[11:14:13] PASS 14-recover recovered locked folder unlocks with every file: Private-Big 47745/2269 (expected 47745/2269, errors 0)
+[11:14:14] PASS 14-recover Lock all after recovery: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:14:14] started FolderLatch --recover-ownership --sid S-1-1-0 --settings "E:\FolderLatch-Test\app-v2\folderlatch2.settings.json" pid 18404
+[11:14:14] started FolderLatch --recover-ownership --sid S-1-5-32-544 --settings "E:\FolderLatch-Test\app-v2\folderlatch2.settings.json" pid 47204
+[11:14:14] started FolderLatch --recover-ownership --sid S-1-5-21-1604071733-1278508502-2146756809-1002 --settings "E:\FolderLatch-Test\testenv.json" pid 50680
+[11:14:14] started FolderLatch --recover-ownership --sid S-1-5-21-1604071733-1278508502-2146756809-1002 --settings "E:\FolderLatch-Test\app-v2\folderlatch2.settings.json" --path C:\Windows pid 46332
+[11:14:14] started FolderLatch --recover-ownership --sid S-1-5-21-1604071733-1278508502-2146756809-1002 --settings "E:\FolderLatch-Test\app-v2\folderlatch2.settings.json" pid 28504
+[11:14:14] PASS 14-recover helper refuses bad input; non-elevated run changes nothing: exit codes 2,2,2,2,1; ACLs same True; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:14:14] PASS 14-recover no elevation was ever requested: none
+[11:14:14] killed own FolderLatch pid 48924
+[11:14:14] ===== scenario s15 =====
+[11:14:19] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[11:14:20] started FolderLatch  pid 51652
+[11:14:28] killed own FolderLatch pid 51652
+[11:14:30] started FolderLatch --tray pid 49276
+[11:14:45] killed own FolderLatch pid 49276
+[11:14:47] started FolderLatch  pid 27796
+[11:14:47] killed own FolderLatch pid 27796
+[11:14:49] started FolderLatch --tray pid 56300
+[11:15:04] killed own FolderLatch pid 56300
+[11:15:05] started FolderLatch  pid 27336
+[11:15:06] killed own FolderLatch pid 27336
+[11:15:07] started FolderLatch --tray pid 9108
+[11:15:22] killed own FolderLatch pid 9108
+[11:15:24] started FolderLatch  pid 48684
+[11:15:24] killed own FolderLatch pid 48684
+[11:15:26] started FolderLatch --tray pid 46036
+[11:16:22] started FolderLatch  pid 31216
+[11:16:44] code prompt idle: 48 UI-thread / 217 process context switches in 20 s, 0 ms CPU
+[11:16:59] started FolderLatch  pid 21940
+[11:17:02] started FolderLatch --lock pid 52580
+[11:17:02] PASS 15-review --lock while the window is hidden: exit 0; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:17:02] PASS 15-review --lock while the window is hidden: running copy's tray refreshes: 11:17:02.682	tooltip	FolderLatch (locked)
+11:17:02.682	icon	Locked
+[11:17:02] started FolderLatch  pid 29984
+[11:17:07] prompt during the wrong-code delay (code box disabled, countdown timer on): 151 UI-thread context switches in 2.6 s
+[11:17:07] PASS 15-review wrong-code delay counts down: 'Too many wrong codes. Try again in 30 s.' ¡÷ 'Too many wrong codes. Try again in 27 s.'
+[11:17:34] PASS 15-review wrong-code delay ends by itself: enabled=True; text ''
+[11:17:44] code prompt after the delay ended (code box enabled, no countdown): 73 UI-thread context switches in 10 s, 16 ms CPU
+[11:17:46] started FolderLatch  pid 19600
+[11:17:46] PASS 15-review taskkill case 'hidden': window shows no folders before the code: 
+[11:18:03] after taskkill: status window visible=False
+[11:18:03] taskkill (window hidden): exit 0, ended False; UI thread 46316; all windows (thread): Touch Tooltip Window[Tooltip](54692) DESTROYED, UAC_InputIndicatorOverlayWnd(54692) DESTROYED, UAC Input Indicator(54692), WindowsForms10.Window.8[FolderLatch](46316), WindowsForms10.Window.0(46316), WindowsForms10.Window.0(46316), .NET-BroadcastEventWindow[.NET-BroadcastEventW](8252), GDI+ Hook Window Class[GDI+ Window (FolderL](3852), CicLoaderWndClass(54692), CiceroUIWndFrame[CiceroUIWndFrame](54692), CiceroUIWndFrame[TF_FloatingLangBar_W](54692), MSCTFIME UI[MSCTFIME UI](46316), IME[Default IME](46316), IME[Default IME](8252), IME[Default IME](3852)
+[11:18:03] PASS 15-review taskkill /pid without /f, status window hidden: taskkill exit 0; ended=False; windows intact=True; Private-Big=Locked; Private-Photos=Unlocked; Private-Docs=Locked
+[11:18:03] started FolderLatch  pid 43592
+[11:18:03] PASS 15-review taskkill case 'open': window shows no folders before the code: 
+[11:18:20] after taskkill: status window visible=True
+[11:18:20] taskkill (window open): exit 0, ended False; UI thread 46316; all windows (thread): UAC Input Indicator(54692) DESTROYED, WindowsForms10.tooltips_class32(46316), WindowsForms10.tooltips_class32(46316), WindowsForms10.tooltips_class32(46316), WindowsForms10.tooltips_class32(46316), WindowsForms10.tooltips_class32(46316), WindowsForms10.tooltips_class32(46316), WindowsForms10.Window.8[FolderLatch](46316), WindowsForms10.Window.0(46316), WindowsForms10.Window.0(46316), .NET-BroadcastEventWindow[.NET-BroadcastEventW](8252), GDI+ Hook Window Class[GDI+ Window (FolderL](3852), CicLoaderWndClass(54692), CiceroUIWndFrame[CiceroUIWndFrame](54692), CiceroUIWndFrame[TF_FloatingLangBar_W](54692), MSCTFIME UI[MSCTFIME UI](46316), IME[Default IME](46316), IME[Default IME](8252), IME[Default IME](3852)
+[11:18:20] PASS 15-review taskkill /pid without /f, status window open: taskkill exit 0; ended=False; windows intact=True; Private-Big=Locked; Private-Photos=Unlocked; Private-Docs=Locked
+[11:18:22] direct WM_CLOSE: WindowsForms10.Window.8[FolderLatch]: kept, WindowsForms10.Window.0: gone; process ended=True; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:18:22] PASS 15-review WM_CLOSE posted to each hidden window of the app (hotkey, tray, SystemEvents), one folder unlocked: WindowsForms10.Window.8[FolderLatch]: kept, WindowsForms10.Window.0: gone; ended=True; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[11:18:22] done: 216 PASS, 0 FAIL
+exit 0
