@@ -150,39 +150,31 @@ internal static class Program
     /// </summary>
     private static LatchSettings? LoadSettings(SettingsStoreV3 store, out bool damaged, out bool unreadable)
     {
-        damaged = false;
-        unreadable = false;
-        try
+        var result = SettingsLoader.Load(store); // a read failure is retried for about 2 s first (start-up only)
+        damaged = result.Problem == SettingsLoadProblem.Damaged;
+        unreadable = result.Problem == SettingsLoadProblem.Unreadable;
+        if (unreadable)
         {
-            var settings = store.Load();
-            if (settings is { HasCode: true, HasReadableCode: false })
-            {
-                // Otherwise the first Unlock… would fail with an unhandled FormatException.
-                throw new InvalidDataException("The stored unlock code is damaged.");
-            }
-
-            return settings;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            unreadable = true;
             MessageBox.Show(
-                $"The settings file can't be read right now:\n{store.SettingsPath}\n\n{ex.Message}\n\n" +
+                $"The settings file can't be read right now:\n{result.Path}\n\n{result.Error?.Message}\n\n" +
                 "Nothing was changed. Close programs that may use it, then start FolderLatch again.",
                 "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return null;
         }
-        catch (Exception ex) when (ex is InvalidDataException or FormatException)
+
+        if (damaged)
         {
-            damaged = true;
             MessageBox.Show(
-                $"The settings file can't be read:\n{store.SettingsPath}\n\n{ex.Message}\n\n" +
+                $"The settings file can't be read:\n{result.Path}\n\n{result.Error?.Message}\n\n" +
                 "Setup will start. When Setup saves, the damaged file is kept next to it as " +
-                $"{Path.GetFileName(store.DamagedPath)}. A folder that is still latched can't be chosen again until it is " +
+                $"{Path.GetFileName(result.Path == store.LegacySettingsPath ? store.LegacyDamagedPath : store.DamagedPath)} " +
+                "(or a numbered copy, if one with that name is already there). A folder that is still latched can't be chosen again until it is " +
                 "unlocked manually (see docs/RECOVERY.md).",
                 "FolderLatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return null;
         }
+
+        return result.Settings;
     }
 
     /// <summary>
@@ -251,6 +243,7 @@ internal static class Program
                 else
                 {
                     store.Delete();
+                    store.DeleteDamagedCopies(); // as when the last folder is removed in Settings
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

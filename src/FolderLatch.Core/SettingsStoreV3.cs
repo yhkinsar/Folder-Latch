@@ -81,7 +81,7 @@ public sealed class SettingsStoreV3
             }
 
             settings.MigrateLegacy(LatchSettings.V3SchemaVersion);
-            DeleteLegacyIfNotNewer();
+            TryCleanUp(DeleteLegacyIfNotNewer); // best effort: a leftover v1 file never stops the app (tried again next start)
             return settings;
         }
 
@@ -99,9 +99,26 @@ public sealed class SettingsStoreV3
             entry.Status = FolderStatus.NotAdopted;
         }
 
-        Save(legacy);
-        DeleteLegacy();
+        // Best effort (2.0.2): the v1 file was read; if the v3 file can't be written or the v1 file can't be deleted now,
+        // the app still starts with these settings (the next save writes v3; the v1 file is deleted at a later start).
+        TryCleanUp(() =>
+        {
+            Save(legacy);
+            DeleteLegacy();
+        });
         return legacy;
+    }
+
+    private static void TryCleanUp(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left for a later start.
+        }
     }
 
     /// <summary>
@@ -205,7 +222,8 @@ public sealed class SettingsStoreV3
 
         static bool IsCopyName(string name, string stem) =>
             string.Equals(name, stem, StringComparison.OrdinalIgnoreCase)
-            || (name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase) && int.TryParse(name.AsSpan(stem.Length + 1), out _));
+            || (name.StartsWith(stem + "-", StringComparison.OrdinalIgnoreCase) && name.Length > stem.Length + 1
+                && name.AsSpan(stem.Length + 1).IndexOfAnyExceptInRange('0', '9') < 0); // digits only, like the script
     }
 
     /// <summary>Deletes the settings (used when the last folder is removed), and a leftover v1 file. No error if missing.</summary>

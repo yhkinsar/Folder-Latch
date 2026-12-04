@@ -256,6 +256,8 @@ public sealed class SettingsStoreV3Tests : IDisposable
         File.WriteAllText(Store.LegacyDamagedPath, "c");
         var other = Path.Combine(_dir, "folderlatch2.settings.damaged-notes.json");
         File.WriteAllText(other, "not ours");
+        var signed = Path.Combine(_dir, "folderlatch2.settings.damaged-+2.json"); // digits only, like the recovery script
+        File.WriteAllText(signed, "not ours either");
 
         Assert.Equal(3, Store.DamagedCopies().Count);
         Store.Delete();
@@ -263,6 +265,7 @@ public sealed class SettingsStoreV3Tests : IDisposable
 
         Assert.Empty(Store.DamagedCopies());
         Assert.True(File.Exists(other));
+        Assert.True(File.Exists(signed));
         Assert.False(File.Exists(Store.SettingsPath));
         Store.DeleteDamagedCopies();
     }
