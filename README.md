@@ -15,7 +15,7 @@ uses the same Windows account — and lets you unlock it with your own code to u
 | 🔒 **Locked** | The folder is moved into a hidden `.folderlatch-store` next to it and **disappears from its path**: File Explorer, a typed path and search find nothing. Old shortcuts, Recent files and jump-list entries that point into it are blocked one by one. Programs already running from the folder keep working. |
 | 🔓 **Unlocked** | The folder is back at its path as a **junction** (a link, shown with a link arrow) to the store. Files open and programs run directly. |
 
-If something else is now at a folder's path, or a folder was changed from outside, the window shows **Needs attention**.
+Before the code, the tray icon and the window show only Locked or Unlocked. If something else is now at a folder's path, or a folder was changed from outside, the folder list (after Unlock… and the code) shows **Needs attention** and what to do.
 
 **Locks automatically:** after *N* minutes unlocked · when Windows is locked (Win+L) · on sign-out/shutdown ·
 when FolderLatch exits or starts · with a **shortcut key** from any app (Ctrl+Alt+L by default, changeable in Settings).
@@ -60,7 +60,7 @@ account), the options and a **hash** of your code — never the code.
 ## What's new in 2.0
 
 - Lock and unlock take well under a second, also for folders with hundreds of thousands of files.
-- A new **Needs attention** state, for a folder that was changed from outside.
+- A new **Needs attention** state in the folder list (after the code), for a folder that was changed from outside.
 - **Recover folders…** after a Windows reinstall (see Recovery).
 - Backup tools may skip junctions and the hidden store (see Requirements).
 - Going back to 1.0 is not supported. Details: [CHANGELOG.md](CHANGELOG.md).
@@ -69,7 +69,7 @@ account), the options and a **hash** of your code — never the code.
 
 Lost the settings file, forgot the code, or reinstalled Windows? → [docs/RECOVERY.md](docs/RECOVERY.md)
 
-- **Recover folders…** (status window and Settings): after a Windows reinstall or from another Windows account. It asks
+- **Recover folders…** (the folder list after Unlock…, and Settings): after a Windows reinstall or from another Windows account. It asks
   for the old code and shows one admin prompt, the only time the app ever asks for administrator rights.
 - **Last resort:** `tools/recovery/Recover-FolderLatch.ps1` puts every hidden folder back and removes FolderLatch's
   settings, without the app or the code (see [docs/RECOVERY.md](docs/RECOVERY.md)).

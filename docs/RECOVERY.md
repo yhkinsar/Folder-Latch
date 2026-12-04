@@ -36,14 +36,18 @@ Good to know:
   `-WhatIf`.
 - A folder is **left where it is** when something else is now at its old path, or FolderLatch's note of its old path is
   missing or damaged. The script never guesses: it tells you where the folder is, so you can move it by hand
-  (section 2 below).
+  (section 2 below). An **empty** folder at the old path is the exception: the list says so before the question, and
+  the script removes it (only if it is still empty) and puts your folder back there.
+- The script also removes the copies FolderLatch kept of a settings file it could not read
+  (`folderlatch2.settings.damaged.json`, `…-2.json`, …), with the copy in TEMP like the other settings files.
 - After a Windows reinstall, or when the folders belong to another Windows account, the script says
   **run it as administrator**: Start, type `PowerShell`, right-click **Windows PowerShell**, **Run as administrator**, then
   type the line from step 3. As administrator it only makes you the owner of FolderLatch's own storage folders and of the
   few files FolderLatch blocked one by one.
 - If FolderLatch is still installed and you start it afterwards, it runs Setup as on a new PC. If the script kept the
-  settings (because a folder was left behind), FolderLatch shows the folders that were put back as **Needs attention**:
-  remove them in Settings, or delete its settings file to start fresh (section 5).
+  settings (because a folder was left behind), FolderLatch shows the folders that were put back as Unlocked; after
+  Unlock… and the code the list shows them as **Needs attention**: remove them in Settings, or delete its settings file
+  to start fresh (section 5).
 
 The rest of this page does the same by hand, one folder at a time.
 
@@ -140,8 +144,8 @@ Remove-Item -LiteralPath "$folder.denies", "$folder.origin" -ErrorAction Silentl
 The first line removes a leftover link at the old path (only the link; your files are in `$folder`). If it says
 "The directory is not empty", a real folder is at the old path: rename that folder first, then run the lines again.
 
-If FolderLatch still lists a folder put back this way, it shows it as **Needs attention** ("A normal folder again").
-Then either:
+If FolderLatch still lists a folder put back this way, it shows it as Unlocked, and after Unlock… and the code the
+folder list shows it as **Needs attention** ("A normal folder again"). Then either:
 
 - **Remove** it in Settings: FolderLatch forgets it and deletes only its own leftovers (the `.denies` and `.origin`
   files, an empty `<id>` folder, the store if nothing else is in it, and any block it set on the folder or its files).
@@ -149,7 +153,9 @@ Then either:
 - or **Lock** it (or Lock all): FolderLatch sets it up again (moves it back into the store) and locks it.
 
 If only part of the folder was moved back (the `<id>` folder still holds files), FolderLatch shows "Something else is
-now at this path" and refuses Remove, and changes nothing. Exit FolderLatch and move the rest back by hand first:
+now at this path" (in the folder list after the code) and refuses Remove. It never touches the folder at the path, but
+if it runs it blocks what is still in the `<id>` folder again. Exit FolderLatch, do section 2.2 again for the `<id>`
+folder, then move the rest back by hand:
 
 ```powershell
 Get-ChildItem -LiteralPath $folder -Force | Move-Item -Destination $old
@@ -204,13 +210,15 @@ You need the **old settings file** `folderlatch2.settings.json` and the **old un
    automatic when the exe was on a data drive), otherwise in `%LOCALAPPDATA%\FolderLatch\`. FolderLatch 2.0.2 and later
    read a settings file next to the exe first, then one in `%LOCALAPPDATA%\FolderLatch\`. Back up a settings file that
    is already there first.
-2. Start FolderLatch. The window says **Needs attention** and shows **Recover folders…**.
-3. Click **Recover folders…** and enter the **old** code. A wrong code changes nothing.
-4. If the folders belong to the old account, FolderLatch explains that it needs administrator permission once, and
+2. Start FolderLatch. The window shows the folders as Locked (or Unlocked); nothing else is shown before the code.
+3. Click **Unlock…** and enter the **old** code. The folder list shows those folders as **Needs attention** ("This
+   Windows account can't open its storage") and offers **Recover folders…** (also in Settings).
+4. Click **Recover folders…** and enter the **old** code again. A wrong code changes nothing.
+5. If the folders belong to the old account, FolderLatch explains that it needs administrator permission once, and
    Windows asks for it (one prompt for all drives). Approve it. If you cancel, nothing is changed.
-5. FolderLatch says "N folder(s) recovered". Every folder is back as it was (locked or unlocked), with the same code,
+6. FolderLatch says "N folder(s) recovered". Every folder is back as it was (locked or unlocked), with the same code,
    shortcut and options. If some could not be recovered (for example the folder was renamed, or the settings file lists
-   a different path than its `.origin` file), they still show **Needs attention**: use 3.2 for those.
+   a different path than its `.origin` file), the folder list still shows them as **Needs attention**: use 3.2 for those.
 
 The administrator step only makes the new account the owner of FolderLatch's storage folders and of the files that had
 a block of their own; it doesn't move, delete or open your files and doesn't remove any block. FolderLatch then works as
