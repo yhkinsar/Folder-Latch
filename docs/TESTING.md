@@ -23,7 +23,7 @@ Short words used here:
 | Unlocked folder looks normal | Unlocked folder shows a **link arrow** | This is normal: it is a junction now. |
 | Add a folder: nothing moved | Add a folder: it is **moved** into the hidden store and a link is left | Programs with the folder open stop this. A message tells you. |
 | Remove a folder: unlocked in place | Remove a folder: it is **moved back** | Refused while something inside is open. |
-| (nothing) | **Updating…** | Shown while a folder locked by 1.0 is converted. Takes minutes for a big folder. It stays hidden meanwhile. |
+| (nothing) | **Updating…** (after the code) | Shown on the folder's row while a folder locked by 1.0 is converted; before the code it simply shows Locked. Takes minutes for a big folder. It stays hidden meanwhile. |
 | (nothing) | **Needs attention** (after the code) | In the folder list after Unlock…, when something else (for example a new folder, also an empty one) is at a latched folder's path. Before the code the folder simply shows Locked. Move or rename that item (an empty one can be deleted) and the folder reads Locked again; FolderLatch never removes it. A deleted link is repaired by itself. |
 | Window refreshed every 5 s | Updates when something changes | Nothing runs while idle. |
 | Settings file `folderlatch.settings.json` | `folderlatch2.settings.json` | The old file is deleted after conversion. Going back to 1.0 is not supported. |
@@ -164,7 +164,7 @@ to confirm it is in a jump list. Then Lock all.
 | C12 | Windows search (Start or Explorer search box): type `Readme-Private`, `holiday`, `notes`. | Not found. (Items indexed earlier may still show for a while. If shown, they must not open. Write a note.) | No | |
 | C13 | Windows search in Explorer for `*.txt` from `E:\FolderLatch-Test\`. | No hit from the locked folders. | No | |
 | C14 | Try to delete or move `.folderlatch-store` (Explorer, with hidden files shown). | Not possible or blocked (access denied). Nothing is lost. If it somehow was moved, put it back. | No | |
-| C15 | Try to create a new folder named like a locked folder (`E:\FolderLatch-Test\Private-Big`) in Explorer. | It can be created (the name is free). Note this: the app shows "needs attention" later (see G3). Then delete the new folder. | Partly | |
+| C15 | Try to create a new folder named like a locked folder (`E:\FolderLatch-Test\Private-Big`) in Explorer. | It can be created (the name is free). Note this: after the code the app shows "needs attention" for it later (see G3); before the code it stays Locked. Then delete the new folder. | Partly | |
 | C16 | Recycle Bin: look inside after Lock all. | Nothing from the latched folders. | No | |
 | C17 | Unlock `Private-Photos` only. In Explorer, delete the folder `Private-Photos` (the link) with Delete. Look in the Recycle Bin. | It goes to the Recycle Bin as a link. Within a second FolderLatch notices it and locks `Private-Photos` again by itself (window/tray: Locked; no "Needs attention"). Do not empty the bin yet (next item). | No | |
 | C18 | Now press **Empty Recycle Bin** (it holds only test items). Then unlock `Private-Photos` (it was locked again in C17), run `Get-TestEnvState.ps1 -Full`. | After Empty: all 300 files are still there when you unlock (`Get-TestEnvState.ps1 -Full` shows counts as expected). Deleting the link must **not** delete the files. If files are lost: stop and report. | Partly | |
@@ -299,7 +299,7 @@ The 1.0 settings use Ctrl+Alt+L, which is taken on this PC: expect the red short
 | H1 | In Explorer: the three folders are hidden and "Access denied" by typed path (the old way). | Matches 1.0. | Partly | |
 | H2 | Copy the old settings: `Copy-Item E:\FolderLatch-Test\app-v1\folderlatch.settings.json E:\FolderLatch-Test\app-v2\`. Start `app-v2\FolderLatch.exe`. | No Setup. The tray icon appears. | Partly | |
 | H3 | Check state right away, several times. | Status **Migrating** (or Adopted when finished). The folders stay hidden the whole time. | Yes | |
-| H4 | Open the window (while still working). | Overall state "Locked". Tray tooltip: "locked, updating…". After the code, rows show "Updating…" (maybe "Updating… N items"). No names before the code. | Partly | |
+| H4 | Open the window (while still working). | Overall state "Locked". Tray tooltip: "locked" (nothing about updating before the code). After the code, rows show "Updating…" (maybe "Updating… N items"). No names before the code. | Partly | |
 | H5 | During Updating…, press Unlock on a migrating folder. | Row shows "Updating… · unlocks when done". It unlocks when the update ends. | Partly | |
 | H6 | During Updating…, press Lock all. | Skips that folder. No error. | Partly | |
 | H7 | During Updating…, try Remove of that folder in Settings. | Refused at once: "“Private-Big” is being updated. Remove it again when the update has finished." (The same refusal now also comes for a folder whose update stopped with an error; before the fix Remove was accepted and Save then failed.) | Partly | |
@@ -324,7 +324,7 @@ Start: Reset, Setup with 3 folders, Lock all. Use the app only with the mouse as
 | ID | Steps | Expected | Auto | Pass/Fail/Notes |
 |---|---|---|---|---|
 | I1 | Tray menu. | Only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. No folder names. | No | |
-| I2 | Hover over the tray icon in each state: all locked, one unlocked, drive missing, something at a path (G3), updating (H4). | Only the tray name and "locked", "unlocked" or "not found" (plus ", updating…"); G3 reads "locked". Never "needs attention". No names, paths or counts. | No | |
+| I2 | Hover over the tray icon in each state: all locked, one unlocked, drive missing, something at a path (G3), updating (H4). | Only the tray name and "locked", "unlocked" or "not found" (never ", updating…"); G3 and H4 read "locked". Never "needs attention". No names, paths or counts. | No | |
 | I3 | Open the window without the code (also during G3 and R14). | Only "Locked" or "Unlocked" (or "Folders not found") and the buttons; never "Needs attention", a red icon or Recover folders…. No names, paths, counts. The text says "Enter your code to see your folders." | Partly | |
 | I4 | Read every balloon: lock all, auto-lock, errors. | "All folders locked.", "A folder was locked automatically.", errors with counts of failures only ("Could not lock N folder(s)..."). No names. Never a message about updating or converting folders (2.0.2: a folder that could not be updated says so on its row after the code). | No | |
 | I5 | Press Lock all while one folder is open (the error balloon/message). | The message says how many failed, not which. | Partly | |

@@ -685,7 +685,7 @@ Fixes from the automated functional test of the real exe (`tools/functest`, resu
     reports `NotAdopted` for an `Adopted` entry in that state (after the code "needs attention", row text "A normal
     folder again (put back by hand)"; before the code Unlocked, 2.0.2) instead of the old-rules Unlocked; `Pending` and v1 entries still read with the old rules.
   - **Lock sets it up again:** it is still listed, so locking it means latching it again, as for a v1 entry whose
-    conversion failed. When the owner locks (row Lock, Lock all, shortcut, lock on start) or unlocks it, the worker runs
+    conversion failed. When the owner locks (row Lock, Lock all, shortcut, lock on start, and since 2.0.2 auto-lock, as it shows Unlocked) or unlocks it, the worker runs
     `FolderMigration.ResetPutBack` (clean-up below, entry saved `NotAdopted`), then the usual `Convert` (adopt again,
     same id) and the lock. Nothing happens without an owner action (no idle work). Lock all is enabled while it
     shows Unlocked (before the code) or needs attention (after the code; it repairs or reports). Locks that must not write settings (`--lock`, sign-out,

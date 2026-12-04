@@ -147,13 +147,18 @@ Rules:
   above), the repair (and Lock all) runs L1, L2, the extra-junction removal and L4–L7 **without touching the path**
   (`JunctionLatch.NeedsHiding`). A Conflict whose data is already locked writes nothing. Once the item at the path is
   moved away, the folder reads Locked.
+- A link that is not ours placed at the path (a symbolic link, or a junction to anywhere but this folder's id folder, also
+  to another place in the store) is a Conflict and is left alone like anything else there; the store stays denied, but such a link is not
+  removed. Junctions are removed only after checking, right before, that they point to this folder's id folder.
 - **Before the code** (tray icon, tooltip, tray menu, balloons, the status window's start screen, Lock all enabled)
   every folder shows only **Locked** or **Unlocked** (`EntryLatch.ToPublic`, 2.0.2): Unlocked if its data is reachable at
   its path (our junction, a folder put back by hand, a NeedsRepair or NeedsRecovery folder with its junction there),
   Locked otherwise (a Conflict and a hidden NeedsRecovery folder included); Missing (drive not there) stays "not found".
   Before the code there is no "needs attention", no warning colour and no other count. Lock all is enabled exactly when
   a folder shows Unlocked; Lock all, Exit and `--lock` report only failures of folders that still show Unlocked. Repairs
-  still run in the background.
+  still run in the background. Auto-lock follows the same state: every folder that shows Unlocked locks after the
+  auto-lock time (a folder put back by hand is set up again by that lock), so "Unlocked folders lock automatically
+  after N min" holds for all of them. A one-time update ("Updating…") shows only on its row after the code.
 - **After the code** (the folder list after Unlock…, Settings) the real state shows (`EntryLatch.ToDisplay`): NeedsRepair
   as Locked while the folder is hidden and as Unlocked while the junction exists; "Needs attention", in the warning
   colour with the fix text, for Conflict, NotAdopted and NeedsRecovery. There Lock all also stays enabled while any
@@ -255,8 +260,8 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   (`TreeResetNamedSecurityInfo`; the one tree walk, about the old unlock time: 44 s for 552,000 items with a warm cache,
   up to ~3 min cold), puts the id deny and the folder-target denies back, then saves `Adopted`. During the walk the id
   folder and folder targets can be listed **by their exact store path** (the walk needs List; the id was never shown
-  anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The window and rows show
-  "Updating… N items" (no names before the code; tooltip "…, updating…"); an unlock of that folder waits for it, Lock
+  anywhere). Interrupted: starts again from the beginning at the next start. No Cancel. The folder's row shows
+  "Updating… N items" after the code (2.0.2: nothing about it before the code: no tooltip or start-screen text); an unlock of that folder waits for it, Lock
   all skips it, Remove is refused.
 - An item inside whose permissions the user can't change (e.g. created by an administrator) is skipped by the walk; it
   counts as a failure only if it still carries the old deny (2.0.1: before, one such item kept the folder "Updating"
@@ -274,8 +279,8 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
 People who don't know the code must not learn which folders are latched:
 
 - The **tray** menu (Open FolderLatch · Unlock… · Lock all · Settings… · Exit), tooltip and balloons never show folder
-  names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found*, plus *, updating…* during a
-  conversion. The tray icon is the locked, unlocked or not-found padlock only.
+  names, paths or counts. The tooltip says only *locked* / *unlocked* / *not found* (2.0.2: no *, updating…*;
+  a conversion shows on its row after the code). The tray icon is the locked, unlocked or not-found padlock only.
 - Before the code every folder counts only as **Locked** or **Unlocked** (2.0.2, `EntryLatch.ToPublic`; see State):
   the tray icon, tooltip, menu (Lock all enabled exactly when a folder shows Unlocked), balloons and the status window's
   start screen show nothing else. Details, the warning colour and the fixes show after the code.
