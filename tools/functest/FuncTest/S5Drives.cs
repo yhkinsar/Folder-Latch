@@ -14,15 +14,51 @@ internal static partial class Scenarios
         Check(sc, "Lock all with folders on E: and H:", "all three Locked", ok, Disk.States(), $"{sw.ElapsedMilliseconds} ms");
 
         // H root renamed away → Private-Docs missing
+        // A shell or indexer process may hold the root for a moment after the lock's change notification (the folder
+        // vanished): retry for a few seconds and record it. If it still fails, find out whether the test copy is the holder
+        // (the rename works once it has ended) or something else is.
         var away = App.HRoot + ".away";
-        try
+        var moveSw = Stopwatch.StartNew();
+        string? firstError = null;
+        var tries = 0;
+        while (true)
         {
-            Directory.Move(App.HRoot, away);
+            try
+            {
+                tries++;
+                Directory.Move(App.HRoot, away);
+                break;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                firstError ??= ex.Message;
+                if (moveSw.ElapsedMilliseconds < 5000)
+                {
+                    Thread.Sleep(200);
+                    continue;
+                }
+
+                App.Kill();
+                string holder;
+                try
+                {
+                    Directory.Move(App.HRoot, away);
+                    Directory.Move(away, App.HRoot);
+                    holder = "the rename worked once the test copy had ended: FolderLatch held something in the root";
+                }
+                catch (Exception again) when (again is IOException or UnauthorizedAccessException)
+                {
+                    holder = "the rename still failed with FolderLatch ended: another process holds the root (" + again.Message + ")";
+                }
+
+                Check(sc, "rename H: test root away", "renamed", false, $"NOT RUN after {tries} tries in {moveSw.ElapsedMilliseconds} ms: {firstError}; {holder}");
+                return;
+            }
         }
-        catch (Exception ex)
+
+        if (tries > 1)
         {
-            Check(sc, "rename H: test root away", "renamed", false, "NOT RUN: " + ex.Message);
-            return;
+            Log.Info($"rename H: test root away: worked after {tries} tries ({moveSw.ElapsedMilliseconds} ms); first error: {firstError}");
         }
 
         try
