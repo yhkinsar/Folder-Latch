@@ -1,10 +1,11 @@
 namespace FolderLatch.Core.Tests;
 
 /// <summary>
-/// Independent review L5: <see cref="Junction.Create"/> makes the folder first and writes the reparse point next, so a kill
-/// in between (adopt A5, unlock U3, the release roll-back) leaves an EMPTY real folder at the old path while the id folder
-/// holds the data. Until 2.0.1 that read as Conflict ("Something else is now at this path"); now it is NeedsRepair and
-/// the next lock removes the empty folder. A folder with anything in it is never removed.
+/// Something at a latched folder's path that is not our junction (independent review L5 and the 2.0.2 owner decision):
+/// <see cref="Junction.Create"/> makes the folder first and writes the reparse point next, so a kill in between (adopt A5,
+/// unlock U3, the release roll-back) leaves an EMPTY real folder at the old path while the id folder holds the data. That
+/// is a Conflict like anything else at the path: FolderLatch NEVER removes or changes anything at the path. Its data is
+/// still locked silently where it is (id-folder deny, record, target denies), toward Locked only.
 /// </summary>
 public sealed class InterruptedJunctionTests : IDisposable
 {
@@ -23,59 +24,97 @@ public sealed class InterruptedJunctionTests : IDisposable
         Directory.CreateDirectory(folder.Path);
     }
 
+    /// <summary>The empty folder is still there, untouched (a real folder, nothing inside).</summary>
+    private static void AssertEmptyFolderLeftAlone(AdoptedFolder folder)
+    {
+        var attributes = File.GetAttributes(folder.Path);
+        Assert.True(attributes.HasFlag(FileAttributes.Directory));
+        Assert.False(attributes.HasFlag(FileAttributes.ReparsePoint));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(folder.Path));
+        Assert.Empty(V2Folder.FilesWithV2Deny(folder.Path));
+    }
+
+    /// <summary>The data is locked where it is: store and id folder unlistable, every target denied, record finished.</summary>
+    private static void AssertDataHidden(AdoptedFolder folder)
+    {
+        Assert.False(JunctionLatch.NeedsHiding(folder));
+        Assert.Equal(DenyRecord.Locked, DenyRecord.Read(folder.RecordPath)?.LastState);
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(folder.Store));
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(folder.IdFolder));
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(Path.Combine(folder.IdFolder, "a.txt")));
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(Path.Combine(folder.IdFolder, "sub", "b.txt")));
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFiles(Path.Combine(folder.IdFolder, "dir")));
+    }
+
     [Fact]
-    public void CutOffWhileUnlocked_NeedsRepair_AndRepairLocks()
+    public void CutOffWhileUnlocked_IsAConflict_DataLockedSilently_PathNeverTouched()
     {
         var folder = _v2.Adopted();
-        CutOffJunction(folder);
+        CutOffJunction(folder); // e.g. the release roll-back cut off: no deny, no record, data reachable by its real path
 
-        Assert.Equal(LatchState.NeedsRepair, JunctionLatch.GetState(folder));
-        Assert.Equal(LatchState.Locked, JunctionLatch.Repair(folder, _v2.Scanner));
+        Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder));
+        Assert.True(JunctionLatch.IsEmptyFolderAtPath(folder));
+        Assert.True(JunctionLatch.NeedsHiding(folder));
+
+        Assert.Equal(LatchState.Conflict, JunctionLatch.Repair(folder, _v2.Scanner));
+
+        AssertEmptyFolderLeftAlone(folder);
+        AssertDataHidden(folder);
+
+        // The owner deletes the empty folder (after the code the list says so): plainly Locked, nothing else to do.
+        Directory.Delete(folder.Path);
         _v2.AssertLocked(folder);
-
         JunctionLatch.Unlock(folder);
         V2Folder.AssertUnlocked(folder);
     }
 
     [Fact]
-    public void CutOffDuringUnlock_NeedsRepair_LockOrUnlockFinishes()
+    public void CutOffDuringUnlock_IsAConflict_TargetsDeniedAgain_UnlockRefused()
     {
         // U3 cut off: target denies already removed, record "unlocking", id folder still denied (unlistable).
         var folder = _v2.Locked();
         Assert.Throws<CutOff>(() => JunctionLatch.Unlock(folder, V2Folder.StopAt("U2")));
         Directory.CreateDirectory(folder.Path);
 
-        Assert.Equal(LatchState.NeedsRepair, JunctionLatch.GetState(folder));
-        JunctionLatch.Unlock(folder);
-        V2Folder.AssertUnlocked(folder);
+        Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder));
+        Assert.True(JunctionLatch.NeedsHiding(folder));
+        Assert.Throws<IOException>(() => JunctionLatch.Unlock(folder));
+        AssertEmptyFolderLeftAlone(folder);
 
-        CutOffJunction(folder);
-        JunctionLatch.Lock(folder, _v2.Scanner);
+        Assert.Throws<IOException>(() => JunctionLatch.Lock(folder, _v2.Scanner)); // locks the data, reports the conflict
+        AssertEmptyFolderLeftAlone(folder);
+        AssertDataHidden(folder);
+
+        Directory.Delete(folder.Path);
         _v2.AssertLocked(folder);
     }
 
     [Fact]
-    public void CutOffAtAdopt_AdoptResumes()
+    public void CutOffAtAdopt_AdoptRefused_DataLocked_ThenAdoptFinishesHidden()
     {
         var folder = _v2.Adopted();
-        CutOffJunction(folder);
+        CutOffJunction(folder); // A5 cut off: the id folder has no deny and no record yet
 
-        JunctionLatch.Adopt(folder); // the app resumes a Pending entry this way
+        Assert.Throws<IOException>(() => JunctionLatch.Adopt(folder)); // the app resumes a Pending entry this way
+        AssertEmptyFolderLeftAlone(folder);
+        Assert.Equal(LatchState.Conflict, JunctionLatch.Repair(folder, _v2.Scanner));
+        AssertDataHidden(folder);
 
-        V2Folder.AssertUnlocked(folder);
+        Directory.Delete(folder.Path);
+        JunctionLatch.Adopt(folder); // hidden since the cut: no junction (it would only show the folder until the next repair)
+        _v2.AssertLocked(folder);
     }
 
     [Fact]
-    public void CutOffAtTheReleaseRollBack_ReleaseFinishes()
+    public void CutOffAtTheReleaseRollBack_ReleaseRefused_NothingAtThePathChanges()
     {
         var folder = _v2.Adopted();
         CutOffJunction(folder);
 
-        JunctionLatch.Release(folder);
+        Assert.Throws<IOException>(() => JunctionLatch.Release(folder));
 
-        Assert.False(File.GetAttributes(folder.Path).HasFlag(FileAttributes.ReparsePoint));
-        Assert.Equal("a", File.ReadAllText(Path.Combine(folder.Path, "a.txt")));
-        Assert.False(Directory.Exists(folder.Store));
+        AssertEmptyFolderLeftAlone(folder);
+        Assert.True(Directory.Exists(folder.IdFolder));
     }
 
     [Fact]
@@ -86,11 +125,67 @@ public sealed class InterruptedJunctionTests : IDisposable
         File.WriteAllText(Path.Combine(folder.Path, "mine.txt"), "mine");
 
         Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder));
+        Assert.False(JunctionLatch.IsEmptyFolderAtPath(folder));
+        Assert.False(JunctionLatch.NeedsHiding(folder)); // the data is still locked
         Assert.Throws<IOException>(() => JunctionLatch.Lock(folder, _v2.Scanner));
         Assert.Throws<IOException>(() => JunctionLatch.Adopt(folder));
+        Assert.Throws<IOException>(() => JunctionLatch.Unlock(folder));
         Assert.Equal("mine", File.ReadAllText(Path.Combine(folder.Path, "mine.txt")));
 
         Directory.Delete(folder.Path, recursive: true);
+        _v2.AssertLocked(folder);
+    }
+
+    [Fact]
+    public void Unlock_ChecksThePathBeforeAnyChange()
+    {
+        // Independent review (2.0.2) B6: the target denies were removed (U2) before U3 found the path occupied.
+        var folder = _v2.Locked();
+        var recordBefore = File.ReadAllText(folder.RecordPath);
+        File.WriteAllText(folder.Path, "a file where the folder was");
+
+        Assert.Throws<IOException>(() => JunctionLatch.Unlock(folder));
+
+        Assert.Equal(recordBefore, File.ReadAllText(folder.RecordPath)); // no "unlocking" line
+        Assert.False(JunctionLatch.NeedsHiding(folder));
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(Path.Combine(folder.IdFolder, "a.txt")));
+        File.Delete(folder.Path);
+        _v2.AssertLocked(folder);
+    }
+
+    [Fact]
+    public void LockAll_ConflictWithHiddenData_WritesNothing()
+    {
+        var folder = _v2.Locked();
+        Directory.CreateDirectory(folder.Path);
+        var recordBefore = File.ReadAllText(folder.RecordPath);
+        var calls = _v2.Scanner.Calls;
+
+        var result = Assert.Single(JunctionLatch.LockAll([folder], _v2.Scanner));
+
+        Assert.Equal(LatchState.Conflict, result.State);
+        Assert.NotNull(result.Error);
+        Assert.Equal(recordBefore, File.ReadAllText(folder.RecordPath));
+        Assert.Equal(calls, _v2.Scanner.Calls);
+        AssertEmptyFolderLeftAlone(folder);
+        Directory.Delete(folder.Path);
+    }
+
+    [Fact]
+    public void LockAll_ConflictWithReachableData_LocksTheDataOnly()
+    {
+        var folder = _v2.Adopted();
+        CutOffJunction(folder);
+
+        var result = Assert.Single(JunctionLatch.LockAll([folder], _v2.Scanner));
+
+        Assert.Equal(LatchState.Conflict, result.State);
+        Assert.NotNull(result.Error);
+        Assert.False(result.Succeeded);
+        AssertEmptyFolderLeftAlone(folder);
+        AssertDataHidden(folder);
+        Directory.Delete(folder.Path);
+        _v2.AssertLocked(folder);
     }
 
     [Fact]

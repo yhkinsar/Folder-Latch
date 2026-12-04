@@ -298,13 +298,18 @@ public static class JunctionLatch
                 case AtOldPath.OurJunction:
                     CopyHidden(folder.IdFolder, folder.Path); // a junction made by 2.0.1 or earlier
                     return;
-                case AtOldPath.RealFolder when IsEmptyFolder(folder.Path) && !IsEmptyFolder(folder.IdFolder):
                 case AtOldPath.Nothing:
-                    RemoveInterruptedJunction(folder); // A5 cut off between CreateDirectoryW and the reparse write
                     EnsureStore(folder.Store);
                     if (!File.Exists(folder.OriginPath))
                     {
                         WriteOrigin(folder);
+                    }
+
+                    // Hidden since the cut (a repair locked it, e.g. while something else was at the path): adopted and
+                    // Locked as it is. A junction now would only show it until the next repair.
+                    if (File.Exists(folder.RecordPath) || DenyAce.Has(folder.IdFolder, DenyAce.FolderMask))
+                    {
+                        return;
                     }
 
                     CreateJunction(folder);
@@ -460,37 +465,49 @@ public static class JunctionLatch
         if (at is AtOldPath.RealFolder or AtOldPath.Other)
         {
             // A real folder at the path and an EMPTY id folder: put back by hand by moving the contents (RECOVERY 2.3 A).
-            if (at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder))
-            {
-                return LatchState.NotAdopted;
-            }
-
-            // An EMPTY real folder at the path while the id folder holds the data (or can't be listed): a junction whose
-            // creation was cut off between CreateDirectoryW and the reparse write (A5, U3, Release roll-back; independent
-            // review L5). The next lock removes the empty folder. Anything else is a conflict: never decided for the owner.
-            return at == AtOldPath.RealFolder && IsEmptyFolder(folder.Path) ? LatchState.NeedsRepair : LatchState.Conflict;
+            // Anything else (also an EMPTY folder while the id folder holds the data, e.g. a junction whose creation was
+            // cut off between CreateDirectoryW and the reparse write) is a conflict: FolderLatch never removes or changes
+            // anything at the path; after the code the folder list says what is there and what to do.
+            return at == AtOldPath.RealFolder && IsEmptyFolder(folder.IdFolder) ? LatchState.NotAdopted : LatchState.Conflict;
         }
 
-        var idDeny = DenyAce.Has(folder.IdFolder, DenyAce.FolderMask);
-        var record = DenyRecord.Read(folder.RecordPath);
         if (at == AtOldPath.OurJunction)
         {
-            return !idDeny && record is null ? LatchState.Unlocked : LatchState.NeedsRepair;
+            return !DenyAce.Has(folder.IdFolder, DenyAce.FolderMask) && DenyRecord.Read(folder.RecordPath) is null
+                ? LatchState.Unlocked
+                : LatchState.NeedsRepair;
         }
 
-        if (!idDeny || record is { LastState: not DenyRecord.Locked })
-        {
-            return LatchState.NeedsRepair;
-        }
+        return IsDataHidden(folder) ? LatchState.Locked : LatchState.NeedsRepair;
+    }
 
-        // Hidden and unlistable. Still repair a store that can be listed, or an extra junction to the folder
-        // (e.g. a Recycle Bin restore with "rename on collision", docs/BENCHMARKS.md section 8a).
-        if (!DenyAce.Has(folder.Store, DenyAce.FolderMask) || FindExtraJunctions(folder).Count > 0)
-        {
-            return LatchState.NeedsRepair;
-        }
+    /// <summary>
+    /// True if the id folder is fully locked, whatever is at the old path: id-folder deny, record finished (or none),
+    /// store unlistable, no extra junction to the folder (e.g. a Recycle Bin restore with "rename on collision",
+    /// docs/BENCHMARKS.md section 8a).
+    /// </summary>
+    private static bool IsDataHidden(AdoptedFolder folder) =>
+        DenyAce.Has(folder.IdFolder, DenyAce.FolderMask)
+        && DenyRecord.Read(folder.RecordPath) is null or { LastState: DenyRecord.Locked }
+        && DenyAce.Has(folder.Store, DenyAce.FolderMask)
+        && FindExtraJunctions(folder).Count == 0;
 
-        return LatchState.Locked;
+    /// <summary>
+    /// True if the folder is a <see cref="LatchState.Conflict"/> whose data is not fully locked (e.g. an adoption, an
+    /// unlock or a release roll-back cut off while making the junction, or the lock was removed from outside). The silent
+    /// repair (<see cref="Repair"/>, Lock all) then locks the id folder and its targets without touching the path.
+    /// </summary>
+    public static bool NeedsHiding(AdoptedFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return GetState(folder) == LatchState.Conflict && !IsDataHidden(folder);
+    }
+
+    /// <summary>True if <see cref="GetState"/> reads Conflict because of an EMPTY real folder at the path (after the code the list says so).</summary>
+    public static bool IsEmptyFolderAtPath(AdoptedFolder folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return Probe(folder) == AtOldPath.RealFolder && IsEmptyFolder(folder.Path);
     }
 
     /// <summary>
@@ -532,6 +549,18 @@ public static class JunctionLatch
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(scanner);
         var state = GetState(folder);
+        if (state == LatchState.Conflict)
+        {
+            // Never touches the path. The data is locked where it is (if it is not yet); the owner moves the item away.
+            if (!IsDataHidden(folder))
+            {
+                var hidden = Hide(folder, step);
+                DenyTargets(folder, hidden, Scan(scanner, [folder], cancellationToken), step);
+            }
+
+            throw new IOException(ConflictMessage);
+        }
+
         ThrowIfUnusable(state);
         if (state == LatchState.Locked)
         {
@@ -543,6 +572,11 @@ public static class JunctionLatch
         step?.Invoke("L4");
         var report = DenyTargets(folder, volume, scan, step);
         ThrowIfScanFailed(scan.Error);
+        if (GetState(folder) == LatchState.Conflict)
+        {
+            throw new IOException(ConflictMessage); // something appeared at the path meanwhile (left alone; data hidden)
+        }
+
         return report;
     }
 
@@ -572,8 +606,8 @@ public static class JunctionLatch
                     case LatchState.Locked or LatchState.Missing:
                         results[i] = new LockResult(folder.Path, state, null);
                         break;
-                    case LatchState.Conflict:
-                        results[i] = new LockResult(folder.Path, state, ConflictMessage);
+                    case LatchState.Conflict when IsDataHidden(folder):
+                        results[i] = new LockResult(folder.Path, state, ConflictMessage); // nothing written
                         break;
                     case LatchState.NotAdopted:
                         results[i] = new LockResult(folder.Path, state, NotAdoptedMessage);
@@ -602,10 +636,12 @@ public static class JunctionLatch
             try
             {
                 var report = DenyTargets(folder, volume, scan, step);
-                var error = scan.Error is not null ? ScanFailedMessage
+                var state = GetState(folder);
+                var error = state == LatchState.Conflict ? ConflictMessage // data locked; the path is left alone
+                    : scan.Error is not null ? ScanFailedMessage
                     : report.Errors > 0 ? $"{report.Errors} file(s) could not be blocked; locking again retries."
                     : report.SkippedSources > 0 ? ScanIncompleteMessage : null;
-                results[index] = new LockResult(folder.Path, GetState(folder), error);
+                results[index] = new LockResult(folder.Path, state, error);
             }
             catch (Exception ex) when (IsFileSystemError(ex))
             {
@@ -616,20 +652,36 @@ public static class JunctionLatch
         return results;
     }
 
-    /// <summary>Repairs toward Locked only: locks a <see cref="LatchState.NeedsRepair"/> folder, else does nothing. Returns the state afterwards.</summary>
+    /// <summary>
+    /// Repairs toward Locked only: locks a <see cref="LatchState.NeedsRepair"/> folder; locks the data of a
+    /// <see cref="LatchState.Conflict"/> folder that is not fully hidden (<see cref="NeedsHiding"/>) without touching the
+    /// path; else does nothing. Returns the state afterwards.
+    /// </summary>
     public static LatchState Repair(AdoptedFolder folder, IShortcutScanner scanner, CancellationToken cancellationToken = default)
     {
-        if (GetState(folder) == LatchState.NeedsRepair)
+        var state = GetState(folder);
+        if (state == LatchState.NeedsRepair || (state == LatchState.Conflict && !IsDataHidden(folder)))
         {
-            Lock(folder, scanner, cancellationToken);
+            try
+            {
+                Lock(folder, scanner, cancellationToken);
+            }
+            catch (IOException) when (GetState(folder) == LatchState.Conflict)
+            {
+                // Expected: the data is locked, the item at the path stays where it is.
+            }
         }
 
         return GetState(folder);
     }
 
-    /// <summary>L1–L3. Returns the id folder's volume GUID path.</summary>
+    /// <summary>
+    /// L1–L3. Returns the id folder's volume GUID path. Reads the path first and removes only OUR junction there: anything
+    /// else at the path (a conflict) is never touched, but the data is still hidden (L1, L2), the safe direction.
+    /// </summary>
     private static string Hide(AdoptedFolder folder, Action<string>? step)
     {
+        var at = Probe(folder);
         var volume = FileIds.GetVolumeGuidPath(folder.IdFolder);
         EnsureStore(folder.Store);
         if (DenyRecord.Read(folder.RecordPath)?.LastState != DenyRecord.Locking)
@@ -640,14 +692,9 @@ public static class JunctionLatch
         step?.Invoke("L1");
         DenyAce.Set(folder.IdFolder, DenyAce.FolderMask, add: true);
         step?.Invoke("L2");
-        switch (Probe(folder))
+        if (at == AtOldPath.OurJunction)
         {
-            case AtOldPath.OurJunction:
-                Junction.Remove(folder.Path); // the link only
-                break;
-            case AtOldPath.RealFolder:
-                RemoveInterruptedJunction(folder); // GetState read NeedsRepair: an empty folder left by a cut-off junction
-                break;
+            Junction.Remove(folder.Path); // the link only
         }
 
         foreach (var extra in FindExtraJunctions(folder))
@@ -876,6 +923,12 @@ public static class JunctionLatch
             return new LatchReport { NothingToDo = true };
         }
 
+        // The path must be free (nothing, or our junction) BEFORE anything changes: never half-unlocked behind a conflict.
+        if (Probe(folder) is not (AtOldPath.Nothing or AtOldPath.OurJunction))
+        {
+            throw new IOException(ConflictMessage);
+        }
+
         var volume = FileIds.GetVolumeGuidPath(folder.IdFolder);
         if (File.Exists(folder.RecordPath))
         {
@@ -921,10 +974,12 @@ public static class JunctionLatch
             case AtOldPath.Nothing:
                 CreateJunction(folder);
                 break;
-            case AtOldPath.RealFolder:
-                RemoveInterruptedJunction(folder); // a junction cut off at an earlier U3: make it again
-                CreateJunction(folder);
+            case AtOldPath.OurJunction:
                 break;
+            default:
+                // Something appeared at the path since the check above: left alone. The id folder keeps its deny and the
+                // record says "unlocking", so the silent repair locks the targets again (Conflict, data hidden).
+                throw new IOException(ConflictMessage);
         }
 
         step?.Invoke("U3");
@@ -1066,34 +1121,6 @@ public static class JunctionLatch
         catch (Exception ex) when (IsFileSystemError(ex))
         {
             // An empty store left behind is harmless.
-        }
-    }
-
-    /// <summary>
-    /// Removes an EMPTY real folder at the old path: what a junction leaves when its creation is cut off between
-    /// CreateDirectoryW and the reparse write (independent review L5). Non-recursive: a folder with anything in it is never
-    /// deleted (conflict). Nothing at the path: nothing to do.
-    /// </summary>
-    /// <exception cref="IOException">Something other than an empty real folder is at the path.</exception>
-    private static void RemoveInterruptedJunction(AdoptedFolder folder)
-    {
-        if (Probe(folder) == AtOldPath.Nothing)
-        {
-            return;
-        }
-
-        if (Probe(folder) != AtOldPath.RealFolder || !IsEmptyFolder(folder.Path))
-        {
-            throw new IOException(ConflictMessage);
-        }
-
-        try
-        {
-            Directory.Delete(folder.Path, recursive: false); // RemoveDirectory: fails if anything appeared inside
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new IOException(ConflictMessage, ex);
         }
     }
 
