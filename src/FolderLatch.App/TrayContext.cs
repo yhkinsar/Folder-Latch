@@ -49,6 +49,7 @@ internal sealed class TrayContext : ApplicationContext
     // before the code (tray icon, tooltip, menu, balloons, start screen): only Unlocked, Locked or Missing.
     private LatchState _overall = LatchState.Missing;
     private LatchState _publicOverall = LatchState.Missing;
+    private LatchState? _trayIconState;
     private bool _revealed;
     private bool _dialogOpen;
     private bool _applying;
@@ -367,6 +368,12 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         _tray.Text = tooltip;
+        if (_trayIconState != _publicOverall)
+        {
+            TestUiLog.Write("icon", _publicOverall.ToString()); // the functional test can't see the tray icon itself
+            _trayIconState = _publicOverall;
+        }
+
         _tray.Icon = LatchIcons.ForTray(_publicOverall);
         _lockAllItem.Enabled = _view.PublicCanLockAll;
 

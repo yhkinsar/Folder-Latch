@@ -29,7 +29,7 @@ the exe `Reset-TestEnv.ps1` copies to `app-v2`; `$env:FUNCTEST_S15_ONLY=taskkill
   - `FOLDERLATCH_TEST_SETTINGS_DIR=<dir>` (`AppPaths`, 2.0.2): the settings file is read and written only in that folder.
     The driver always sets it to `E:\FolderLatch-Test\app-v2`, so the test copy never picks up a settings file in
     `%LOCALAPPDATA%\FolderLatch` (since 2.0.2 an existing file there wins over a writable exe folder without settings).
-  - `FOLDERLATCH_TEST_UI_LOG=<file>` (`TestUiLog`): every tray tooltip and balloon text is appended to
+  - `FOLDERLATCH_TEST_UI_LOG=<file>` (`TestUiLog`): every tray tooltip and balloon text, and the tray icon's state when it changes (2.0.2), is appended to
     `E:\FolderLatch-Test\functest-ui.log` (the tray does not exist on the hidden desktop).
   - `FOLDERLATCH_TEST_ELEVATION_LOG=<file>` (`ElevatedRecovery`, scenario s14): an elevation request of Recover folders
     is appended to `E:\FolderLatch-Test\functest-elevation.log` instead of calling `runas`, and treated like a cancelled
@@ -58,16 +58,16 @@ the exe `Reset-TestEnv.ps1` copies to `app-v2`; `$env:FUNCTEST_S15_ONLY=taskkill
 | s1 | Setup: refusals (junction, inside a junction, subst drive, network path, fake cloud root, drive root, app folder, store inside, inside a store, v1-locked, next to a foreign store, missing, duplicate, nested), validation, adopt on Start |
 | s2 | Lock / unlock in the window, wrong-code delays, busy text, `--lock`, auto-lock per folder, Windows lock and sign-out (simulated), lock on start, shortcut taken / free, Run value + `Restore-RunKey.ps1` |
 | s3 | Shortcut protection: tracked links, stale renamed link, folder links, real-path link, synthetic custom + automatic jump lists |
-| s4 | Outside changes: junction deleted / recreated, real folder at the path (Conflict), store / id deny removed, store moved |
+| s4 | Outside changes: junction deleted / recreated, real folder at the path (Conflict: Locked before the code, the fix after it; nothing touched), store / id deny removed, store moved |
 | s5 | Two drives; a folder whose parent is renamed away (Missing), comes back |
 | s6 / s6big | Migration from v1.0 (50k / 552k items): never visible, Updating…, restart mid-way, unlock waits, no old deny left |
-| s7 | Remove in Settings (release, open file, conflict), remove the last folder |
-| s8 | Privacy without the code in every state |
+| s7 | Remove in Settings (release, open file, conflict; an empty folder at a path is left alone and shows Locked before the code), remove the last folder |
+| s8 | Privacy without the code in every state; before the code only Locked/Unlocked/not found (header, tooltip, tray icon state from the Debug UI log), also with a folder or an EMPTY folder at a locked path (left alone; after the code the row says to delete it) |
 | s9 | Delete / move attempts on a locked store and id folder |
 | s10 | Idle CPU / wake-ups / memory / writes, soak (handles, GDI, USER first vs last samples; private bytes floor and peak of the last third vs the middle third, because of the GC saw-tooth), settings not rewritten; per-thread CPU and context switches per 30 s (`functest-idle-threads.csv`) and the broadcasts a hidden window on the test desktop gets (`functest-idle-broadcasts.csv`) |
-| s11 | Kill during lock, unlock and adopt; restart repairs |
-| s12 | A folder put back by hand (RECOVERY 2.3 A, TESTING J8): needs attention, Lock all sets it up again, Remove forgets it (record left, denies still on), partly put back refused, remove every folder |
+| s11 | Kill during lock, unlock and adopt; restart repairs (an empty folder left by a cut-off junction is never removed by FolderLatch: the test checks the data is locked, deletes it like the owner, then expects Locked) |
+| s12 | A folder put back by hand (RECOVERY 2.3 A, TESTING J8): Unlocked before the code, needs attention after it, Lock all sets it up again, Remove forgets it (record left, denies still on), partly put back refused, remove every folder |
 | s13 | Japanese names (`プライベート 写真`: kanji, kana, full-width, a 240-character path): adopt, `<id>.origin` and settings round-trip, Recent link + jump lists, Lock all / row / `--lock` / shortcut, repair, RECOVERY in Windows PowerShell 5.1, put back + Remove, migration from v1.0, Remove |
-| s14 | Recover folders, same account (TESTING R is the reinstall case): ids in the settings damaged / missing / not DPAPI data → needs attention without names, Recover asks for the code (a wrong one changes nothing), never requests elevation (recorded by the Debug seam `FOLDERLATCH_TEST_ELEVATION_LOG` instead of runas), an origin that names another path is left unmatched, every folder back in its state with the options unchanged; the hidden `--recover-ownership` helper refuses a foreign SID or file and, non-elevated, changes nothing |
+| s14 | Recover folders, same account (TESTING R is the reinstall case): ids in the settings damaged / missing / not DPAPI data → before the code only Locked/Unlocked and no Recover button, after the code the rows say so and Recover folders… is offered; Recover asks for the code (a wrong one changes nothing), never requests elevation (recorded by the Debug seam `FOLDERLATCH_TEST_ELEVATION_LOG` instead of runas), an origin that names another path is left unmatched, every folder back in its state with the options unchanged; the hidden `--recover-ownership` helper refuses a foreign SID or file and, non-elevated, changes nothing |
 | s15 | Review after 2.0 (`docs/benchmarks/2026-12-03/review-after-2.0.md`): start-up (`--tray` until the UI thread pumps, no arguments until the window shows), open latency of the status window, code prompt and Settings, memory / GDI / USER after the trim (`review-windows-<variant>.csv`); `--lock` from a second process refreshes the hidden copy's tray; the wrong-code countdown counts and ends; `taskkill /pid` without `/f` (window hidden and open) never leaves the app without its windows; a `WM_CLOSE` to each hidden app window locks all and ends the app |
 | tray | Visible desktop: real tray icon tooltip and menu, real keyboard shortcut, Exit |

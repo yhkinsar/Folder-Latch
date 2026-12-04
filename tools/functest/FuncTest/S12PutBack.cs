@@ -57,8 +57,9 @@ internal static partial class Scenarios
         main = Restart();
         Thread.Sleep(800);
         var hdr = App.Header(main);
-        Check(sc, "put back by hand → needs attention, no names", "Needs attention. Enter your code to see what needs attention.",
-            hdr == "Needs attention. Enter your code to see what needs attention." && Leaks(Win.AllTexts(main)).Count == 0,
+        // 2.0.2: before the code only Locked/Unlocked: a folder put back by hand is reachable at its path, so Unlocked.
+        Check(sc, "put back by hand → Unlocked before the code, no names", "'Unlocked. …' (no 'needs attention')",
+            hdr.StartsWith("Unlocked.", StringComparison.Ordinal) && !hdr.Contains("attention") && Leaks(Win.AllTexts(main)).Count == 0,
             hdr, string.Join("; ", Leaks(Win.AllTexts(main))));
         App.EnterCodeFromMain(main);
         var row = App.Row(main, "Private-Photos") ?? "";
@@ -106,9 +107,11 @@ internal static partial class Scenarios
             Win.ClickDialogButton(refused.Box, 2);
         }
 
-        Check(sc, "Remove of a partly put back folder refused", "'...finish that first (docs/RECOVERY.md)', files where they were",
-            refused.Text.Contains("finish that first") && Directory.Exists(docsId) && Directory.GetFileSystemEntries(docsId).Length == docsItems.Length - 1,
-            refused.Text);
+        // 2.0.2: what is still in the store is locked again silently (the id folder unlistable); the folder at the path is untouched.
+        Check(sc, "Remove of a partly put back folder refused", "'...finish that first (docs/RECOVERY.md)', files where they were, the rest in the store locked again",
+            refused.Text.Contains("finish that first") && Directory.Exists(docsId) && !Disk.Listable(docsId)
+            && Directory.GetFileSystemEntries(App.Docs).Length == 1,
+            refused.Text, Disk.State(App.Docs));
 
         // d. Remove the carelessly put back Photos: forgotten, record/origin gone, no deny left, all files
         Flows.RemoveRow(sf, "Private-Photos");
@@ -123,7 +126,11 @@ internal static partial class Scenarios
 
         // e. Docs put back the rest by hand (record and target denies still there, empty id folder left), then remove
         //    every folder: Docs forgotten with its target denies lifted, Big released, settings deleted, app exits.
-        App.Kill(); // RECOVERY: exit FolderLatch first
+        App.Kill(); // RECOVERY: exit FolderLatch first, then 2.2 again for the id folder (the app locked it again)
+        Env.Icacls(Disk.StoreOf(App.Docs), "/remove:d *S-1-1-0");
+        Env.Icacls(docsId, "/remove:d *S-1-1-0");
+        Check(sc, "the rest in the store had all files", "id folder holds the others",
+            Directory.GetFileSystemEntries(docsId).Length == docsItems.Length - 1, $"{Directory.GetFileSystemEntries(docsId).Length} of {docsItems.Length - 1}");
         foreach (var item in Directory.GetFileSystemEntries(docsId))
         {
             Directory.Move(item, Path.Combine(App.Docs, Path.GetFileName(item)));

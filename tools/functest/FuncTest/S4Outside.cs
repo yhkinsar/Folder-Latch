@@ -44,13 +44,14 @@ internal static partial class Scenarios
             Check(sc, "Lock all", "Locked", false, Disk.States());
         }
 
-        // c. A real folder at the old path → Conflict ("needs attention"), nothing touched
+        // c. A real folder at the old path → Conflict, nothing touched. Before the code it shows only Locked (2.0.2);
+        // "needs attention" and the fix show after the code.
         Directory.CreateDirectory(App.Docs);
         File.WriteAllText(Path.Combine(App.Docs, "someone-else.txt"), "not FolderLatch's");
-        WaitFor(() => App.Header(main).StartsWith("Needs attention"), 5000);
+        Thread.Sleep(1500);
         var hdr = App.Header(main);
-        Check(sc, "real folder at a locked path → needs attention (no names)", "Needs attention. Enter your code to see what needs attention.",
-            hdr == "Needs attention. Enter your code to see what needs attention." && Leaks(Win.AllTexts(main)).Count == 0, hdr, string.Join("; ", Leaks(Win.AllTexts(main))));
+        Check(sc, "real folder at a locked path → still Locked before the code (no names)", "Locked. Enter your code to see your folders.",
+            hdr == "Locked. Enter your code to see your folders." && Leaks(Win.AllTexts(main)).Count == 0, hdr, string.Join("; ", Leaks(Win.AllTexts(main))));
         App.EnterCodeFromMain(main);
         var row = App.Row(main, "Private-Docs") ?? "";
         Check(sc, "after the code: conflict row text", "Something else is now at this path...", row.Contains("Something else is now at this path"), row);

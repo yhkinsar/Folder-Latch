@@ -98,9 +98,15 @@ internal static partial class Scenarios
             LockAllUi(App.ShowMain());
         }
 
+        // First an EMPTY folder at the path (2.0.2: a Conflict too, never removed; before the code it shows Locked).
         Directory.CreateDirectory(App.Big);
-        File.WriteAllText(Path.Combine(App.Big, "conflict.txt"), "x"); // 2.0.2 (L5): an EMPTY folder at the path is now a repair, not a Conflict
         main = App.ShowMain();
+        Thread.Sleep(2500);
+        var emptyHdr = App.Header(main);
+        Check(sc, "an empty folder at a locked path is left alone and shows Locked before the code", "still there and empty; header 'Locked.'",
+            Directory.Exists(App.Big) && !File.GetAttributes(App.Big).HasFlag(FileAttributes.ReparsePoint) && !Directory.EnumerateFileSystemEntries(App.Big).Any()
+            && emptyHdr.StartsWith("Locked.", StringComparison.Ordinal), $"{Disk.State(App.Big)}; header '{emptyHdr}'");
+        File.WriteAllText(Path.Combine(App.Big, "conflict.txt"), "x");
         Thread.Sleep(800);
         sf = App.OpenSettings(main);
         var bigRow = Flows.FolderRows(sf).FirstOrDefault(r => r.StartsWith("Private-Big")) ?? "";
