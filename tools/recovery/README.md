@@ -125,7 +125,7 @@ pwsh -File tools/recovery/Test-RecoverFolderLatch.ps1            # both shells
   (refused, nothing changed, then put back once freed); an EMPTY folder at the old path of a locked and of an unlocked
   folder (listed, removed, put back; a not-empty one next to them untouched; 2.0.2); a hard-linked target whose ID opens
   under its outside name, recorded and denied as 2.0.0/2.0.1 did, in a folder with its own Hidden attribute (the deny is
-  lifted, Hidden kept; 2.0.2); kept damaged settings copies removed with a backup (2.0.2); a missing origin (left where it is, never guessed; put back
+  lifted, Hidden kept; 2.0.2); kept damaged settings copies removed with a backup (2.0.2); the listed empty folder getting a file before the put-back or being in use (left alone, put back on the next run; 2.0.2); a folder with its own System and Read-only attributes (kept; 2.0.2); a missing origin (left where it is, never guessed; put back
   once the origin is there); a damaged deny record (every item checked, all target denies gone), also on a folder with a link at its path (2.0.2);
   a record whose last line is torn inside a multi-byte character (read, not "damaged"; 2.0.2); a duplicate origin;
   the quick check (a settings file naming a v2 folder and a 1.0 folder in scope and a locked folder outside `-Path`, plus
