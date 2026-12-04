@@ -73,6 +73,44 @@ public sealed partial class HardLinkTargetTests : IDisposable
     }
 
     [Fact]
+    public void Unlock_RemovesTheOldDeny_WhenTheFileOpensByIdUnderItsOutsideName()
+    {
+        // 2.0.0/2.0.1 recorded and denied a file whose FIRST name is outside the folder: opened by file ID, its final path
+        // is the outside name, so only the check of every name (HasNameInside) lets unlock remove that deny.
+        var folder = _v2.Locked();
+        var inside = Path.Combine(folder.IdFolder, "linked.txt");
+        var outside = Path.Combine(_v2.Root, "outside-name.txt");
+        File.WriteAllText(inside, "x");
+        Assert.True(CreateHardLinkW(outside, inside, IntPtr.Zero));
+        File.Delete(inside); // the inside name made again AFTER the outside one: an ID now opens under the outside name
+        Assert.True(CreateHardLinkW(inside, outside, IntPtr.Zero));
+        var target = FakeScanner.TargetFor(outside);
+        DenyRecord.AppendTargets(folder.RecordPath, target.VolumeGuidPath, [new RecordedTarget(target.FileId, false, inside)]);
+        DenyAce.Set(outside, DenyAce.FileMask, add: true);
+        Assert.Throws<UnauthorizedAccessException>(() => File.ReadAllText(outside));
+        using (var hint = FileIds.OpenForMetadata(folder.IdFolder))
+        using (var handle = FileIds.OpenById(hint, target.FileId))
+        {
+            // The branch under test: the ID opens under the outside name.
+            Assert.False(JunctionLatch.IsInside(FileIds.GetFinalPath(handle), FileIds.GetFinalPath(hint)));
+        }
+
+        var report = JunctionLatch.Unlock(folder);
+
+        Assert.Equal(0, report.SkippedOutside);
+        Assert.Equal("x", File.ReadAllText(outside));
+        V2Folder.AssertUnlocked(folder);
+        Assert.Empty(V2Folder.FilesWithV2Deny(folder.IdFolder));
+    }
+
+    [Fact]
+    public void GetHardLinkNames_FailsLoudly_WhenTheNamesCantBeRead()
+    {
+        // Independent review (2.0.2) B9: a silent "no name" kept an old deny forever; now unlock counts it as an error.
+        Assert.Throws<System.ComponentModel.Win32Exception>(() => FileIds.GetHardLinkNames(Path.Combine(_v2.Root, "nothing-here.txt")));
+    }
+
+    [Fact]
     public void GetHardLinkNames_ListsEveryName()
     {
         var a = Path.Combine(_v2.Folder.Path, "a.txt");

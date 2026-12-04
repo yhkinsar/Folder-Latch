@@ -165,35 +165,66 @@ public static partial class FileIds
 
     /// <summary>
     /// Every name (hard link) of the file at <paramref name="path"/>, as full paths on the same drive (FindFirstFileNameW /
-    /// FindNextFileNameW; the names come volume-relative and get <paramref name="path"/>'s drive root). Empty if they can't
-    /// be read.
+    /// FindNextFileNameW; the names come volume-relative and get <paramref name="path"/>'s drive root).
     /// </summary>
+    /// <exception cref="Win32Exception">The names could not be read (2.0.2: never silently "no name", so a caller that
+    /// removes a deny counts it as an error and keeps its record for the next attempt).</exception>
     internal static IReadOnlyList<string> GetHardLinkNames(string path)
     {
         var root = Path.GetPathRoot(path);
         if (string.IsNullOrEmpty(root))
         {
-            return [];
+            throw new Win32Exception(87, "Not a full path: " + path); // ERROR_INVALID_PARAMETER
         }
 
         var names = new List<string>();
         var buffer = new char[1024];
         var length = (uint)buffer.Length;
         var find = FindFirstFileNameW(LongPath(path), 0, ref length, buffer);
+        if (find == InvalidHandle && Marshal.GetLastPInvokeError() == MoreData)
+        {
+            buffer = new char[length + 1];
+            length = (uint)buffer.Length;
+            find = FindFirstFileNameW(LongPath(path), 0, ref length, buffer);
+        }
+
         if (find == InvalidHandle)
         {
-            return [];
+            throw LastError("Could not read the names of " + path);
         }
 
         try
         {
-            do
+            while (true)
             {
                 var name = new string(buffer, 0, (int)Math.Min(length, (uint)buffer.Length)).TrimEnd('\0');
                 names.Add(Path.Combine(root, name.TrimStart('\\')));
                 length = (uint)buffer.Length;
+                if (FindNextFileNameW(find, ref length, buffer))
+                {
+                    continue;
+                }
+
+                var error = Marshal.GetLastPInvokeError();
+                if (error == MoreData)
+                {
+                    buffer = new char[length + 1];
+                    length = (uint)buffer.Length;
+                    if (FindNextFileNameW(find, ref length, buffer))
+                    {
+                        continue;
+                    }
+
+                    error = Marshal.GetLastPInvokeError();
+                }
+
+                if (error == HandleEof)
+                {
+                    break;
+                }
+
+                throw new Win32Exception(error, "Could not read the names of " + path);
             }
-            while (FindNextFileNameW(find, ref length, buffer));
         }
         finally
         {
@@ -202,6 +233,9 @@ public static partial class FileIds
 
         return names;
     }
+
+    private const int MoreData = 234; // ERROR_MORE_DATA
+    private const int HandleEof = 38; // ERROR_HANDLE_EOF
 
     /// <summary>True if nothing is at <paramref name="path"/> (error 2 or 3); false if something is, or on any other error.</summary>
     internal static bool IsMissing(string path) =>
