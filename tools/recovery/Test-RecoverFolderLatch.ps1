@@ -1,4 +1,4 @@
-﻿#Requires -Version 7.0
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   Automated tests for Recover-FolderLatch.ps1, in Windows PowerShell 5.1 and PowerShell 7.
@@ -138,7 +138,7 @@ function Assert-Restored([string]$OldPath, $Before, [string]$What) {
 
 # ------------------------------------------------------------------------------------------------ running the script
 
-function Invoke-Recover([string]$Exe, [string[]]$Paths, [string]$Answer = 'Y', [switch]$WhatIf, [string[]]$AppFolders = @()) {
+function Invoke-Recover([string]$Exe, [string[]]$Paths, [string]$Answer = 'Y', [switch]$WhatIf, [string[]]$AppFolders = @(), [string]$CreateBefore = '') {
     $q = { param($s) "'" + $s.Replace("'", "''") + "'" }
     $cmd = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; & ' + (& $q $Script) +
         ' -Path ' + (($Paths | ForEach-Object { & $q $_ }) -join ',') +
@@ -146,6 +146,7 @@ function Invoke-Recover([string]$Exe, [string[]]$Paths, [string]$Answer = 'Y', [
     if ($AppFolders.Count -gt 0) { $cmd += ' -AppFolder ' + (($AppFolders | ForEach-Object { & $q $_ }) -join ',') }
     if ($Answer) { $cmd += " -TestAnswer $Answer" }
     if ($WhatIf) { $cmd += ' -WhatIf' }
+    if ($CreateBefore) { $cmd += ' -TestCreateBeforePutBack ' + (& $q $CreateBefore) }
     if ($script:ForceNeeded) { $cmd += ' -Force' }
     $cmd += '; exit $LASTEXITCODE'
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
@@ -353,6 +354,65 @@ function Test-EmptyFolderAtPath([string]$Exe, [string]$Tag) {
     Rename-Item -LiteralPath $full -NewName 'Not empty (other)'
     $r2 = Invoke-Recover $Exe @($parent) 'Y'
     Check ($r2.Exit -eq 0) "after moving it away: exit code 0 (was $($r2.Exit))"
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
+function Test-EmptyFolderChanged([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag empty folder changed"
+    Write-Host '  case: the listed empty folder gets a file before the put-back, or can''t be removed (in use): left alone' -ForegroundColor Cyan
+    $parent = Join-Path $RootH "$Tag\emptychanged"
+    $a = Join-Path $parent 'Gets a file'; $b = Join-Path $parent 'In use'
+    New-Tree $a @('a.txt', 'x\y.txt'); New-Tree $b @('b.txt')
+    $ba = Get-Snapshot $a; $bb = Get-Snapshot $b
+    $ida = Split-Path -Leaf (Invoke-Harness locked $a 'a.txt')
+    $idb = Split-Path -Leaf (Invoke-Harness locked $b)
+    New-Item -ItemType Directory -Path $a, $b | Out-Null
+    Reset-FakeSettings
+    # b: a process (no children) whose current folder is the empty folder: it holds a handle, so RemoveDirectory fails.
+    $holder = Start-Process -FilePath "$env:SystemRoot\System32\PING.EXE" -ArgumentList '-n', '120', '127.0.0.1' -WorkingDirectory $b -WindowStyle Hidden -PassThru
+    try {
+        Start-Sleep -Milliseconds 500
+        $r = Invoke-Recover $Exe @($parent) 'Y' -CreateBefore (Join-Path $a 'put in meanwhile.txt')
+    } finally {
+        if (-not $holder.HasExited) { $holder.Kill() }
+        $holder.WaitForExit(5000) | Out-Null
+    }
+    Check ($r.Exit -eq 1) "exit code 1: both left behind (was $($r.Exit))"
+    Check ($r.Output -match 'Put all 2 folder\(s\) back') 'both were listed to put back'
+    Check ($r.Output -match 'something was put into the empty folder|something else is now at its old path') 'the changed one is reported and left alone'
+    Check ((Test-Path -LiteralPath (Join-Path $a 'put in meanwhile.txt')) -and @(Get-ChildItem -LiteralPath $a -Force).Count -eq 1) 'the file put in meanwhile is untouched'
+    Check ((Test-Path -LiteralPath $b -PathType Container) -and @(Get-ChildItem -LiteralPath $b -Force).Count -eq 0) 'the folder in use is still there'
+    Check ((Invoke-Harness state $a $ida) -eq 'Conflict' -and (Invoke-Harness state $b $idb) -eq 'Conflict') 'both folders still in their storage'
+    Check (Test-Path -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.json')) 'settings kept (something was left behind)'
+
+    Remove-Item -LiteralPath (Join-Path $a 'put in meanwhile.txt')
+    $r2 = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r2.Exit -eq 0) "then: exit code 0 (was $($r2.Exit))"
+    Assert-Restored $a $ba 'folder that got a file'
+    Assert-Restored $b $bb 'folder that was in use'
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
+function Test-SystemOnly([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag System only"
+    Write-Host '  case: a folder with its own System and Read-only attributes (no Hidden): both kept' -ForegroundColor Cyan
+    $parent = Join-Path $RootE "$Tag\systemonly"
+    $old = Join-Path $parent 'Own system'
+    New-Tree $old @('s.txt', 'd\t.txt')
+    [System.IO.File]::SetAttributes($old, [IO.FileAttributes]::Directory -bor [IO.FileAttributes]::System -bor [IO.FileAttributes]::ReadOnly)
+    $before = Get-Snapshot $old
+    [void](Invoke-Harness locked $old 's.txt')
+    Reset-FakeSettings
+    $r = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
+    $item = Get-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue
+    Check ($null -ne $item -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'back at its path as a real folder'
+    if ($item) {
+        Check ([bool]($item.Attributes -band [IO.FileAttributes]::System) -and [bool]($item.Attributes -band [IO.FileAttributes]::ReadOnly) -and -not ($item.Attributes -band [IO.FileAttributes]::Hidden)) "own System and Read-only kept, not Hidden ($($item.Attributes))"
+        [System.IO.File]::SetAttributes($old, [IO.FileAttributes]::Directory)
+    }
+    Check ((Compare-Object @($before) @(Get-Snapshot $old) | Measure-Object).Count -eq 0) 'same items and hashes'
+    Check ((Get-EveryoneDenies $old).Count -eq 0) 'no Deny Everyone left'
     Check ((Get-Stores $parent).Count -eq 0) 'no store left'
 }
 
@@ -589,7 +649,7 @@ foreach ($exe in $shells) {
     Write-Host "== $exe ($version)" -ForegroundColor Cyan
     foreach ($r in $Roots) { $d = Join-Path $r $tag; if (Test-Path -LiteralPath $d) { Remove-CaseFolder $d } }
     $p0 = $script:Pass; $f0 = $script:Fail
-    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-EmptyFolderAtPath', 'Test-HardLinkAndHidden', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-TornRecord', 'Test-DamagedRecordUnlocked', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
+    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-EmptyFolderAtPath', 'Test-EmptyFolderChanged', 'Test-SystemOnly', 'Test-HardLinkAndHidden', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-TornRecord', 'Test-DamagedRecordUnlocked', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
         try {
             & $case $exe $tag
         } catch {

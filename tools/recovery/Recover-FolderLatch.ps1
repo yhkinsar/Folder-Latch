@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   Last-resort recovery for FolderLatch: finds every folder FolderLatch has hidden and puts it back as a normal folder.
@@ -73,7 +73,10 @@ param(
     # Test-only: never read or change the registry (the "start with Windows" entry).
     [Parameter(DontShow = $true)][switch]$TestSkipRunKey,
     # Test-only: the answer to the question(s) instead of asking, and no "Press Enter" at the end.
-    [Parameter(DontShow = $true)][ValidateSet('', 'Y', 'N')][string]$TestAnswer = ''
+    [Parameter(DontShow = $true)][ValidateSet('', 'Y', 'N')][string]$TestAnswer = '',
+    # Test-only: after the answer and before anything is put back, create this empty file (it must be inside a -Path
+    # folder), as if someone put something there meanwhile.
+    [Parameter(DontShow = $true)][string]$TestCreateBeforePutBack = ''
 )
 
 Set-StrictMode -Version 2.0
@@ -183,13 +186,13 @@ namespace FolderLatchRecovery
             return a >= 0 && (a & ATTR_DIRECTORY) != 0 && (a & ATTR_REPARSE) == 0;
         }
 
-        /// <summary>Clears Hidden, System and Read-only on one item. True if something changed.</summary>
+        /// <summary>Clears Hidden and System on one item (what FolderLatch 1.0 set; Read-only is never touched). True if something changed.</summary>
         public static bool ClearHiddenSystem(string path)
         {
             long a = GetAttributes(path);
             if (a < 0) return false;
             uint old = (uint)a;
-            uint updated = old & ~(ATTR_HIDDEN | ATTR_SYSTEM | ATTR_READONLY);
+            uint updated = old & ~(ATTR_HIDDEN | ATTR_SYSTEM);
             if (updated == old) return false;
             uint toSet = updated & ~(ATTR_DIRECTORY | ATTR_REPARSE);
             if (!SetFileAttributesW(LongPath(path), toSet == 0 ? 0x80u : toSet)) throw Error("Could not change the attributes of", path);
@@ -1887,7 +1890,7 @@ function Restore-V1($Item) {
     Say "  Removing the 1.0 block (Windows updates every item inside; minutes for a big folder)..."
     $r = $FL::ResetRemovingOldLock($p, $progressItems)
     Write-Progress -Activity 'Updating permissions' -Completed
-    [void]$FL::ClearHiddenSystem($p)
+    if (($FL::GetAttributes($p) -band 6) -eq 6) { [void]$FL::ClearHiddenSystem($p) }   # Hidden + System: what the 1.0 lock set
     Write-Log "  tree reset: $($r[0]) items, $($r[1]) failed"
     if ($r[1] -gt 0) {
         throw "$($r[1]) item(s) inside could not be updated (they may belong to another account). See docs/RECOVERY.md section 4."
@@ -1932,10 +1935,10 @@ function Restore-V2($Item) {
         if ($t[1] -gt 0) { throw "$($t[1]) item(s) inside could not be updated; the folder stays where it is: $idFolder" }
     }
 
-    # 3. the folder's own block. Hidden is the folder's own attribute (FolderLatch 2.0 never sets it) and stays; Hidden +
-    # System together come from a 1.0 lock (a conversion that stopped half-way) and are cleared.
+    # 3. the folder's own block. Hidden is the folder's own attribute (FolderLatch 2.0 never sets it) and stays; only Hidden +
+    # System BOTH set come from a 1.0 lock (a conversion that stopped half-way) and are cleared. Read-only is never touched.
     [void]$FL::SetV2Deny($idFolder, 1, $false)
-    if ($Item.Kind -eq 'Migrating' -or ($FL::GetAttributes($idFolder) -band 0x4) -ne 0) { [void]$FL::ClearHiddenSystem($idFolder) }
+    if (($FL::GetAttributes($idFolder) -band 6) -eq 6) { [void]$FL::ClearHiddenSystem($idFolder) }
     if ($Item.Kind -ne 'Migrating' -and $FL::HasStaleV1Inside($idFolder)) {
         Say '  A conversion from 1.0 stopped half-way; finishing the permissions inside...'
         $t = $FL::ResetRemovingOldLock($idFolder, $progressItems)
@@ -2023,6 +2026,10 @@ function Close-Store($Store) {
     }
     if (-not $FL::HasV2Deny($Store.Path, 1)) { [void]$FL::SetV2Deny($Store.Path, 1, $true) }
     Write-Log "storage kept (still holds $($left.Count) item(s)): $($Store.Path)"
+}
+
+if ($doRestore -and $TestCreateBeforePutBack -and $Path -and @($Path | Where-Object { [FolderLatchRecovery.Native]::IsInside([IO.Path]::GetFullPath($TestCreateBeforePutBack), [IO.Path]::GetFullPath($_)) }).Count -gt 0) {
+    [IO.File]::WriteAllText($TestCreateBeforePutBack, '')
 }
 
 if ($doRestore) {
@@ -2160,7 +2167,7 @@ if ($settingsRemoved) {
     Say '  If FolderLatch is still installed and you start it, it runs Setup as on a new PC.'
 } elseif (($settingsFiles.Count -gt 0) -and -not $whatIf -and ($doRestore -or $doSettings)) {
     Say '  FolderLatch''s settings were kept because something was left behind. If FolderLatch is still installed, the folders'
-    Say '  put back show "Needs attention" there: remove them in Settings, or delete its settings file to start fresh.'
+    Say '  put back show "Needs attention" there after the code: remove them in Settings, or delete its settings file to start fresh.'
 }
 if ($script:LogPath) { Say "  Log: $($script:LogPath)" }
 
