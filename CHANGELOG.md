@@ -5,7 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
-Version 2.0.2.
+## [2.0.2] - 2026-12-04
+
+Bug fixes and small changes.
 
 ### Fixed
 - If FolderLatch was stopped (for example by a power cut) at the exact moment it made a folder's link, an empty folder was left at the folder's path. FolderLatch never removes or changes anything at a folder's path, also not an empty folder: the folder's files stay locked where they are, and after you enter your code the folder list says "An empty folder is now at this path. Delete it (it holds nothing), then lock again." Once it is deleted the folder reads Locked by itself. If something else is at a folder's path, its files are now always locked too (they could stay reachable by their storage path after such a stop).
