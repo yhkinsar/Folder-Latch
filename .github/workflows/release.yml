@@ -1,0 +1,131 @@
+name: release
+
+# Publishes a GitHub release for a version tag (vX.Y.Z). The exe is built here, from the tagged commit.
+# Dry run (Actions > release > Run workflow, dry_run ticked): runs every check and prints the notes, creates nothing.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, for example v2.0.3'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run: build and check, print the notes, do not create the release'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check the tag name
+        shell: pwsh
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Tag '$($env:TAG)' is not of the form vX.Y.Z (digits only)."
+          }
+          "VERSION=$($env:TAG.Substring(1))" >> $env:GITHUB_ENV
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Check the tagged commit is on main
+        shell: pwsh
+        run: |
+          git fetch --no-tags origin main
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch origin/main.' }
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "Tag $($env:TAG) points at $(git rev-parse --short HEAD), which is not on origin/main. Merge first, then tag the merge commit."
+          }
+
+      - name: Check Directory.Build.props and CHANGELOG
+        shell: pwsh
+        run: |
+          $xml = [xml](Get-Content -LiteralPath Directory.Build.props -Raw)
+          $propsVersion = @($xml.Project.PropertyGroup.Version | Where-Object { $_ }) | Select-Object -First 1
+          if ($propsVersion -ne $env:VERSION) {
+            throw "<Version> in Directory.Build.props is '$propsVersion' but the tag is $($env:TAG)."
+          }
+          # Throws a clear error when there is no dated, non-empty section for this version.
+          $null = & ./tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ChangelogPath CHANGELOG.md -Size 1 -Sha256 00
+
+      - name: Check there is no release for the tag yet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $out = gh release view $env:TAG --repo $env:GITHUB_REPOSITORY 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0) {
+            if ($env:DRY_RUN -eq 'true') { Write-Host "::warning::A release for $($env:TAG) already exists; a real run would stop here." }
+            else { throw "A release for $($env:TAG) already exists. Delete it first if it must be recreated." }
+          }
+          elseif ($out -notmatch 'release not found') {
+            throw "Could not check for an existing release: $out"
+          }
+          else { Write-Host "No release for $($env:TAG) yet." }
+
+      - name: Test and publish
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Check the exe version
+        shell: pwsh
+        run: |
+          $exe = 'artifacts/publish/FolderLatch.exe'
+          $pv = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+          if (-not $pv -or -not $pv.StartsWith($env:VERSION)) {
+            throw "FolderLatch.exe has ProductVersion '$pv', expected it to start with $($env:VERSION)."
+          }
+          Write-Host "ProductVersion: $pv"
+
+      - name: Write the release notes
+        shell: pwsh
+        run: |
+          $notes = & ./tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ExePath artifacts/publish/FolderLatch.exe -ChangelogPath CHANGELOG.md
+          $path = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          Set-Content -LiteralPath $path -Value $notes -NoNewline -Encoding utf8NoBOM
+          "NOTES_FILE=$path" >> $env:GITHUB_ENV
+          Write-Host "---- release notes ----"
+          Write-Host $notes
+          Write-Host "-----------------------"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FolderLatch-${{ env.TAG }}
+          path: artifacts/publish/FolderLatch.exe
+          if-no-files-found: error
+
+      - name: Create the release
+        if: env.DRY_RUN != 'true'
+        shell: pwsh
+        run: |
+          gh release create $env:TAG artifacts/publish/FolderLatch.exe --repo $env:GITHUB_REPOSITORY --title "FolderLatch $($env:VERSION)" --notes-file $env:NOTES_FILE --verify-tag --latest
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
+
+      - name: Dry run finished
+        if: env.DRY_RUN == 'true'
+        shell: pwsh
+        run: |
+          Write-Host "Dry run - all checks passed for $($env:TAG); no release was created."

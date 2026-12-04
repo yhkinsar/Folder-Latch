@@ -133,6 +133,18 @@ Rules:
   in `CHANGELOG.md` for every user-visible change.
 - Keep docs in sync with behaviour in the same change.
 
+## Releasing
+
+1. Merge the work to `main` (`<Version>` in `Directory.Build.props` already bumped).
+2. Open a PR that dates the section in `CHANGELOG.md` (`## [X.Y.Z] - YYYY-MM-DD`) and merge it.
+3. Tag that merge commit and push the tag: `git tag vX.Y.Z <commit>` then `git push origin vX.Y.Z`.
+   The `release` workflow (`.github/workflows/release.yml`) builds the exe from the tagged commit, checks the tag
+   (form `vX.Y.Z`, commit on `origin/main`, `<Version>`, exe ProductVersion, dated CHANGELOG section, no release yet),
+   then creates the GitHub release "FolderLatch X.Y.Z" (marked latest) with `FolderLatch.exe`. The notes are the
+   CHANGELOG section plus a Download section with size and SHA-256 (`tools/release/Get-ReleaseNotes.ps1`).
+4. Dry run first if wanted: Actions > release > Run workflow, enter the existing tag, keep `dry_run` ticked. It runs
+   every check and prints the notes but creates no release.
+
 ## Definition of done
 
 1. `./build.ps1` passes on Windows (tests green, exe published).
