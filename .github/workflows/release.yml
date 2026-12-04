@@ -47,6 +47,13 @@ jobs:
           ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
 
+      # The release scripts come from this workflow's own commit, so a dry run also works for a tag made before them.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .release-tools
+          sparse-checkout: tools/release
+
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
@@ -70,7 +77,7 @@ jobs:
             throw "<Version> in Directory.Build.props is '$propsVersion' but the tag is $($env:TAG)."
           }
           # Throws a clear error when there is no dated, non-empty section for this version.
-          $null = & ./tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ChangelogPath CHANGELOG.md -Size 1 -Sha256 00
+          $null = & ./.release-tools/tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ChangelogPath CHANGELOG.md -Size 1 -Sha256 00
 
       - name: Check there is no release for the tag yet
         shell: pwsh
@@ -103,7 +110,7 @@ jobs:
       - name: Write the release notes
         shell: pwsh
         run: |
-          $notes = & ./tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ExePath artifacts/publish/FolderLatch.exe -ChangelogPath CHANGELOG.md
+          $notes = & ./.release-tools/tools/release/Get-ReleaseNotes.ps1 -Version $env:VERSION -ExePath artifacts/publish/FolderLatch.exe -ChangelogPath CHANGELOG.md
           $path = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           Set-Content -LiteralPath $path -Value $notes -NoNewline -Encoding utf8NoBOM
           "NOTES_FILE=$path" >> $env:GITHUB_ENV
