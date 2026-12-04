@@ -140,14 +140,6 @@ internal sealed class TrayContext : ApplicationContext
                 ShowMainWindow();
             }
         };
-        _worker.Notice += message =>
-        {
-            if (!_exiting)
-            {
-                ShowBalloon(6000, message, ToolTipIcon.Warning);
-            }
-        };
-
         _hotkey = new HotkeyWindow();
         _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
 

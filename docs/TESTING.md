@@ -326,7 +326,7 @@ Start: Reset, Setup with 3 folders, Lock all. Use the app only with the mouse as
 | I1 | Tray menu. | Only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. No folder names. | No | |
 | I2 | Hover over the tray icon in each state: all locked, one unlocked, drive missing, something at a path (G3), updating (H4). | Only the tray name and "locked", "unlocked" or "not found" (plus ", updating…"); G3 reads "locked". Never "needs attention". No names, paths or counts. | No | |
 | I3 | Open the window without the code (also during G3 and R14). | Only "Locked" or "Unlocked" (or "Folders not found") and the buttons; never "Needs attention", a red icon or Recover folders…. No names, paths, counts. The text says "Enter your code to see your folders." | Partly | |
-| I4 | Read every balloon: lock all, auto-lock, errors. | "All folders locked.", "A folder was locked automatically.", errors with counts of failures only ("Could not lock N folder(s)..."). No names. | No | |
+| I4 | Read every balloon: lock all, auto-lock, errors. | "All folders locked.", "A folder was locked automatically.", errors with counts of failures only ("Could not lock N folder(s)..."). No names. Never a message about updating or converting folders (2.0.2: a folder that could not be updated says so on its row after the code). | No | |
 | I5 | Press Lock all while one folder is open (the error balloon/message). | The message says how many failed, not which. | Partly | |
 | I6 | Settings and the Unlock prompt: before the code, no folder is shown. | Right. | Partly | |
 | I7 | After Unlock… + code: list is shown. Then **close the window / minimize it**. Reopen. | The list is hidden again. | Partly | |

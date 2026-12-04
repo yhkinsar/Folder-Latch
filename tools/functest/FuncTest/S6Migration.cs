@@ -157,7 +157,7 @@ internal static partial class Scenarios
             }
 
             var r = App.Main() is { } mw ? App.Row(mw, "Private-Big") ?? "" : "";
-            if (r.Contains("did not finish") || App.UiLogText().Contains("could not finish updating"))
+            if (r.Contains("did not finish")) // 2.0.2: on the row after the code only, no tray message
             {
                 failedNote = r + " / " + Env.Tail(App.UiLogText(), 200);
                 return true;

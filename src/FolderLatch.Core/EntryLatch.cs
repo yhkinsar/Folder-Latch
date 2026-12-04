@@ -98,6 +98,20 @@ public static class EntryLatch
         return results.Count(r => r.Error is not null && ToPublic(r.State, r.Path) == LatchState.Unlocked);
     }
 
+    /// <summary>
+    /// Row note (after the code only; nothing is shown before it) for a folder whose conversion to the 2.0 lock failed.
+    /// It stays locked the old way, or as it is, and the next start tries again.
+    /// </summary>
+    public static string NotUpdatedNote(string error) =>
+        $"Not updated to the new lock yet (FolderLatch tries again at the next start): {error}";
+
+    /// <summary>
+    /// Row note (after the code only) for a folder whose one-time conversion (migration M2) did not finish. It stays
+    /// locked; the next start tries again.
+    /// </summary>
+    public static string UpdateNotFinishedNote(string error) =>
+        $"Updating this folder did not finish; it stays locked and FolderLatch tries again at the next start: {error}";
+
     /// <summary>A Conflict entry whose data is not fully locked (<see cref="JunctionLatch.NeedsHiding"/>): the app repairs it silently.</summary>
     public static bool NeedsHiding(FolderEntry entry)
     {

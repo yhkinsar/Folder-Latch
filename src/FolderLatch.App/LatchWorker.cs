@@ -13,7 +13,9 @@ namespace FolderLatch.App;
 /// Sign-out, shutdown and exit lock synchronously on the calling thread (<see cref="LockNow"/>) without touching the
 /// settings; <see cref="StoreGate"/> keeps them, the worker and <c>--lock</c> in another process off the same folder.
 /// </para>
-/// Callbacks and <see cref="Changed"/> / <see cref="Notice"/> run on the UI thread through the
+/// Problems of a folder (e.g. its conversion could not finish) are kept as notes and shown only on its row after the
+/// code (<see cref="WorkerView.Notes"/>), never as a tray message.
+/// Callbacks and <see cref="Changed"/> run on the UI thread through the
 /// <see cref="SynchronizationContext"/> captured at start (never through a form that may be disposed).
 /// </summary>
 internal sealed class LatchWorker : IDisposable
@@ -74,9 +76,6 @@ internal sealed class LatchWorker : IDisposable
 
     /// <summary>Raised on the UI thread after every change of state, settings or conversion progress.</summary>
     public event Action<WorkerView>? Changed;
-
-    /// <summary>Raised on the UI thread with a tray message that names no folder.</summary>
-    public event Action<string>? Notice;
 
     /// <summary>The latest view (UI thread).</summary>
     public WorkerView View
@@ -319,7 +318,6 @@ internal sealed class LatchWorker : IDisposable
 
     private void Startup(bool lockOnStart)
     {
-        var failures = 0;
         foreach (var entry in _settings.Folders.ToList())
         {
             if (lockOnStart)
@@ -333,13 +331,8 @@ internal sealed class LatchWorker : IDisposable
                 continue;
             }
 
-            // Counted for the balloon only if the folder really is still at its path ("locked the old way"). One already in
-            // the store whose adoption can't finish (e.g. something else at its path) shows as Locked; the folder list
-            // says why after the code.
-            if (!TryConvert(entry) && !IdFolderExists(entry))
-            {
-                failures++;
-            }
+            // A failure is noted on the folder's row only (after the code); nothing is shown before the code.
+            TryConvert(entry);
         }
 
         if (lockOnStart)
@@ -349,12 +342,6 @@ internal sealed class LatchWorker : IDisposable
 
         EnsureMigration();
         Publish(null);
-        if (failures > 0)
-        {
-            Post(() => Notice?.Invoke(
-                $"FolderLatch could not update {failures} folder(s) to its new lock yet, so they are locked the old way. " +
-                "It tries again at the next start."));
-        }
     }
 
     /// <summary>
@@ -429,7 +416,7 @@ internal sealed class LatchWorker : IDisposable
         }
         catch (Exception ex) when (IsFileSystemError(ex))
         {
-            _notes[entry.Path] = ex.Message;
+            _notes[entry.Path] = EntryLatch.NotUpdatedNote(ex.Message); // shown on its row after the code
             return false;
         }
         finally
@@ -782,12 +769,7 @@ internal sealed class LatchWorker : IDisposable
         }
         else if (error is not null)
         {
-            _notes[path] = $"Updating this folder did not finish: {error}";
-            if (entry is null || EntryLatch.GetState(entry) != LatchState.Conflict)
-            {
-                // Not for a Conflict (it shows as Locked before the code; the list says what is at its path after the code).
-                Post(() => Notice?.Invoke("FolderLatch could not finish updating a folder. It stays locked; FolderLatch tries again at the next start."));
-            }
+            _notes[path] = EntryLatch.UpdateNotFinishedNote(error); // shown on its row after the code; nothing before it
         }
 
         Publish([path]);

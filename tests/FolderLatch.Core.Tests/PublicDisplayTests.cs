@@ -104,6 +104,22 @@ public sealed class PublicDisplayTests : IDisposable
     }
 
     [Fact]
+    public void Conversion_failures_are_row_notes_that_say_what_happened_and_what_happens_next()
+    {
+        // Shown only on the folder's row after the code (no tray message before the code).
+        var notUpdated = EntryLatch.NotUpdatedNote("Close programs using this folder.");
+        Assert.StartsWith("Not updated to the new lock yet", notUpdated, StringComparison.Ordinal);
+        Assert.Contains("next start", notUpdated, StringComparison.Ordinal);
+        Assert.EndsWith("Close programs using this folder.", notUpdated, StringComparison.Ordinal);
+
+        var notFinished = EntryLatch.UpdateNotFinishedNote("2 item(s) inside could not be updated.");
+        Assert.Contains("did not finish", notFinished, StringComparison.Ordinal); // functional test s6 looks for it
+        Assert.Contains("stays locked", notFinished, StringComparison.Ordinal);
+        Assert.EndsWith("2 item(s) inside could not be updated.", notFinished, StringComparison.Ordinal);
+        Assert.DoesNotContain(_v2.Folder.Path, notUpdated + notFinished, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Migrating_entry_with_an_empty_folder_at_its_path_shows_Locked_and_nothing_is_removed()
     {
         // Independent review (2.0.2) B8: it displayed Unlocked while hidden.

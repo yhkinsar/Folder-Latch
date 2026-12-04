@@ -262,7 +262,10 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   counts as a failure only if it still carries the old deny (2.0.1: before, one such item kept the folder "Updating"
   and locked for ever). The same rule applies when Unlock removes an old lock.
 - A folder that can't be converted (something open inside) stays a v1 entry, is locked the old way (fails closed) and is
-  tried again at the next start; a balloon gives the count, no names.
+  tried again at the next start. Since 2.0.2 there is no tray message for it (nothing that signals a problem shows
+  before the code): after the code its row says "Not updated to the new lock yet (FolderLatch tries again at the next
+  start): …". A one-time conversion (M2) that did not finish likewise shows only on its row ("Updating this folder did
+  not finish; it stays locked …").
 - **Downgrade to 1.0** is not supported and fails safe: 1.0 finds no `folderlatch.settings.json` and runs Setup; a
   locked v2 folder can't be chosen (its path doesn't exist). Lock all folders before going back, then use RECOVERY.
 
@@ -279,8 +282,9 @@ People who don't know the code must not learn which folders are latched:
 - The **status window** shows only the overall state until Unlock… and the code. Then it lists the folders
   (folder name, state, location). The list hides again when the window is closed or minimized, on Lock all and on
   Windows lock. Settings also asks for the code first.
-- Error messages reachable without the code (Lock all, `--lock`, conversion balloons) give counts of failures, not
-  names, and count only folders that still show Unlocked.
+- Error messages reachable without the code (Lock all, Exit, `--lock`) give counts of failures, not names, and count
+  only folders that still show Unlocked. Conversion problems have no tray message (2.0.2); they show on the folder's
+  row after the code.
 - **Recover folders…** is offered after the code (2.0.2): in the folder list after Unlock… and in Settings, while some
   folder needs recovery. It asks for the code again before anything else. Its result is a message box with counts only,
   never a balloon.
