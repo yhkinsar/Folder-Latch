@@ -18,13 +18,16 @@
        (without administrator rights a storage folder's block is lifted for a moment to read it during scanning, and
        put back).
     3. Puts every folder back at its old path as a normal folder: removes FolderLatch's blocks (Deny rules), its links
-       and its storage folders. It never deletes or overwrites your files.
-    4. Removes FolderLatch's settings (folderlatch2.settings.json, folderlatch.settings.json) and its "start with
-       Windows" entry, so FolderLatch is fully un-set-up. A copy of each settings file is kept in %TEMP% first.
+       and its storage folders. It never deletes or overwrites your files. An EMPTY folder at an old path (for example a
+       link FolderLatch was making when it was stopped) is removed, only if it is still empty right before, and the
+       folder put back there; the list says so before the question. The folder keeps its own Hidden attribute.
+    4. Removes FolderLatch's settings (folderlatch2.settings.json, folderlatch.settings.json, the copies the app kept of
+       a damaged one: folderlatch2.settings.damaged*.json) and its "start with Windows" entry, so FolderLatch is fully
+       un-set-up. A copy of each settings file is kept in %TEMP% first.
     5. Shows a summary and writes a log file next to this script (or in %TEMP%).
 
   A folder is skipped and left exactly where it is (the summary says where) when:
-    - something else is now at its old path,
+    - something else (anything but an empty folder) is now at its old path,
     - FolderLatch's note of its old path (the ".origin" file) is missing, damaged or names another place,
     - two storage folders claim the same old path.
   It never guesses a path. Move such a folder by hand (docs/RECOVERY.md).
@@ -613,8 +616,61 @@ namespace FolderLatchRecovery
         }
 
         /// <summary>
+        /// Every name (hard link) of the file at <paramref name="path"/> as full paths on its drive (FindFirstFileNameW /
+        /// FindNextFileNameW). Throws if they can't be read.
+        /// </summary>
+        public static List<string> HardLinkNames(string path)
+        {
+            string root = Path.GetPathRoot(path);
+            List<string> names = new List<string>();
+            StringBuilder sb = new StringBuilder(1024);
+            uint length = (uint)sb.Capacity;
+            IntPtr find = FindFirstFileNameW(LongPath(path), 0, ref length, sb);
+            if (find == new IntPtr(-1) && Marshal.GetLastWin32Error() == 234)
+            {
+                sb = new StringBuilder((int)length + 1);
+                length = (uint)sb.Capacity;
+                find = FindFirstFileNameW(LongPath(path), 0, ref length, sb);
+            }
+            if (find == new IntPtr(-1)) throw Error("Could not read the names of", path);
+            try
+            {
+                while (true)
+                {
+                    names.Add(Join(root, sb.ToString().TrimStart('\\')));
+                    length = (uint)sb.Capacity;
+                    if (FindNextFileNameW(find, ref length, sb)) continue;
+                    int code = Marshal.GetLastWin32Error();
+                    if (code == 234)
+                    {
+                        sb = new StringBuilder((int)length + 1);
+                        length = (uint)sb.Capacity;
+                        if (FindNextFileNameW(find, ref length, sb)) continue;
+                        code = Marshal.GetLastWin32Error();
+                    }
+                    if (code == 38) break; // ERROR_HANDLE_EOF: no more names
+                    throw Error(code, "Could not read the names of", path);
+                }
+            }
+            finally
+            {
+                FindClose(find);
+            }
+            return names;
+        }
+
+        static uint LinkCount(SafeFileHandle h)
+        {
+            BY_HANDLE_FILE_INFORMATION info;
+            if (!GetFileInformationByHandle(h, out info)) throw Error("Could not read the link count", "");
+            return info.NumberOfLinks;
+        }
+
+        /// <summary>
         /// Removes the v2 deny from each recorded target, opened by its file ID (as FolderLatch does), but only if the item
-        /// is still inside <paramref name="root"/>. Returns {lifted, unchanged, missing, outside, errors}.
+        /// is still inside <paramref name="root"/>. Exception (as the app): a hard-linked file one of whose names is inside
+        /// <paramref name="root"/> (2.0.0/2.0.1 denied such files) gets its deny removed even when its final path is the
+        /// outside name. Returns {lifted, unchanged, missing, outside, errors}.
         /// </summary>
         public static int[] LiftTargets(string root, string[] fileIds)
         {
@@ -635,8 +691,21 @@ namespace FolderLatchRecovery
                     {
                         try
                         {
-                            if (!IsInside(FinalPath(h), rootFinal)) { outside++; continue; }
-                            if (SetV2Deny(h, IsDirectory(h) ? FolderMask : FileMask, false, id)) lifted++; else unchanged++;
+                            string final = FinalPath(h);
+                            bool isDirectory = IsDirectory(h);
+                            if (!IsInside(final, rootFinal))
+                            {
+                                bool nameInside = false;
+                                if (!isDirectory && LinkCount(h) > 1)
+                                {
+                                    foreach (string name in HardLinkNames(final))
+                                    {
+                                        if (IsInside(name, rootFinal)) { nameInside = true; break; }
+                                    }
+                                }
+                                if (!nameInside) { outside++; continue; }
+                            }
+                            if (SetV2Deny(h, isDirectory ? FolderMask : FileMask, false, id)) lifted++; else unchanged++;
                         }
                         catch (Exception)
                         {
@@ -1011,6 +1080,12 @@ namespace FolderLatchRecovery
         static extern bool FindClose(IntPtr h);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern IntPtr FindFirstFileNameW(string fileName, uint flags, ref uint length, StringBuilder linkName);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool FindNextFileNameW(IntPtr find, ref uint length, StringBuilder linkName);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         static extern uint GetFileAttributesW(string path);
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -1310,6 +1385,13 @@ function Get-SettingsFiles {
             $f = Join-Path $d $name
             if (Test-Path -LiteralPath $f -PathType Leaf) { $files.Add($f) }
         }
+        # Copies the app kept of a settings file it could not read (folderlatch2.settings.damaged.json, -2, -3, ...; also
+        # the 1.0 name): folder paths in plain text and an old code hash.
+        if (Test-Path -LiteralPath $d -PathType Container) {
+            foreach ($c in @(Get-ChildItem -LiteralPath $d -Force -File -Filter 'folderlatch*.settings.damaged*.json' -ErrorAction SilentlyContinue)) {
+                if ($c.Name -match '^folderlatch2?\.settings\.damaged(-\d+)?\.json$') { $files.Add($c.FullName) }
+            }
+        }
     }
     return , $files.ToArray()
 }
@@ -1506,7 +1588,7 @@ $seenV1 = @{}
 function New-Item2([string]$Kind, [string]$OldPath) {
     return [pscustomobject]@{
         Kind = $Kind; Path = $OldPath; Store = $null; Id = $null; IdFolder = $null; Problem = $null; NeedsAdmin = $false
-        Items = $null; Record = $null; Sweep = $false; Status = 'Found'; Note = $null; StoreInfo = $null
+        Items = $null; Record = $null; Sweep = $false; Status = 'Found'; Note = $null; StoreInfo = $null; EmptyAtPath = $false
     }
 }
 
@@ -1629,16 +1711,24 @@ foreach ($store in $stores) {
             }
 
             $at = Get-AtOldPath $oldPath $idFolder
+            $emptyAtPath = $false
             if ($at -eq 'RealFolder' -or $at -eq 'Other') {
                 if ($at -eq 'RealFolder' -and (Test-EmptyFolder $idFolder)) {
                     $item.Kind = 'Leftover'
                     $item.Note = 'already back at its path; only FolderLatch''s leftovers remain'
                     $item.Record = Read-DenyRecord $recordPath
+                    $storeItems.Add($item)
+                    continue
+                } elseif ($at -eq 'RealFolder' -and (Test-EmptyFolder $oldPath)) {
+                    # An EMPTY folder at the path (e.g. a link FolderLatch was making when it was stopped): you run this
+                    # script to put everything back, so it is removed (only if still empty, checked again just before) and
+                    # the folder is put back there. Listed before the one question.
+                    $emptyAtPath = $true
                 } else {
                     $item.Problem = "something else is now at its old path. Your folder is left where it is: $idFolder"
+                    $storeItems.Add($item)
+                    continue
                 }
-                $storeItems.Add($item)
-                continue
             }
 
             $migrating = $false
@@ -1646,12 +1736,17 @@ foreach ($store in $stores) {
             if ($migrating) { $item.Kind = 'Migrating' }
             elseif ($at -eq 'OurJunction') { $item.Kind = 'V2Unlocked' }
             else { $item.Kind = 'V2Locked' }
+            $item.EmptyAtPath = $emptyAtPath
             $item.Record = Read-DenyRecord $recordPath
             # Sweep (check every item inside) when the list of blocked files can't be used: any 2.0 kind whose record
             # exists but is damaged, and a locked folder without one. The record is deleted only after the sweep.
             if (-not $item.Record.Ok -and ($item.Record.Exists -or $item.Kind -eq 'V2Locked')) {
                 $item.Sweep = $true
                 $item.Note = 'its list of blocked files is ' + $(if ($item.Record.Exists) { 'damaged' } else { 'missing' }) + '; every item inside will be checked (slower)'
+            }
+            if ($emptyAtPath) {
+                $emptyNote = 'an EMPTY folder is at its old path; it is removed (only if still empty) and your folder put back there'
+                $item.Note = if ($item.Note) { "$emptyNote; $($item.Note)" } else { $emptyNote }
             }
             if ($store.NeedsAdmin) { $item.NeedsAdmin = $true }
             elseif (-not $IsAdmin) {
@@ -1803,7 +1898,8 @@ function Restore-V2($Item) {
     $store = $Item.Store; $idFolder = $Item.IdFolder; $oldPath = $Item.Path
 
     $at = Get-AtOldPath $oldPath $idFolder
-    if ($at -ne 'Nothing' -and $at -ne 'OurJunction') {
+    $emptyListed = $Item.EmptyAtPath -and $at -eq 'RealFolder' -and (Test-EmptyFolder $oldPath)
+    if ($at -ne 'Nothing' -and $at -ne 'OurJunction' -and -not $emptyListed) {
         $Item.Status = 'Skipped'
         $Item.Problem = "something else is now at its old path. Your folder is left where it is: $idFolder"
         return
@@ -1836,9 +1932,10 @@ function Restore-V2($Item) {
         if ($t[1] -gt 0) { throw "$($t[1]) item(s) inside could not be updated; the folder stays where it is: $idFolder" }
     }
 
-    # 3. the folder's own block
+    # 3. the folder's own block. Hidden is the folder's own attribute (FolderLatch 2.0 never sets it) and stays; Hidden +
+    # System together come from a 1.0 lock (a conversion that stopped half-way) and are cleared.
     [void]$FL::SetV2Deny($idFolder, 1, $false)
-    [void]$FL::ClearHiddenSystem($idFolder)
+    if ($Item.Kind -eq 'Migrating' -or ($FL::GetAttributes($idFolder) -band 0x4) -ne 0) { [void]$FL::ClearHiddenSystem($idFolder) }
     if ($Item.Kind -ne 'Migrating' -and $FL::HasStaleV1Inside($idFolder)) {
         Say '  A conversion from 1.0 stopped half-way; finishing the permissions inside...'
         $t = $FL::ResetRemovingOldLock($idFolder, $progressItems)
@@ -1867,8 +1964,17 @@ function Restore-V2($Item) {
         }
     }
     $removedLink = $false
-    if ((Get-AtOldPath $oldPath $idFolder) -eq 'OurJunction') {
+    $at = Get-AtOldPath $oldPath $idFolder
+    if ($at -eq 'OurJunction') {
         $FL::RemoveJunction($oldPath, $idFolder); $removedLink = $true
+    } elseif ($at -eq 'RealFolder' -and $emptyListed) {
+        # The EMPTY folder listed before the question: checked again right now; RemoveDirectory fails if anything is inside.
+        if (-not (Test-EmptyFolder $oldPath) -or -not $FL::RemoveEmptyFolder($oldPath)) {
+            throw "something was put into the empty folder at its old path meanwhile; it is left alone. Your folder is unblocked and stays in: $idFolder"
+        }
+        Write-Log "  empty folder at the old path removed: $oldPath"
+    } elseif ($at -ne 'Nothing') {
+        throw "something else is now at its old path. Your folder is unblocked and stays in: $idFolder"
     }
 
     # 5. move the folder back (same drive: a rename; never overwrites)

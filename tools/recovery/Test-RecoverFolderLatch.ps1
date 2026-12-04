@@ -206,6 +206,10 @@ function Test-MultiTwoDrives([string]$Exe, [string]$Tag) {
         else { Check ((Get-Item -LiteralPath $f -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) "set-up: $(Split-Path -Leaf $f) is a link" }
     }
     Reset-FakeSettings
+    # The copies the app keeps of a settings file it could not read (plain-text paths, an old code hash; review 2.0.2 B3).
+    Set-Content -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged.json') -Value '{ damaged' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged-2.json') -Value '{ damaged 2' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged-notes.json') -Value 'not the app''s' -Encoding utf8
     $backupsBefore = (Get-Backups).Count
 
     $r = Invoke-Recover $Exe @($ph, $pe) 'Y' -AppFolders @($FakeApp)
@@ -216,11 +220,14 @@ function Test-MultiTwoDrives([string]$Exe, [string]$Tag) {
     Check ((Get-Links $ph).Count -eq 0 -and (Get-Links $pe).Count -eq 0) 'no link left'
     Check (-not (Test-Path -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.json'))) 'settings file removed'
     Check (-not (Test-Path -LiteralPath (Join-Path $FakeApp 'folderlatch.settings.json'))) 'old settings file next to the app removed'
+    Check (-not (Test-Path -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged.json')) -and
+        -not (Test-Path -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged-2.json'))) 'kept damaged settings copies removed'
+    Check (Test-Path -LiteralPath (Join-Path $FakeSettings 'folderlatch2.settings.damaged-notes.json')) 'a file that only looks similar is left alone'
     $backups = Get-Backups
     Check ($backups.Count -eq $backupsBefore + 1) 'one settings backup in TEMP'
     if ($backups.Count -gt 0) {
         $newest = $backups | Sort-Object Name | Select-Object -Last 1
-        Check (@(Get-ChildItem -LiteralPath $newest.FullName -Filter '*.json').Count -eq 2) 'backup holds both settings files'
+        Check (@(Get-ChildItem -LiteralPath $newest.FullName -Filter '*.json').Count -eq 4) 'backup holds both settings files and both damaged copies'
     }
     Check ($r.Output -match 'copy of the settings is in') 'tells where the backup is'
 
@@ -313,6 +320,67 @@ function Test-Occupied([string]$Exe, [string]$Tag) {
     $r2 = Invoke-Recover $Exe @($parent) 'Y'
     Check ($r2.Exit -eq 0) "after moving the other folder away: exit code 0 (was $($r2.Exit))"
     Assert-Restored $old $before 'folder'
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
+function Test-EmptyFolderAtPath([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag empty folder at the path"
+    Write-Host '  case: an EMPTY folder at the old path (a link cut off while it was made): removed, folder put back' -ForegroundColor Cyan
+    $parent = Join-Path $RootE "$Tag\emptyatpath"
+    $locked = Join-Path $parent 'Was locked'; $unlocked = Join-Path $parent 'Was unlocked'; $full = Join-Path $parent 'Not empty'
+    New-Tree $locked @('a.txt', 'b\c.txt'); New-Tree $unlocked @('u.txt'); New-Tree $full @('f.txt')
+    $bl = Get-Snapshot $locked; $bu = Get-Snapshot $unlocked
+    $idl = Split-Path -Leaf (Invoke-Harness locked $locked 'a.txt')
+    $idu = Split-Path -Leaf (Invoke-Harness unlocked $unlocked)
+    $idf = Split-Path -Leaf (Invoke-Harness locked $full)
+    New-Item -ItemType Directory -Path $locked | Out-Null                      # empty folder where the locked one was
+    [System.IO.Directory]::Delete($unlocked)                                     # the link only
+    New-Item -ItemType Directory -Path $unlocked | Out-Null
+    New-Tree $full @('someone else.txt')                                         # NOT empty: never touched
+    $other = Get-Snapshot $full
+    Check ((Invoke-Harness state $locked $idl) -eq 'Conflict' -and (Invoke-Harness state $unlocked $idu) -eq 'Conflict') 'set-up: the app reads both as Conflict'
+    Reset-FakeSettings
+
+    $r = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r.Exit -eq 1) "exit code 1: the occupied one is left behind (was $($r.Exit))"
+    Check ($r.Output -match 'Put all 2 folder\(s\) back') 'both empty-folder cases are listed to put back'
+    Check (([regex]::Matches($r.Output, 'an EMPTY folder is at its old path')).Count -eq 2) 'the list says an empty folder is at their old path'
+    Check ($r.Output -match 'something else is now at its old path') 'the not-empty one is reported, not changed'
+    Assert-Restored $locked $bl 'locked folder'
+    Assert-Restored $unlocked $bu 'unlocked folder'
+    Check (((Compare-Object @($other) @(Get-Snapshot $full)) | Measure-Object).Count -eq 0) 'the not-empty folder at the path is unchanged'
+    Check ((Invoke-Harness state $full $idf) -eq 'Conflict') 'its own folder stays in the store'
+    Rename-Item -LiteralPath $full -NewName 'Not empty (other)'
+    $r2 = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r2.Exit -eq 0) "after moving it away: exit code 0 (was $($r2.Exit))"
+    Check ((Get-Stores $parent).Count -eq 0) 'no store left'
+}
+
+function Test-HardLinkAndHidden([string]$Exe, [string]$Tag) {
+    $script:Case = "$Tag hard link + Hidden"
+    Write-Host '  case: an old deny on a hard-linked target (its ID opens under the outside name); the folder''s own Hidden stays' -ForegroundColor Cyan
+    $parent = Join-Path $RootH "$Tag\hardlink"
+    $old = Join-Path $parent 'Own hidden'
+    New-Tree $old @('a.txt', 'linked.txt', 'd\e.txt')
+    [System.IO.File]::SetAttributes($old, [IO.FileAttributes]::Directory -bor [IO.FileAttributes]::Hidden)
+    $before = Get-Snapshot $old
+    $id = Split-Path -Leaf (Invoke-Harness locked $old 'a.txt')
+    $outside = Join-Path $parent 'outside-name.txt'
+    [void](Invoke-Harness hardlink-deny $old $id 'linked.txt' $outside)
+    $blocked = $false; try { [void][System.IO.File]::ReadAllText($outside) } catch { $blocked = $true }
+    Check $blocked 'set-up: the outside name is blocked too'
+    Reset-FakeSettings
+
+    $r = Invoke-Recover $Exe @($parent) 'Y'
+    Check ($r.Exit -eq 0) "exit code 0 (was $($r.Exit))"
+    Check (Test-Path -LiteralPath $old -PathType Container) 'folder is back at its path'
+    $item = Get-Item -LiteralPath $old -Force
+    Check (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'a real folder, not a link'
+    Check ([bool]($item.Attributes -band [IO.FileAttributes]::Hidden)) 'the folder''s own Hidden attribute is kept'
+    Check (-not ($item.Attributes -band [IO.FileAttributes]::System)) 'not System'
+    Check ((Compare-Object @($before) @(Get-Snapshot $old) | Measure-Object).Count -eq 0) 'same items and hashes'
+    Check ((Get-EveryoneDenies $parent).Count -eq 0) 'no Deny Everyone left (the hard-linked file included)'
+    Check ([System.IO.File]::ReadAllText($outside) -eq [System.IO.File]::ReadAllText((Join-Path $old 'linked.txt'))) 'the outside name opens'
     Check ((Get-Stores $parent).Count -eq 0) 'no store left'
 }
 
@@ -521,7 +589,7 @@ foreach ($exe in $shells) {
     Write-Host "== $exe ($version)" -ForegroundColor Cyan
     foreach ($r in $Roots) { $d = Join-Path $r $tag; if (Test-Path -LiteralPath $d) { Remove-CaseFolder $d } }
     $p0 = $script:Pass; $f0 = $script:Fail
-    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-TornRecord', 'Test-DamagedRecordUnlocked', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
+    foreach ($case in @('Test-MultiTwoDrives', 'Test-LongPath', 'Test-V1AndMigrating', 'Test-Occupied', 'Test-EmptyFolderAtPath', 'Test-HardLinkAndHidden', 'Test-MissingOrigin', 'Test-DamagedRecord', 'Test-TornRecord', 'Test-DamagedRecordUnlocked', 'Test-MigratingBeforeMove', 'Test-DuplicateOrigin', 'Test-QuickPass', 'Test-WhatIfAndNo')) {
         try {
             & $case $exe $tag
         } catch {
