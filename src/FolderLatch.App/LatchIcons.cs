@@ -28,7 +28,7 @@ internal static partial class LatchIcons
             LatchState.Locked => PadlockArt.LockedColor,
             LatchState.Unlocked => PadlockArt.UnlockedColor,
             LatchState.Missing => PadlockArt.MissingColor,
-            _ => PadlockArt.AttentionColor, // needs attention (Conflict, NotAdopted, NeedsRepair)
+            _ => PadlockArt.AttentionColor, // needs attention: after the code only (the tray never gets it)
         };
 
         using var bmp = PadlockArt.Render(size, color, open: state == LatchState.Unlocked);

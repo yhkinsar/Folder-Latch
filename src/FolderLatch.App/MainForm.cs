@@ -110,12 +110,12 @@ internal sealed class MainForm : Form
     public bool AllowClose { get; set; }
 
     /// <param name="overall">
-    /// Unlocked (any unlocked), a "needs attention" state (Conflict, NotAdopted, NeedsRepair), Locked (all present folders
-    /// locked) or Missing (none found).
+    /// Before the code only Unlocked (any unlocked), Locked or Missing (<see cref="WorkerView.PublicOverall"/>); after the
+    /// code (list shown) the real state, which can be "needs attention" (Conflict, NotAdopted, NeedsRecovery).
     /// </param>
     /// <param name="folders">The folder list, or null to keep it hidden (code not entered).</param>
-    /// <param name="offerRecover">Show "Recover folders…" (some folder's storage can't be opened on this account; no names).</param>
-    /// <param name="canLockAll">Enable Lock all (<see cref="WorkerView.CanLockAll"/>).</param>
+    /// <param name="offerRecover">Show "Recover folders…" (after the code only: some folder's storage can't be opened on this account).</param>
+    /// <param name="canLockAll">Enable Lock all (<see cref="WorkerView.PublicCanLockAll"/> before the code, <see cref="WorkerView.CanLockAll"/> after).</param>
     public void UpdateView(string title, LatchState overall, string detail, IReadOnlyList<FolderRow>? folders,
         string shortcutText, bool shortcutProblem, bool offerRecover, bool canLockAll)
     {
@@ -149,7 +149,7 @@ internal sealed class MainForm : Form
         _unlockButton.Visible = !revealed;
         _listCard.Visible = revealed;
         _recoverButton.Visible = offerRecover;
-        _lockAllButton.Enabled = canLockAll; // also "needs attention" and a hidden folder that needs a repair: Lock all repairs or reports
+        _lockAllButton.Enabled = canLockAll; // after the code also "needs attention" and a folder that needs a repair
 
         if (revealed)
         {

@@ -117,7 +117,8 @@ internal static class Program
 
             // The running copy (if any) re-reads its folders now: its tray and window show the new state at once.
             SingleInstance.SignalRefresh();
-            var failed = results.Count(r => r.Error is not null);
+            // Anyone can run --lock: only folders that still show Unlocked count (EntryLatch.ToPublic).
+            var failed = EntryLatch.CountVisibleFailures(results);
             if (failed == 0)
             {
                 return 0;
