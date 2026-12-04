@@ -1,0 +1,37 @@
+[12:39:51] ===== scenario s6big =====
+[12:39:51] rebuilding the environment with 552,000 items (long)
+[12:41:01] PASS 6-migration-552k environment with 552,000 items: exit 0
+[12:41:01] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[12:41:47] PASS 6-migration-552k v1.0 lock of the three folders: exp:0x21:ContainerInherit, ObjectInherit / exp:0x21:ContainerInherit, ObjectInherit / exp:0x21:ContainerInherit, ObjectInherit
+[12:41:47] started FolderLatch  pid 48728
+[12:41:47] PASS 6-migration-552k settings migrated: v3 True; status Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating
+[12:41:48] PASS 6-migration-552k status window while converting (no code): Locked. Enter your code to see your folders.
+[12:41:48] PASS 6-migration-552k tooltip while converting: 12:41:47.806	tooltip	FolderLatch (locked)
+12:41:47.815	icon	Locked
+
+[12:41:48] PASS 6-migration-552k Private-Big Migrating, folders hidden: Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[12:41:50] killed own FolderLatch pid 48728
+[12:41:50] started FolderLatch  pid 16432
+[12:41:50] PASS 6-migration-552k restart mid-conversion resumes: killed at 3 s (Locked. Enter your code to see your folders.); status Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating; after restart Private-Big=Migrating; Private-Photos=Migrating; Private-Docs=Migrating
+[12:41:55] PASS 6-migration-552k window responsive during conversion: worst 0 ms over 5 s
+[12:41:56] PASS 6-migration-552k row while converting (after the code): Private-Big, Updating¡K 119,148 items
+[12:41:57] PASS 6-migration-552k Remove refused while converting: ¡§Private-Big¡¨ is being updated. Remove it again when the update has finished.
+[12:41:58] PASS 6-migration-552k unlock during conversion waits: Private-Big, Updating¡K 156,646 items ¡P unlocks when done
+[12:42:40] PASS 6-migration-552k conversion finishes; the waiting unlock runs: Private-Big=Adopted; Private-Photos=Adopted; Private-Docs=Adopted; Big Unlocked
+[12:42:40] PASS 6-migration-552k folders never visible during conversion: never visible
+[12:42:41] PASS 6-migration-552k sample: no deny on folder roots and known files: none
+[12:43:46] PASS 6-migration-552k full scan: no deny entry anywhere in Private-Big: 552015 objects checked, 0 with deny
+[12:43:46] PASS 6-migration-552k full scan: no deny entry anywhere in Private-Photos: 308 objects checked, 0 with deny
+[12:43:46] PASS 6-migration-552k full scan: no deny entry anywhere in Private-Docs: 50 objects checked, 0 with deny
+[12:43:46] PASS 6-migration-552k converted folders: no Hidden/System left: Directory / Directory / Directory
+[12:43:50] PASS 6-migration-552k converted folders: all files: Private-Big 527030/24984 (expected 527030/24984, errors 0); Private-Photos 302/5 (expected 302/5, errors 0); Private-Docs 45/4 (expected 45/4, errors 0)
+[12:43:50] PASS 6-migration-552k converted folders lock the v2 way: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[12:43:50] killed own FolderLatch pid 16432
+[12:43:50] rebuilding the standard 50k environment
+[12:45:15] PASS 6-migration-552k standard 50k environment rebuilt: exit 0
+[12:45:15] done: 21 PASS, 0 FAIL
+exit 0

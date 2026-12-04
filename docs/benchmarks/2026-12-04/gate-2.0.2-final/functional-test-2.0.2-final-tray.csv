@@ -1,0 +1,6 @@
+run,scenario,step,expected,actual,result,evidence,fixed_in
+2.0.2-final,tray-visible,tray icon present with tooltip,a notification-area button named 'FolderLatch (unlocked)',FolderLatch (unlocked),PASS,,
+2.0.2-final,tray-visible,real keyboard shortcut Ctrl+Alt+Shift+F9 (SendInput) locks all,all Locked,Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked,PASS,,
+2.0.2-final,tray-visible,tray tooltip after locking (current = last line of the UIA name),"'FolderLatch (locked)', no names",FolderLatch (unlocked) FolderLatch (locked),PASS,"class SystemTray.NormalButton, control 按鈕, help ''; chars between: ",
+2.0.2-final,tray-visible,tray menu items,"Open FolderLatch, Unlock…, Lock all, Settings…, Exit — no folder names",Open FolderLatch | Unlock… | Lock all | Settings… |  | Exit,PASS,,
+2.0.2-final,tray-visible,tray Exit locks all and exits,"all Locked, process exited",exited True; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked,PASS,,
