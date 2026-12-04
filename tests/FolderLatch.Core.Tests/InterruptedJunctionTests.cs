@@ -154,6 +154,77 @@ public sealed class InterruptedJunctionTests : IDisposable
     }
 
     [Fact]
+    public void SomethingAppearsAtThePathDuringUnlock_U3LeavesItAlone_FolderStaysHidden_RepairDeniesAgain()
+    {
+        var folder = _v2.Locked();
+        Action<string> appearsAfterU2 = step =>
+        {
+            if (step == "U2")
+            {
+                Directory.CreateDirectory(folder.Path); // made by someone else between the check and U3
+            }
+        };
+
+        Assert.Throws<IOException>(() => JunctionLatch.Unlock(folder, appearsAfterU2));
+
+        AssertEmptyFolderLeftAlone(folder);
+        Assert.Equal(DenyRecord.Unlocking, DenyRecord.Read(folder.RecordPath)?.LastState);
+        Assert.Throws<UnauthorizedAccessException>(() => Directory.GetFileSystemEntries(folder.IdFolder)); // still unlistable
+        Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder));
+        Assert.True(JunctionLatch.NeedsHiding(folder)); // its targets lost their deny at U2
+
+        Assert.Equal(LatchState.Conflict, JunctionLatch.Repair(folder, _v2.Scanner));
+        AssertDataHidden(folder);
+        Directory.Delete(folder.Path);
+        _v2.AssertLocked(folder);
+    }
+
+    [Fact]
+    public void Junction_Remove_with_an_expected_target_leaves_a_junction_that_points_elsewhere()
+    {
+        var folder = _v2.Adopted();
+        var elsewhere = Path.Combine(_v2.Root, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Junction.Remove(folder.Path, folder.IdFolder);
+        Junction.Create(folder.Path, elsewhere);
+
+        Assert.Throws<IOException>(() => Junction.Remove(folder.Path, folder.IdFolder));
+
+        Assert.True(Junction.PointsTo(folder.Path, elsewhere));
+        Assert.Equal(LatchState.Conflict, JunctionLatch.GetState(folder)); // not ours: a conflict, left alone
+        Assert.Throws<IOException>(() => JunctionLatch.Lock(folder, _v2.Scanner));
+        Assert.True(Junction.PointsTo(folder.Path, elsewhere));
+        Junction.Remove(folder.Path);
+    }
+
+    [Fact]
+    public void Hard_link_names_that_cant_be_read_count_as_an_error_not_as_deleted()
+    {
+        // Independent review (2.0.2) L4: a not-found from FindFirstFileNameW counted as "deleted": the record went, the deny stayed.
+        Assert.Throws<IOException>(() => JunctionLatch.HasNameInsideForTest(Path.Combine(_v2.Root, "gone.txt"), _v2.Root));
+    }
+
+    [Fact]
+    public void The_silent_repair_covers_NeedsRepair_and_a_Conflict_whose_data_is_not_locked_only()
+    {
+        var folder = _v2.Adopted();
+        var entry = new FolderEntry(folder.Path) { Status = FolderStatus.Adopted };
+        entry.SetStoreId(folder.Id);
+        Assert.False(EntryLatch.NeedsSilentRepair(entry, LatchState.Unlocked));
+
+        CutOffJunction(folder); // Conflict, data reachable
+        Assert.True(EntryLatch.NeedsSilentRepair(entry, EntryLatch.GetState(entry)));
+        entry.Status = FolderStatus.Migrating;
+        Assert.False(EntryLatch.NeedsSilentRepair(entry, LatchState.Conflict)); // never during a conversion
+        entry.Status = FolderStatus.Adopted;
+
+        JunctionLatch.Repair(folder, _v2.Scanner);
+        Assert.False(EntryLatch.NeedsSilentRepair(entry, EntryLatch.GetState(entry))); // data locked: nothing more to do
+        Assert.True(EntryLatch.NeedsSilentRepair(entry, LatchState.NeedsRepair));
+        Directory.Delete(folder.Path);
+    }
+
+    [Fact]
     public void LockAll_ConflictWithHiddenData_WritesNothing()
     {
         var folder = _v2.Locked();

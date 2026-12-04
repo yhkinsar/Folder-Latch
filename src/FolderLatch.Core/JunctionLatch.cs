@@ -315,6 +315,12 @@ public static class JunctionLatch
                     CreateJunction(folder);
                     step?.Invoke("A5");
                     return;
+                case AtOldPath.RealFolder when IsEmptyFolder(folder.IdFolder):
+                    // The folder is at its path and our id folder is EMPTY (an empty folder whose adoption was cut off at
+                    // A5, or a folder put back by hand): only FolderLatch's own leftovers go (empty id folder, record,
+                    // origin, its denies; never anything at the path), then it is adopted as a new one (2.0.2).
+                    ForgetPutBack(folder);
+                    break;
                 default:
                     throw new IOException(ConflictMessage);
             }
@@ -374,10 +380,10 @@ public static class JunctionLatch
 
         foreach (var extra in FindExtraJunctions(folder))
         {
-            Junction.Remove(extra);
+            Junction.Remove(extra, folder.IdFolder);
         }
 
-        Junction.Remove(folder.Path); // the id folder keeps the folder's own Hidden (independent review L18): kept by the move
+        Junction.Remove(folder.Path, folder.IdFolder); // the id folder keeps the folder's own Hidden (independent review L18): kept by the move
         step?.Invoke("R1");
         try
         {
@@ -694,12 +700,12 @@ public static class JunctionLatch
         step?.Invoke("L2");
         if (at == AtOldPath.OurJunction)
         {
-            Junction.Remove(folder.Path); // the link only
+            Junction.Remove(folder.Path, folder.IdFolder); // the link only
         }
 
         foreach (var extra in FindExtraJunctions(folder))
         {
-            Junction.Remove(extra);
+            Junction.Remove(extra, folder.IdFolder);
         }
 
         step?.Invoke("L3");
@@ -879,8 +885,22 @@ public static class JunctionLatch
     }
 
     /// <summary>True if one of the names (hard links) of the file at <paramref name="finalPath"/> is inside <paramref name="root"/>.</summary>
-    private static bool HasNameInside(string finalPath, string root) =>
-        FileIds.GetHardLinkNames(finalPath).Any(name => IsInside(name, root));
+    /// <exception cref="IOException">The names could not be read (any reason, not-found included): the caller counts an
+    /// error and keeps the record, never "deleted since it was recorded" (the file is open, so it exists).</exception>
+    private static bool HasNameInside(string finalPath, string root)
+    {
+        try
+        {
+            return FileIds.GetHardLinkNames(finalPath).Any(name => IsInside(name, root));
+        }
+        catch (Win32Exception ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>Test seam: <see cref="HasNameInside"/>.</summary>
+    internal static bool HasNameInsideForTest(string finalPath, string root) => HasNameInside(finalPath, root);
 
     /// <summary>
     /// For a target that can't be opened for WRITE_DAC: opens it read-only by file ID and checks whether its v2 deny is

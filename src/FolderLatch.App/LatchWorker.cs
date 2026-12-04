@@ -356,8 +356,7 @@ internal sealed class LatchWorker : IDisposable
             ResetIfPutBack(entry);
         }
 
-        var convert = entries.Where(e => e.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending
-                                         && !IdFolderExists(e) && OldStateIsUnlocked(e.Path)).ToList();
+        var convert = entries.Where(e => EntryLatch.NeedsAdoption(e) && OldStateIsUnlocked(e.Path)).ToList();
         var results = LockEntries(entries.Except(convert), _scanner, _stop.Token).ToList();
         foreach (var entry in convert)
         {
@@ -370,7 +369,7 @@ internal sealed class LatchWorker : IDisposable
 
     /// <summary>
     /// An adopted folder put back by hand (docs/RECOVERY.md 2.3 A; state NotAdopted): cleans up FolderLatch's leftovers and
-    /// marks the entry NotAdopted, so the caller adopts it again (<see cref="TryConvert"/>). Only when the owner locks or
+    /// marks the entry NotAdopted, so the caller adopts it again (<see cref="TryConvert"/>). Only when the owner locks (auto-lock included) or
     /// unlocks; a failure is noted and the folder keeps showing "needs attention".
     /// </summary>
     private void ResetIfPutBack(FolderEntry entry)
@@ -443,7 +442,7 @@ internal sealed class LatchWorker : IDisposable
         }
 
         ResetIfPutBack(entry);
-        if (entry.EffectiveStatus is FolderStatus.NotAdopted or FolderStatus.Pending && !IdFolderExists(entry) && !TryConvert(entry))
+        if (EntryLatch.NeedsAdoption(entry) && !TryConvert(entry))
         {
             // Not converted (e.g. something inside is open): unlock it the old way, as v1.0 did, rather than not at all.
             var (outcome, error) = UnlockOld(entry);
@@ -836,9 +835,8 @@ internal sealed class LatchWorker : IDisposable
             {
                 _repairTried.Remove(entry.Path);
             }
-            else if (entry.EffectiveStatus != FolderStatus.Migrating && !_repairTried.Contains(entry.Path)
-                     && !EntryLatch.IsScanIncomplete(entry)
-                     && (raw == LatchState.NeedsRepair || (raw == LatchState.Conflict && EntryLatch.NeedsHiding(entry))))
+            else if (raw is LatchState.NeedsRepair or LatchState.Conflict && !_repairTried.Contains(entry.Path)
+                     && EntryLatch.NeedsSilentRepair(entry, raw))
             {
                 // Silent, toward Locked only. A Conflict: its data is locked where it is; the path is never touched.
                 lock (_sync)

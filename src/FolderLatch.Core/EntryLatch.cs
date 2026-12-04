@@ -99,6 +99,30 @@ public static class EntryLatch
     }
 
     /// <summary>
+    /// True for a NotAdopted or Pending entry whose folder is still (or again) a real folder at its path and not in the
+    /// store: no id folder, or an EMPTY one (an empty folder whose adoption was cut off). The app adopts it (again) with
+    /// <see cref="FolderMigration.Convert(LatchSettings, FolderEntry, SettingsStoreV3)"/> before locking or unlocking it.
+    /// </summary>
+    public static bool NeedsAdoption(FolderEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.EffectiveStatus is not (FolderStatus.NotAdopted or FolderStatus.Pending))
+        {
+            return false;
+        }
+
+        try
+        {
+            return FolderMigration.ResolveFolder(entry) is not { } folder || !Directory.Exists(folder.IdFolder)
+                   || JunctionLatch.GetState(folder) == LatchState.NotAdopted;
+        }
+        catch (Exception ex) when (IsFileSystemError(ex))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Row note (after the code only; nothing is shown before it) for a folder whose conversion to the 2.0 lock failed.
     /// It stays locked the old way, or as it is, and the next start tries again.
     /// </summary>
@@ -111,6 +135,18 @@ public static class EntryLatch
     /// </summary>
     public static string UpdateNotFinishedNote(string error) =>
         $"Updating this folder did not finish; it stays locked and FolderLatch tries again at the next start: {error}";
+
+    /// <summary>
+    /// The app's silent repair (toward Locked only, once per folder until its state changes; the caller keeps that count):
+    /// a NeedsRepair folder, or a Conflict whose data is not fully locked (<see cref="NeedsHiding"/>; the path is never
+    /// touched). Never while the folder is being converted (Migrating) or when its last scan was incomplete (no loop).
+    /// </summary>
+    public static bool NeedsSilentRepair(FolderEntry entry, LatchState raw)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return raw is LatchState.NeedsRepair or LatchState.Conflict && entry.EffectiveStatus != FolderStatus.Migrating
+               && !IsScanIncomplete(entry) && (raw == LatchState.NeedsRepair || NeedsHiding(entry));
+    }
 
     /// <summary>A Conflict entry whose data is not fully locked (<see cref="JunctionLatch.NeedsHiding"/>): the app repairs it silently.</summary>
     public static bool NeedsHiding(FolderEntry entry)

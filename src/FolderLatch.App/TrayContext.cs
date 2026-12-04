@@ -247,8 +247,11 @@ internal sealed class TrayContext : ApplicationContext
         _view = view;
         _settings = view.Settings;
 
+        // Auto-lock follows what anyone sees (2.0.2): every folder that shows Unlocked before the code is locked
+        // automatically, also one put back by hand (the lock sets it up again) or one whose storage this account can't
+        // open while its junction is there. So "Unlocked folders lock automatically after N min" is true for all of them.
         var now = Environment.TickCount64;
-        foreach (var (path, state) in view.States)
+        foreach (var (path, state) in view.PublicStates)
         {
             if (state == LatchState.Unlocked)
             {
@@ -260,7 +263,7 @@ internal sealed class TrayContext : ApplicationContext
             }
         }
 
-        foreach (var stale in _unlockedSince.Keys.Where(k => !view.States.ContainsKey(k)).ToList())
+        foreach (var stale in _unlockedSince.Keys.Where(k => !view.PublicStates.ContainsKey(k)).ToList())
         {
             _unlockedSince.Remove(stale);
         }
@@ -347,11 +350,6 @@ internal sealed class TrayContext : ApplicationContext
             LatchState.Missing => "not found",
             _ => "locked",
         };
-        if (_view.Updating.Count > 0)
-        {
-            stateText += ", updating…";
-        }
-
         var tooltip = $"{name} ({stateText})";
         tooltip = tooltip.Length > 63 ? tooltip[..63] : tooltip;
         if (_tray.Text != tooltip)
@@ -394,9 +392,8 @@ internal sealed class TrayContext : ApplicationContext
         // Without the code: no names, no paths, no counts, and only Locked / Unlocked / not found (the public state). After
         // the code (list shown): the real state, with "needs attention" and the fixes in the rows.
         var overall = _revealed ? _overall : _publicOverall;
-        var detail = _view.Updating.Count > 0 && overall != LatchState.Unlocked
-            ? "Updating… This can take a few minutes. Locked folders stay locked meanwhile."
-            : overall switch
+        // A one-time update of a folder shows only on its row after the code ("Updating… N items").
+        var detail = overall switch
             {
                 LatchState.Unlocked when _settings.AutoLockMinutes > 0 =>
                     $"Unlocked folders lock automatically after {_settings.AutoLockMinutes} min.",
