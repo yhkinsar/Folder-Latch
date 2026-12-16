@@ -136,6 +136,7 @@ internal static partial class Scenarios
         Check(sc, "SystemEvents window found", "found", bw != IntPtr.Zero, Win.ClassOf(bw));
         Win.PostMessage(bw, Win.WM_WTSSESSION_CHANGE, 7 /*WTS_SESSION_LOCK*/, 0);
         var lockMs = TimeTo(() => Disk.AllState("Locked"), 5000);
+        WaitFor(() => App.Rows(main).Count == 0, 3000); // 2.0.3: the list closes once the lock has finished
         Check(sc, "Windows lock (simulated) locks all", "all Locked, list hidden", lockMs >= 0 && App.Rows(main).Count == 0, Disk.States(), $"{lockMs} ms");
         Win.PostMessage(bw, Win.WM_WTSSESSION_CHANGE, 8 /*WTS_SESSION_UNLOCK*/, 0);
 

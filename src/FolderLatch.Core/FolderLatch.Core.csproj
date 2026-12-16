@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FolderLatch.Core.Tests" />
+    <InternalsVisibleTo Include="FolderLatch.App.Tests" />
   </ItemGroup>
 
 </Project>

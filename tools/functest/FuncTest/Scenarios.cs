@@ -102,11 +102,20 @@ internal static partial class Scenarios
         return args == "--tray" ? IntPtr.Zero : App.WaitMain(20_000);
     }
 
-    /// <summary>Lock all from the window, wait until every folder is locked on disk.</summary>
+    /// <summary>
+    /// Lock all from the window, wait until every folder is locked on disk. An open folder list stays until the lock has
+    /// finished (2.0.3: its rows show "Locking…"), a moment after the disk shows Locked: wait for it to close too.
+    /// </summary>
     public static bool LockAllUi(IntPtr main, int ms = 15_000)
     {
         Win.Click(Win.Child(main, "Lock &all"));
-        return WaitFor(() => Disk.AllState("Locked"), ms);
+        var locked = WaitFor(() => Disk.AllState("Locked"), ms);
+        if (locked)
+        {
+            WaitFor(() => App.Rows(main).Count == 0, 3000);
+        }
+
+        return locked;
     }
 
     public static void Unlock(IntPtr main, string name)

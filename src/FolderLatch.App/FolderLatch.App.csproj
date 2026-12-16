@@ -38,4 +38,9 @@
     <ProjectReference Include="..\FolderLatch.Core\FolderLatch.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Latch worker and status-window rules (no UI is shown by those tests). -->
+    <InternalsVisibleTo Include="FolderLatch.App.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -243,7 +243,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyView(WorkerView view)
     {
-        var previous = _overall;
+        var previous = _view;
         _view = view;
         _settings = view.Settings;
 
@@ -271,9 +271,11 @@ internal sealed class TrayContext : ApplicationContext
         _overall = view.Overall;
         _publicOverall = view.PublicOverall;
 
-        // The last unlocked folder was just locked (its Lock button, auto-lock, or outside the app):
-        // close the list and go back to the start screen. Not when the list opens with everything locked.
-        if (_revealed && previous == LatchState.Unlocked && _overall != LatchState.Unlocked)
+        // A lock just finished (any way: its Lock button, Lock all, the shortcut, Win+L, auto-lock) or the last unlocked
+        // folder was locked outside the app, and every folder is fully locked now: close the list and go back to the start
+        // screen, which always means that. Not while a lock is still running (the rows show "Locking…"), not after a lock
+        // that failed partway (the list shows the problem), not when the list opens with everything locked.
+        if (_revealed && WorkerView.BackToStartScreen(previous, view))
         {
             _revealed = false;
         }
@@ -420,7 +422,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _main.UpdateView(name, overall, detail, rows, shortcutText, _hotkeyTaken is not null,
             offerRecover: _revealed && AnyNeedsRecovery,
-            canLockAll: _revealed ? _view.CanLockAll : _view.PublicCanLockAll);
+            canLockAll: _revealed ? _view.CanLockAllNow : _view.PublicCanLockAll);
     }
 
     /// <summary>Some folder's storage can't be opened on this Windows account: "Recover folders…" is offered after the code only.</summary>
@@ -431,7 +433,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         var path = f.Path;
         var state = _view.StateOf(path);
-        var busy = _busy.GetValueOrDefault(path);
+        // A lock that has started shows "Locking…" until it is done (L7), whichever way it was started.
+        var busy = _busy.GetValueOrDefault(path) ?? (_view.IsLocking(path) ? "Locking…" : null);
         var updating = _view.Updating.TryGetValue(path, out var done);
         var waiting = _view.UnlockAfterUpdate.Contains(path, StringComparer.OrdinalIgnoreCase);
         var note = _view.Notes.GetValueOrDefault(path);
@@ -484,16 +487,26 @@ internal sealed class TrayContext : ApplicationContext
 
     // ---- Actions -------------------------------------------------------------------------------------
 
-    /// <summary>Locks every folder (on the worker) and hides the list. Messages never name a folder.</summary>
+    /// <summary>
+    /// Locks every folder (on the worker). An open folder list stays while the lock runs (its rows show "Locking…") and
+    /// closes once every folder is fully locked (<see cref="ApplyView"/>); after a failure it stays and shows the problem.
+    /// A hidden window or the start screen is left as it is: it shows Locked only once the lock is done. Messages never
+    /// name a folder.
+    /// </summary>
     private void LockAll(bool showErrors, bool notify = false)
     {
         var wasUnlocked = _publicOverall == LatchState.Unlocked;
-        HideList();
         _worker.LockAll(results =>
         {
             if (_exiting)
             {
                 return;
+            }
+
+            // Also when Lock all had nothing to do (everything was locked already): the start screen.
+            if (_revealed && _view.Locking.Count == 0 && !_view.CanLockAll)
+            {
+                HideList();
             }
 
             // Shown without the code: only folders that still show Unlocked count. Other problems (e.g. something else at

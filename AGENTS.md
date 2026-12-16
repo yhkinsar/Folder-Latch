@@ -26,6 +26,7 @@ start-up and UI alike.
 | `src/FolderLatch.Core/` | All lock logic: junction swap, ACEs, deny record, shortcut scan, migration, code hashing, settings, path safety. **No UI references.** |
 | `src/FolderLatch.App/` | WinForms tray app (thin UI over Core; latch worker, parent watchers). Builds `FolderLatch.exe`. |
 | `tests/FolderLatch.Core.Tests/` | xUnit tests for Core. Lock tests touch real NTFS permissions and junctions in `%TEMP%`. |
+| `tests/FolderLatch.App.Tests/` | xUnit tests for the app's latch worker and status-window rules (no UI shown; real folders in `%TEMP%`). |
 | `docs/DESIGN.md` | Threat model, lock mechanism, decisions log. |
 | `docs/LOCK-V2-DESIGN.md` | The full lock v2 design: options, measurements, implementation notes (deviations from the plan). |
 | `docs/RECOVERY.md` | Manual unlock without the app. |

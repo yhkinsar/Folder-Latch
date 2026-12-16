@@ -115,7 +115,7 @@ Start: A is done, three folders unlocked, app running. Tip: before each test, pr
 | B6 | Type `test1234`. | The window lists "Your folders": 3 rows, all "Locked". Explorer does **not** open. | Partly | |
 | B7 | Press **Unlock** on `Private-Photos` only. | Row may show "Unlocking…" for a moment, then "Unlocked" or "Locks in N min". Only that folder is back in Explorer. The other two stay hidden. | Partly | |
 | B8 | Press **Open** on that row. | File Explorer opens that folder. Files are all there. | Partly | |
-| B9 | Press the row's **Lock** button. | That folder disappears. The list closes and the start screen shows (it was the last unlocked one). | Partly | |
+| B9 | Press the row's **Lock** button. | That folder disappears. The row shows "Locking…" until the lock is done (usually too short to see), then the list closes and the start screen shows "Locked" (it was the last unlocked one). | Partly | |
 | B10 | Unlock all three (Unlock one by one). Press **Hide list**. | The list hides. Window shows only the overall state. | Partly | |
 | B11 | Single folder case: Settings, remove two folders (see F), leaving one. Unlock… + code. *(optional, can be done in F)* | With one folder, Unlock… unlocks it directly. The list shows. Explorer does not open. | Partly | |
 | B12 | Unlock a folder. Tray menu, right-click: **Lock all**. | Same as B2. (Lock all is greyed out in the menu and the window while every folder is locked.) The menu has only: Open FolderLatch, Unlock…, Lock all, Settings…, Exit. | No | |

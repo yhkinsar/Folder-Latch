@@ -42,6 +42,8 @@ internal sealed class LatchWorker : IDisposable
     private IReadOnlySet<string> _needsRepair;
     private IReadOnlySet<string> _emptyAtPath;
     private IReadOnlyDictionary<string, string> _viewNotes = new Dictionary<string, string>();
+    private static readonly IReadOnlySet<string> NotLocking = new HashSet<string>();
+    private IReadOnlySet<string> _locking = NotLocking; // cleared by the Publish at the end of the lock job
     private readonly Dictionary<string, long> _updating = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<FolderEntry> _migrations = new();
     private bool _migrationRunning;
@@ -85,6 +87,18 @@ internal sealed class LatchWorker : IDisposable
             lock (_sync)
             {
                 return BuildView();
+            }
+        }
+    }
+
+    /// <summary>The jobs waiting in the queue, in order (tests).</summary>
+    internal IReadOnlyList<LatchJob> QueuedJobs
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _queue.Snapshot;
             }
         }
     }
@@ -256,7 +270,11 @@ internal sealed class LatchWorker : IDisposable
                 }
                 catch (Exception again) when (again is not OutOfMemoryException)
                 {
-                    // Nothing more to do.
+                    // Nothing more to do; no row stays "Locking…" (the next view shows the last states read).
+                    lock (_sync)
+                    {
+                        _locking = NotLocking;
+                    }
                 }
             }
         }
@@ -269,6 +287,7 @@ internal sealed class LatchWorker : IDisposable
             case LatchJobKind.LockAll:
             {
                 _repairTried.Clear();
+                BeginLocking(null);
                 var results = LockConverting(_settings.Folders.ToList());
                 Publish(null);
                 ReplyLock(job, results);
@@ -285,6 +304,7 @@ internal sealed class LatchWorker : IDisposable
                     if (job.Kind == LatchJobKind.Lock)
                     {
                         _repairTried.Remove(entry.Path);
+                        BeginLocking([entry.Path]);
                         results = LockConverting([entry]);
                     }
                     else if (entry.EffectiveStatus != FolderStatus.Migrating)
@@ -315,6 +335,31 @@ internal sealed class LatchWorker : IDisposable
     }
 
     // ---- Operations (worker thread) --------------------------------------------------------------------
+
+    /// <summary>
+    /// A Lock or Lock all job starts: posts the last view again with the folders it changes marked as locking (Lock all:
+    /// <see cref="WorkerView.LockAllTargets"/>; folders being converted are skipped, as the lock skips them). No state is
+    /// read here, so nothing changes before the code (a folder that showed Unlocked still does) and no repair is queued;
+    /// the <see cref="Publish"/> at the end of the job reads the states once the lock is done (L7) and clears the mark.
+    /// </summary>
+    private void BeginLocking(IReadOnlyCollection<string>? paths)
+    {
+        HashSet<string> locking;
+        lock (_sync)
+        {
+            var targets = paths ?? BuildView().LockAllTargets.ToList();
+            locking = targets.Where(p => Find(p) is { } entry && entry.EffectiveStatus != FolderStatus.Migrating)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (locking.Count == 0)
+            {
+                return;
+            }
+
+            _locking = locking;
+        }
+
+        PostView();
+    }
 
     private void Startup(bool lockOnStart)
     {
@@ -867,6 +912,7 @@ internal sealed class LatchWorker : IDisposable
             _emptyAtPath = emptyAtPath;
             _viewSettings = _settings.Clone();
             _viewNotes = new Dictionary<string, string>(_notes, StringComparer.OrdinalIgnoreCase);
+            _locking = NotLocking; // the lock job (if any) is done: the states above were read after its last step
         }
 
         PostView();
@@ -892,7 +938,8 @@ internal sealed class LatchWorker : IDisposable
         _emptyAtPath,
         new Dictionary<string, long>(_updating, StringComparer.OrdinalIgnoreCase),
         _queue.DeferredUnlockPaths,
-        _viewNotes);
+        _viewNotes,
+        _locking);
 
     // ---- Helpers ---------------------------------------------------------------------------------------
 
