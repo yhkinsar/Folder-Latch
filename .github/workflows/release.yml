@@ -92,6 +92,8 @@ jobs:
             throw "Could not check for an existing release: $out"
           }
           else { Write-Host "No release for $($env:TAG) yet." }
+          # "release not found" leaves gh's non-zero exit code behind, and the pwsh step would end with it.
+          exit 0
 
       - name: Test and publish
         shell: pwsh
