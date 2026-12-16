@@ -1,0 +1,13 @@
+  正在判斷要還原的專案...
+  所有專案都在最新狀態，可進行還原。
+  FolderLatch.Core -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.Core\bin\Release\net10.0-windows\FolderLatch.Core.dll
+  FolderLatch.Core.Tests -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.Core.Tests\bin\Release\net10.0-windows\FolderLatch.Core.Tests.dll
+  FolderLatch.App -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.App\bin\Release\net10.0-windows\win-x64\FolderLatch.dll
+  FolderLatch.App.Tests -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.App.Tests\bin\Release\net10.0-windows\win-x64\FolderLatch.App.Tests.dll
+
+建置成功。
+    0 個警告
+    0 個錯誤
+
+經過時間 00:00:01.47
+exit 0

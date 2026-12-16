@@ -1,0 +1,17 @@
+[14:17:06] ===== scenario tray =====
+[14:17:07] Reset-TestEnv: v1.0 settings rewritten (3 folders, code test1234).
+app-v2: exe refreshed from H:\Users\yhk_i\AppData\Local\Temp\folderlatch-functest\dbg\FolderLatch.exe
+app-v2: settings removed (Setup will run).
+Run key: already equal to the backup (value absent).
+Reset done. Run Get-TestEnvState.ps1 to check.
+[14:17:07] started FolderLatch  pid 59296
+[14:17:17] killed own FolderLatch pid 59296
+[14:17:17] started FolderLatch  pid 63424
+[14:17:19] PASS tray-visible tray icon present with tooltip: FolderLatch (unlocked)
+[14:17:20] PASS tray-visible real keyboard shortcut Ctrl+Alt+Shift+F9 (SendInput) locks all: Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[14:17:21] PASS tray-visible tray tooltip after locking (current = last line of the UIA name): FolderLatch (unlocked) FolderLatch (locked)
+[14:17:21] started FolderLatch  pid 9640
+[14:17:23] PASS tray-visible tray menu items: Open FolderLatch | Unlock… | Lock all | Settings… |  | Exit
+[14:17:23] PASS tray-visible tray Exit locks all and exits: exited True; Private-Big=Locked; Private-Photos=Locked; Private-Docs=Locked
+[14:17:23] done: 5 PASS, 0 FAIL
+exit 0
