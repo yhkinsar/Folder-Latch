@@ -155,6 +155,14 @@ public sealed class LockingViewTests : IDisposable
         var final = WaitForView(v => v.Locking.Count == 0 && v.StateOf(path) != LatchState.Unlocked);
         Assert.True(final.CanLockAll); // the lock is not complete: Lock all stays available after the code
         Assert.False(WorkerView.BackToStartScreen(during, final));
+
+        // Pressed by the user (row, window Lock all, tray menu): the list stays and shows the problem.
+        Assert.False(WorkerView.CloseListWhenLockEnds(final, attended: true, failed: true));
+        // Unattended (shortcut, Win+L, auto-lock): the list closes when the job ends; the start screen shows the
+        // public state as it honestly is, and nothing showed Locked before the job ended.
+        Assert.True(WorkerView.CloseListWhenLockEnds(final, attended: false, failed: true));
+        Assert.All(Views().Where(v => v.Locking.Count > 0), v => Assert.Equal(LatchState.Unlocked, v.PublicStates[path]));
+        Assert.False(WorkerView.CloseListWhenLockEnds(during, attended: true, failed: false)); // still locking
     }
 
     [Fact]
@@ -177,6 +185,16 @@ public sealed class LockingViewTests : IDisposable
         Assert.False(WorkerView.BackToStartScreen(locking, needsRepair));
         Assert.False(WorkerView.BackToStartScreen(locked, locked));           // the list opened with everything locked
         Assert.False(WorkerView.BackToStartScreen(locking, locking with { Locking = Set(b) })); // another lock runs
+
+        // When a lock job answers: success with every folder locked closes the list on every path; a failure closes it
+        // only on an unattended path; a successful lock of one folder while another is unlocked keeps it.
+        Assert.True(WorkerView.CloseListWhenLockEnds(locked, attended: true, failed: false));
+        Assert.True(WorkerView.CloseListWhenLockEnds(locked, attended: false, failed: false));
+        Assert.False(WorkerView.CloseListWhenLockEnds(conflict, attended: true, failed: true));
+        Assert.True(WorkerView.CloseListWhenLockEnds(conflict, attended: false, failed: true));
+        Assert.True(WorkerView.CloseListWhenLockEnds(unlocked, attended: false, failed: true)); // still Unlocked: honest
+        Assert.False(WorkerView.CloseListWhenLockEnds(unlocked, attended: true, failed: false));
+        Assert.False(WorkerView.CloseListWhenLockEnds(unlocked, attended: false, failed: false)); // auto-lock of one, another unlocked
 
         Assert.Equal(new[] { a }, unlocked.LockAllTargets.ToList());
         Assert.Equal(new[] { a }, needsRepair.LockAllTargets.ToList());

@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 ## [Unreleased]
 
 ### Fixed
-- After pressing Lock, the window could keep showing the folder as Unlocked for several seconds (on a slow drive with many recent shortcuts). While a lock is finishing, the folder now shows "Locking…"; the start screen appears only when every folder is fully locked. This applies to every way of locking (a folder's Lock button, Lock all in the window or the tray menu, the lock shortcut, Windows lock, auto-lock). If the folder list is open, it stays open until then; if a lock fails partway, the list stays and shows the problem. The tray icon and tooltip show Locked only once the lock is done.
+- After pressing Lock, the window could keep showing the folder as Unlocked for several seconds (on a slow drive with many recent shortcuts). While a lock is finishing, the folder now shows "Locking…"; the start screen appears only when every folder is fully locked. This applies to every way of locking (a folder's Lock button, Lock all in the window or the tray menu, the lock shortcut, Windows lock, auto-lock). If the folder list is open, it stays open until then. If a lock you pressed (a folder's Lock button, Lock all) fails partway, the list stays and shows the problem; after the lock shortcut, Windows lock or auto-lock it closes when the lock ends, and the problem shows after the code. The tray icon and tooltip show Locked only once the lock is done.
 
 ## [2.0.2] - 2026-12-04
 

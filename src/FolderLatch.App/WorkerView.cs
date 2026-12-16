@@ -83,4 +83,18 @@ internal sealed record WorkerView(
         ArgumentNullException.ThrowIfNull(now);
         return (previous.Overall == LatchState.Unlocked || previous.Locking.Count > 0) && now.Locking.Count == 0 && !now.CanLockAll;
     }
+
+    /// <summary>
+    /// When a lock job's answer arrives (<paramref name="now"/> is the view after it): close an open folder list?
+    /// Yes once every folder is fully locked (also when the lock had nothing to do). After a lock that failed partway
+    /// (<paramref name="failed"/>) only an unattended lock (shortcut, Win+L, auto-lock) closes it, so nobody finds the list
+    /// left open; the start screen then shows the honest state before the code (never Locked early) and the problem
+    /// shows after the code. A lock the user pressed (<paramref name="attended"/>: a row, Lock all in the window or the
+    /// tray menu) keeps the list, which shows the problem.
+    /// </summary>
+    public static bool CloseListWhenLockEnds(WorkerView now, bool attended, bool failed)
+    {
+        ArgumentNullException.ThrowIfNull(now);
+        return (failed && !attended) || (now.Locking.Count == 0 && !now.CanLockAll);
+    }
 }

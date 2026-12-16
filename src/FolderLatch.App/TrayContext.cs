@@ -65,7 +65,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _main = new MainForm();
         _main.UnlockRequested += (_, _) => UnlockInteractive();
-        _main.LockAllRequested += (_, _) => LockAll(showErrors: true);
+        _main.LockAllRequested += (_, _) => LockAll(showErrors: true, attended: true);
         _main.SettingsRequested += (_, _) => OpenSettings();
         _main.RecoverRequested += (_, _) => RecoverFolders();
         _main.HideListRequested += (_, _) => HideList();
@@ -119,7 +119,7 @@ internal sealed class TrayContext : ApplicationContext
         _watchers = new ParentWatchers(_ui, paths => _worker.Refresh(paths));
 
         // No folder names or paths in the tray menu, by design.
-        _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true));
+        _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true, attended: true));
         var menu = new ContextMenuStrip();
         var openItem = new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow());
         menu.Items.Add(openItem);
@@ -141,7 +141,7 @@ internal sealed class TrayContext : ApplicationContext
             }
         };
         _hotkey = new HotkeyWindow();
-        _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
+        _hotkey.Pressed += (_, _) => LockAll(showErrors: false, attended: false, notify: true);
 
         // A close tool that sends WM_CLOSE to every window of the process would otherwise destroy the hidden hotkey, tray
         // and SystemEvents windows and leave the app running without its shortcut, tray icon and Win+L/sign-out locking.
@@ -323,7 +323,20 @@ internal sealed class TrayContext : ApplicationContext
             _unlockedSince[path] = now; // if the lock fails, try again one period later (never in a loop)
             _worker.Lock(path, results =>
             {
-                if (!_exiting && results.Any(x => x.Succeeded && FolderList.IsSamePath(x.Path, path)))
+                if (_exiting)
+                {
+                    return;
+                }
+
+                // Auto-lock is unattended: a lock that failed partway still closes an open folder list (the start
+                // screen shows the honest state before the code; the problem shows after the code).
+                var failed = results.Any(x => x.Error is not null && FolderList.IsSamePath(x.Path, path));
+                if (_revealed && WorkerView.CloseListWhenLockEnds(_view, attended: false, failed))
+                {
+                    HideList();
+                }
+
+                if (results.Any(x => x.Succeeded && FolderList.IsSamePath(x.Path, path)))
                 {
                     ShowBalloon(2000, "A folder was locked automatically.", ToolTipIcon.Info);
                 }
@@ -489,11 +502,12 @@ internal sealed class TrayContext : ApplicationContext
 
     /// <summary>
     /// Locks every folder (on the worker). An open folder list stays while the lock runs (its rows show "Locking…") and
-    /// closes once every folder is fully locked (<see cref="ApplyView"/>); after a failure it stays and shows the problem.
-    /// A hidden window or the start screen is left as it is: it shows Locked only once the lock is done. Messages never
-    /// name a folder.
+    /// closes once every folder is fully locked (<see cref="ApplyView"/>). After a failure it stays and shows the problem
+    /// only when the user pressed Lock all (<paramref name="attended"/>: window button, tray menu); after the shortcut or
+    /// Win+L it closes when the job ends (<see cref="WorkerView.CloseListWhenLockEnds"/>). A hidden window or the start
+    /// screen is left as it is: it shows Locked only once the lock is done. Messages never name a folder.
     /// </summary>
-    private void LockAll(bool showErrors, bool notify = false)
+    private void LockAll(bool showErrors, bool attended, bool notify = false)
     {
         var wasUnlocked = _publicOverall == LatchState.Unlocked;
         _worker.LockAll(results =>
@@ -503,8 +517,9 @@ internal sealed class TrayContext : ApplicationContext
                 return;
             }
 
-            // Also when Lock all had nothing to do (everything was locked already): the start screen.
-            if (_revealed && _view.Locking.Count == 0 && !_view.CanLockAll)
+            // Also when Lock all had nothing to do (everything was locked already): the start screen. After a failure
+            // only an unattended lock (shortcut, Win+L) closes the list.
+            if (_revealed && WorkerView.CloseListWhenLockEnds(_view, attended, failed: results.Any(r => r.Error is not null)))
             {
                 HideList();
             }
@@ -966,7 +981,7 @@ internal sealed class TrayContext : ApplicationContext
 
                 if (_settings.LockOnWindowsLock)
                 {
-                    LockAll(showErrors: false);
+                    LockAll(showErrors: false, attended: false);
                 }
                 else
                 {
