@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lock latency benchmark (docs/benchmarks/2026-12-15/lock-latency.md): times the v2 lock steps L1-L7 of
+       FolderLatch.Core on throw-away folders under E:\FolderLatch-Test or H:\FolderLatch-Test, with SYNTHETIC shortcut
+       sources only. Not part of FolderLatch.slnx, build.ps1 or CI. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>LockLatency</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\FolderLatch.Core\FolderLatch.Core.csproj" />
+  </ItemGroup>
+</Project>

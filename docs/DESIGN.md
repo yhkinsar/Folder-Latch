@@ -216,6 +216,16 @@ holds a latched folder) and by every stored path (old paths mapped to the id fol
   and state read, in the order of `LatchQueue`: locks first, **lock wins** (a lock drops queued unlocks of the same
   folders), no double runs, repairs never fight a user's unlock. The UI only shows copies of the worker's view and never
   decides a state. A row shows "Locking…" / "Unlocking…" while its job runs (usually too short to see).
+- **While a lock runs** (2.0.3; row Lock, Lock all in the window or the tray, the shortcut, Win+L, auto-lock): the worker
+  posts its last view again with the folders the job changes marked as locking (`WorkerView.Locking`; no state is read,
+  so no repair is queued) and reads the states only after the last step (L7). The folder disappears at L3, but nothing
+  shows Locked before L7: after the code the rows show "Locking…"; before the code (tray icon, tooltip, menu, start
+  screen) the folder still counts as Unlocked until the lock is done. An open folder list stays during the lock and
+  closes only when every folder is fully locked (`WorkerView.BackToStartScreen`), so the start screen always means that.
+  After a lock that failed partway (`WorkerView.CloseListWhenLockEnds`): a lock the user pressed (a row's Lock, Lock all
+  in the window or the tray menu) keeps the list, which shows the problem; an unattended lock (the shortcut, Win+L,
+  auto-lock) closes it when the job ends, and the start screen shows the honest state before the code (e.g. Unlocked,
+  never Locked early); the problem shows after the code. A hidden window or the start screen is not switched to the list.
 - **StoreGate**: a named mutex per store (`Local\FolderLatch.Store.<16 hex of SHA-256 of the store path>`, nothing
   readable), so the worker, the sign-out lock and `--lock` in a second process never work on the same folder at once.
   A lock waits up to 5 s in total (not per store) and then goes ahead anyway (every step is idempotent); unlock and release wait up to 10 s and
@@ -285,8 +295,10 @@ People who don't know the code must not learn which folders are latched:
   the tray icon, tooltip, menu (Lock all enabled exactly when a folder shows Unlocked), balloons and the status window's
   start screen show nothing else. Details, the warning colour and the fixes show after the code.
 - The **status window** shows only the overall state until Unlock… and the code. Then it lists the folders
-  (folder name, state, location). The list hides again when the window is closed or minimized, on Lock all and on
-  Windows lock. Settings also asks for the code first.
+  (folder name, state, location). The list hides again when the window is closed or minimized, when a lock (Lock all,
+  Win+L, the shortcut, a row, auto-lock) has finished with every folder fully locked, when an unattended lock (the
+  shortcut, Win+L, auto-lock) has ended even if it failed partway, and on Windows lock when Win+L does not lock.
+  Settings also asks for the code first.
 - Error messages reachable without the code (Lock all, Exit, `--lock`) give counts of failures, not names, and count
   only folders that still show Unlocked. Conversion problems have no tray message (2.0.2); they show on the folder's
   row after the code.

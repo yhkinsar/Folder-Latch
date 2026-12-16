@@ -1,0 +1,28 @@
+Run key HKCU Run\FolderLatch saved to E:\FolderLatch-Test\runkey-backup.json: (value did not exist)
+Creating 50000 bulk items in E:\FolderLatch-Test\Private-Big\Archive ...
+E:\FolderLatch-Test\Private-Big: 47745 files, 2269 folders
+E:\FolderLatch-Test\Private-Photos: 302 files, 5 folders
+H:\FolderLatch-Test\Private-Docs: 45 files, 4 folders
+E:\FolderLatch-Test\Not-Latched: 23 files, 1 folders
+E:\FolderLatch-Test\プライベート 写真: 265 files, 6 folders
+Shortcuts: 15 .lnk files, 15 with a link-tracking block.
+Building v1.0.0 from the git tag (temporary worktree) ...
+Preparing worktree (detached HEAD 305f05d)
+HEAD is now at 305f05d Merge pull request #9 from yhkinsar/claude/release-1.0.0
+  正在判斷要還原的專案...
+  已還原 H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\src\FolderLatch.Core\FolderLatch.Core.csproj (50 毫秒 內)。
+  已還原 H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\src\FolderLatch.App\FolderLatch.App.csproj (144 毫秒 內)。
+  FolderLatch.Core -> H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\src\FolderLatch.Core\bin\Release\net10.0-windows\FolderLatch.Core.dll
+  FolderLatch.App -> H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\src\FolderLatch.App\bin\Release\net10.0-windows\win-x64\FolderLatch.dll
+  FolderLatch.App -> H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\artifacts\publish\
+Published: H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\v100-wt-bd00145a\artifacts\publish\FolderLatch.exe
+v1.0.0 exe: H:\Users\yhk_i\AppData\Local\Temp\folderlatch-testenv\FolderLatch-v1.0.0.exe
+
+Test environment ready in 12 s.
+  E root: E:\FolderLatch-Test
+  H root: H:\FolderLatch-Test
+  v1.0 copy: E:\FolderLatch-Test\app-v1\FolderLatch.exe (settings: Private-Big, Private-Photos, Private-Docs)
+  v2 copy:   E:\FolderLatch-Test\app-v2\FolderLatch.exe (no settings: run Setup)
+  Unlock code for every test copy: test1234
+  Exit your own FolderLatch before testing. Never add G:\1 to a test copy.
+exit 0

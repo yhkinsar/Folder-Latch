@@ -65,7 +65,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _main = new MainForm();
         _main.UnlockRequested += (_, _) => UnlockInteractive();
-        _main.LockAllRequested += (_, _) => LockAll(showErrors: true);
+        _main.LockAllRequested += (_, _) => LockAll(showErrors: true, attended: true);
         _main.SettingsRequested += (_, _) => OpenSettings();
         _main.RecoverRequested += (_, _) => RecoverFolders();
         _main.HideListRequested += (_, _) => HideList();
@@ -119,7 +119,7 @@ internal sealed class TrayContext : ApplicationContext
         _watchers = new ParentWatchers(_ui, paths => _worker.Refresh(paths));
 
         // No folder names or paths in the tray menu, by design.
-        _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true));
+        _lockAllItem = new ToolStripMenuItem("&Lock all", null, (_, _) => LockAll(showErrors: true, attended: true));
         var menu = new ContextMenuStrip();
         var openItem = new ToolStripMenuItem("&Open FolderLatch", null, (_, _) => ShowMainWindow());
         menu.Items.Add(openItem);
@@ -141,7 +141,7 @@ internal sealed class TrayContext : ApplicationContext
             }
         };
         _hotkey = new HotkeyWindow();
-        _hotkey.Pressed += (_, _) => LockAll(showErrors: false, notify: true);
+        _hotkey.Pressed += (_, _) => LockAll(showErrors: false, attended: false, notify: true);
 
         // A close tool that sends WM_CLOSE to every window of the process would otherwise destroy the hidden hotkey, tray
         // and SystemEvents windows and leave the app running without its shortcut, tray icon and Win+L/sign-out locking.
@@ -243,7 +243,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void ApplyView(WorkerView view)
     {
-        var previous = _overall;
+        var previous = _view;
         _view = view;
         _settings = view.Settings;
 
@@ -271,9 +271,11 @@ internal sealed class TrayContext : ApplicationContext
         _overall = view.Overall;
         _publicOverall = view.PublicOverall;
 
-        // The last unlocked folder was just locked (its Lock button, auto-lock, or outside the app):
-        // close the list and go back to the start screen. Not when the list opens with everything locked.
-        if (_revealed && previous == LatchState.Unlocked && _overall != LatchState.Unlocked)
+        // A lock just finished (any way: its Lock button, Lock all, the shortcut, Win+L, auto-lock) or the last unlocked
+        // folder was locked outside the app, and every folder is fully locked now: close the list and go back to the start
+        // screen, which always means that. Not while a lock is still running (the rows show "Locking…"), not after a lock
+        // that failed partway (the list shows the problem), not when the list opens with everything locked.
+        if (_revealed && WorkerView.BackToStartScreen(previous, view))
         {
             _revealed = false;
         }
@@ -321,7 +323,20 @@ internal sealed class TrayContext : ApplicationContext
             _unlockedSince[path] = now; // if the lock fails, try again one period later (never in a loop)
             _worker.Lock(path, results =>
             {
-                if (!_exiting && results.Any(x => x.Succeeded && FolderList.IsSamePath(x.Path, path)))
+                if (_exiting)
+                {
+                    return;
+                }
+
+                // Auto-lock is unattended: a lock that failed partway still closes an open folder list (the start
+                // screen shows the honest state before the code; the problem shows after the code).
+                var failed = results.Any(x => x.Error is not null && FolderList.IsSamePath(x.Path, path));
+                if (_revealed && WorkerView.CloseListWhenLockEnds(_view, attended: false, failed))
+                {
+                    HideList();
+                }
+
+                if (results.Any(x => x.Succeeded && FolderList.IsSamePath(x.Path, path)))
                 {
                     ShowBalloon(2000, "A folder was locked automatically.", ToolTipIcon.Info);
                 }
@@ -420,7 +435,7 @@ internal sealed class TrayContext : ApplicationContext
 
         _main.UpdateView(name, overall, detail, rows, shortcutText, _hotkeyTaken is not null,
             offerRecover: _revealed && AnyNeedsRecovery,
-            canLockAll: _revealed ? _view.CanLockAll : _view.PublicCanLockAll);
+            canLockAll: _revealed ? _view.CanLockAllNow : _view.PublicCanLockAll);
     }
 
     /// <summary>Some folder's storage can't be opened on this Windows account: "Recover folders…" is offered after the code only.</summary>
@@ -431,7 +446,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         var path = f.Path;
         var state = _view.StateOf(path);
-        var busy = _busy.GetValueOrDefault(path);
+        // A lock that has started shows "Locking…" until it is done (L7), whichever way it was started.
+        var busy = _busy.GetValueOrDefault(path) ?? (_view.IsLocking(path) ? "Locking…" : null);
         var updating = _view.Updating.TryGetValue(path, out var done);
         var waiting = _view.UnlockAfterUpdate.Contains(path, StringComparer.OrdinalIgnoreCase);
         var note = _view.Notes.GetValueOrDefault(path);
@@ -484,16 +500,28 @@ internal sealed class TrayContext : ApplicationContext
 
     // ---- Actions -------------------------------------------------------------------------------------
 
-    /// <summary>Locks every folder (on the worker) and hides the list. Messages never name a folder.</summary>
-    private void LockAll(bool showErrors, bool notify = false)
+    /// <summary>
+    /// Locks every folder (on the worker). An open folder list stays while the lock runs (its rows show "Locking…") and
+    /// closes once every folder is fully locked (<see cref="ApplyView"/>). After a failure it stays and shows the problem
+    /// only when the user pressed Lock all (<paramref name="attended"/>: window button, tray menu); after the shortcut or
+    /// Win+L it closes when the job ends (<see cref="WorkerView.CloseListWhenLockEnds"/>). A hidden window or the start
+    /// screen is left as it is: it shows Locked only once the lock is done. Messages never name a folder.
+    /// </summary>
+    private void LockAll(bool showErrors, bool attended, bool notify = false)
     {
         var wasUnlocked = _publicOverall == LatchState.Unlocked;
-        HideList();
         _worker.LockAll(results =>
         {
             if (_exiting)
             {
                 return;
+            }
+
+            // Also when Lock all had nothing to do (everything was locked already): the start screen. After a failure
+            // only an unattended lock (shortcut, Win+L) closes the list.
+            if (_revealed && WorkerView.CloseListWhenLockEnds(_view, attended, failed: results.Any(r => r.Error is not null)))
+            {
+                HideList();
             }
 
             // Shown without the code: only folders that still show Unlocked count. Other problems (e.g. something else at
@@ -953,7 +981,7 @@ internal sealed class TrayContext : ApplicationContext
 
                 if (_settings.LockOnWindowsLock)
                 {
-                    LockAll(showErrors: false);
+                    LockAll(showErrors: false, attended: false);
                 }
                 else
                 {

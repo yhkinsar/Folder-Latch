@@ -1,0 +1,25 @@
+  正在判斷要還原的專案...
+  所有專案都在最新狀態，可進行還原。
+  FolderLatch.Core -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.Core\bin\Release\net10.0-windows\FolderLatch.Core.dll
+  FolderLatch.Core.Tests -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.Core.Tests\bin\Release\net10.0-windows\FolderLatch.Core.Tests.dll
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.Core.Tests\bin\Release\net10.0-windows\FolderLatch.Core.Tests.dll 的測試回合 (.NETCoreApp,Version=v10.0)
+  FolderLatch.App -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.App\bin\Release\net10.0-windows\win-x64\FolderLatch.dll
+總共有 1 個測試檔案與指定的模式相符。
+  FolderLatch.App.Tests -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.App.Tests\bin\Release\net10.0-windows\win-x64\FolderLatch.App.Tests.dll
+H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\tests\FolderLatch.App.Tests\bin\Release\net10.0-windows\win-x64\FolderLatch.App.Tests.dll 的測試回合 (.NETCoreApp,Version=v10.0)
+總共有 1 個測試檔案與指定的模式相符。
+[xUnit.net 00:00:00.71]     FolderLatch.Core.Tests.ShortcutScannerTests.TwoRootsOnTwoVolumes_ObjectIdsLookedUpOnEach [SKIP]
+  已跳過 FolderLatch.Core.Tests.ShortcutScannerTests.TwoRootsOnTwoVolumes_ObjectIdsLookedUpOnEach [1 ms]
+
+已通過! - 失敗:     0，通過:     5，略過:     0，總計:     5，持續時間: 1 s - FolderLatch.App.Tests.dll (net10.0)
+[xUnit.net 00:00:02.09]     FolderLatch.Core.Tests.ShortcutScannerTests.PathsOnVolumesWithoutRoots_AreNotOpened [SKIP]
+  已跳過 FolderLatch.Core.Tests.ShortcutScannerTests.PathsOnVolumesWithoutRoots_AreNotOpened [1 ms]
+
+已通過! - 失敗:     0，通過:   483，略過:     2，總計:   485，持續時間: 4 s - FolderLatch.Core.Tests.dll (net10.0)
+  正在判斷要還原的專案...
+  所有專案都在最新狀態，可進行還原。
+  FolderLatch.Core -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.Core\bin\Release\net10.0-windows\FolderLatch.Core.dll
+  FolderLatch.App -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\src\FolderLatch.App\bin\Release\net10.0-windows\win-x64\FolderLatch.dll
+  FolderLatch.App -> H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\artifacts\publish\
+Published: H:\Projects\Folder-Latch\.claude\worktrees\folder-latch-lock-review-4d202c\artifacts\publish\FolderLatch.exe
+exit 0

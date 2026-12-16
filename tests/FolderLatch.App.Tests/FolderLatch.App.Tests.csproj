@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- The app is a self-contained win-x64 exe; the tests load it as a library on the same runtime. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FolderLatch.Core\FolderLatch.Core.csproj" />
+    <ProjectReference Include="..\..\src\FolderLatch.App\FolderLatch.App.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared test helpers (throw-away folders in %TEMP%). -->
+    <Compile Include="..\FolderLatch.Core.Tests\TempFolder.cs" Link="Shared\TempFolder.cs" />
+  </ItemGroup>
+
+</Project>
